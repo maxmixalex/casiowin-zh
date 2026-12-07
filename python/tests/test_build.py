@@ -160,8 +160,7 @@ class BuildTest(unittest.TestCase):
         capacity = CONTEXT_RECORD_LIMIT // CONTEXT_RECORD.size - 1
         self.assertEqual(capacity, 959)
         synthetic = [
-            replace(rule, pattern=f"UNIQUE-FIELD-{i:04d}-END".encode() + b"\0")
-            for i in range(750)
+            replace(rule, pattern=f"UNIQUE-FIELD-{i:04d}-END".encode() + b"\0") for i in range(750)
         ]
         records, pool = compile_context(synthetic, glyphs)
         self.assertLessEqual(len(records), CONTEXT_RECORD_LIMIT)

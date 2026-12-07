@@ -41,7 +41,26 @@ def scenarios() -> list[list[str]]:
         "shot graph-setup.pbm",
     ]
     for index, key in enumerate(
-        "DOWN DOWN F2 F1 DOWN DOWN F2 F3 F1 DOWN DOWN DOWN DOWN F2 F3 F4 F1".split(), 1
+        [
+            "DOWN",
+            "DOWN",
+            "F2",
+            "F1",
+            "DOWN",
+            "DOWN",
+            "F2",
+            "F3",
+            "F1",
+            "DOWN",
+            "DOWN",
+            "DOWN",
+            "DOWN",
+            "F2",
+            "F3",
+            "F4",
+            "F1",
+        ],
+        1,
     ):
         graph.extend([*keys(key), f"shot graph-options-{index:02}.pbm"])
     numeric = [*language_selection(), *keys("1", "SHIFT", "MENU", *(["DOWN"] * 12))]

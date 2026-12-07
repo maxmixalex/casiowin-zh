@@ -39,15 +39,14 @@ SectorPreparation prepare_sector(Reader source, Reader patch, const Plan& plan,
             continue;
         }
         for (std::uint32_t done = 0; done < range.length;) {
-            const auto count = std::min(range.length - done,
-                                        static_cast<std::uint32_t>(expected.size()));
+            const auto count =
+                std::min(range.length - done, static_cast<std::uint32_t>(expected.size()));
             auto old = std::span(expected).first(count);
             auto part = desired.subspan(range.offset - offset + done, count);
             const auto before = forward ? range.before : range.after;
             const auto after = forward ? range.after : range.before;
-            if (before > patch.size || range.length > patch.size - before ||
-                after > patch.size || range.length > patch.size - after ||
-                !patch.read(before + done, old)) {
+            if (before > patch.size || range.length > patch.size - before || after > patch.size ||
+                range.length > patch.size - after || !patch.read(before + done, old)) {
                 return {Error::io};
             }
             if (!std::equal(part.begin(), part.end(), old.begin())) {
@@ -74,7 +73,8 @@ PreparationSummary prepare_all(Reader source, Reader patch, const Plan& plan,
     if (plan.mode == Mode::unknown) {
         return {Error::firmware};
     }
-    const auto& order = plan.mode == Mode::stock ? profile::install_order : profile::uninstall_order;
+    const auto& order =
+        plan.mode == Mode::stock ? profile::install_order : profile::uninstall_order;
     PreparationSummary summary{Error::ok};
     for (const auto offset : order) {
         const auto sector = prepare_sector(source, patch, plan, offset, workspace);

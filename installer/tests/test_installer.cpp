@@ -92,7 +92,8 @@ void sector_preparation() {
         patch.data.insert(patch.data.end(), {0xff, 0xff, 0x7f, 0x00});
     }
     std::vector<std::uint8_t> workspace(csw::profile::sector_size);
-    const auto forward = csw::prepare_sector(source.reader(), patch.reader(), plan, offset, workspace);
+    const auto forward =
+        csw::prepare_sector(source.reader(), patch.reader(), plan, offset, workspace);
     require(forward.error == csw::Error::ok && !forward.erase &&
                 forward.changed_bytes == plan.ranges.size() * 2,
             "program-only sector preparation");
@@ -101,7 +102,8 @@ void sector_preparation() {
             "sector image and source preservation");
     std::copy(workspace.begin(), workspace.end(), source.data.begin() + offset);
     plan.mode = csw::Mode::localized;
-    const auto reverse = csw::prepare_sector(source.reader(), patch.reader(), plan, offset, workspace);
+    const auto reverse =
+        csw::prepare_sector(source.reader(), patch.reader(), plan, offset, workspace);
     require(reverse.error == csw::Error::ok && reverse.erase &&
                 std::all_of(workspace.begin(), workspace.end(), [](auto b) { return b == 0xff; }),
             "reverse preparation requires erase");
@@ -113,7 +115,8 @@ void sector_preparation() {
                 csw::Error::firmware,
             "Bootcode sector rejected");
     require(csw::prepare_sector(source.reader(), patch.reader(), plan, offset,
-                                std::span(workspace).first(1024)).error == csw::Error::firmware,
+                                std::span(workspace).first(1024))
+                    .error == csw::Error::firmware,
             "undersized workspace rejected");
     plan.ranges[0].length = csw::profile::sector_size + 1;
     require(csw::prepare_sector(source.reader(), patch.reader(), plan, offset, workspace).error ==

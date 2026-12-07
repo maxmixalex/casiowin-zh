@@ -219,3 +219,20 @@ and recovery.bin. Every output file is read back before success is reported.
 The compact-only device plan verifies both firmware endpoints and resource
 hashes before use, and maps only the matching storage copy. No separate patch
 file is required on-device. Physical use is not a certified operation.
+
+## Localized setup regression
+
+Run the read-only host/emulator setup regression with the same owned stock ROM
+and the rebuilt host installer. No G1A is needed:
+
+```sh
+poetry run python python/tests/setup_integration.py \
+  --emu98 /path/to/emu98-cli --installer build/casiowin-installer \
+  --rom /path/to/rom.bin
+```
+
+The 71 LCD-frame checks cover financial and graph settings, option selection,
+and all ten digits in both Fix and Sci display modes, in selected and
+unselected rows. The test stages native language files, rehearses the OS
+overlay on a virtual copy, verifies full-image restoration, and never writes
+the supplied ROM.

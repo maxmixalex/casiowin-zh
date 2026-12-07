@@ -225,12 +225,16 @@ id	source	translation
 674	CHAR	字符
 684	STRP	条带
 685	DEL-L	删行
+697	Annu	每年
 698	REPT	重算
 700	Sto	存储
 701	Rcl	读取
 703	Test	检验
 704	PEN	画笔
 705	TEXT	文本
+707	Semi	半年
+708	And	交集
+709	Or	并集
 730	Data	数据
 731	Leng	纵向
 739	FORM	格式

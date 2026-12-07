@@ -29,6 +29,11 @@
     "rows": "407e407c04f40c00",
     "scope": "message"
   },
+  "两": {
+    "code": 59341,
+    "rows": "fe28feaad6828600",
+    "scope": "context"
+  },
   "个": {
     "code": 59187,
     "rows": "1028d61010101000",
@@ -60,14 +65,19 @@
     "scope": "context"
   },
   "交": {
-    "code": null,
+    "code": 59342,
     "rows": "10fe28c62810ee00",
-    "scope": "menu"
+    "scope": "context"
   },
   "亮": {
     "code": 59195,
     "rows": "10fe44fe8238ce00",
     "scope": "message"
+  },
+  "付": {
+    "code": 59343,
+    "rows": "245ec4544c444c00",
+    "scope": "context"
   },
   "令": {
     "code": null,
@@ -690,9 +700,9 @@
     "scope": "message"
   },
   "年": {
-    "code": null,
+    "code": 59344,
     "rows": "407e907c50fe1000",
-    "scope": "menu"
+    "scope": "context"
   },
   "并": {
     "code": 59316,
@@ -1029,6 +1039,11 @@
     "rows": "44fe6c28fe447c00",
     "scope": "menu"
   },
+  "景": {
+    "code": 59345,
+    "rows": "7c44fe447c54b200",
+    "scope": "context"
+  },
   "曲": {
     "code": null,
     "rows": "28feaafeaaaafe00",
@@ -1164,6 +1179,11 @@
     "rows": "901e2a088894a200",
     "scope": "context"
   },
+  "款": {
+    "code": 59346,
+    "rows": "48ee56e404e45a00",
+    "scope": "context"
+  },
   "止": {
     "code": 59323,
     "rows": "10105c505050fe00",
@@ -1182,6 +1202,11 @@
   "步": {
     "code": 59203,
     "rows": "105c50fe54987000",
+    "scope": "context"
+  },
+  "每": {
+    "code": 59347,
+    "rows": "407eb4fe547e0c00",
     "scope": "context"
   },
   "比": {
@@ -1449,6 +1474,11 @@
     "rows": "54fe3854fe10ee00",
     "scope": "message"
   },
+  "粗": {
+    "code": 59348,
+    "rows": "bc54dc54dcd47e00",
+    "scope": "context"
+  },
   "粘": {
     "code": null,
     "rows": "a848ee48fed25e00",
@@ -1565,9 +1595,9 @@
     "scope": "context"
   },
   "草": {
-    "code": null,
+    "code": 59349,
     "rows": "28fe7c447cfe1000",
-    "scope": "menu"
+    "scope": "context"
   },
   "菜": {
     "code": 58681,
@@ -1578,6 +1608,11 @@
     "code": null,
     "rows": "28fe04befc74da00",
     "scope": "menu"
+  },
+  "虚": {
+    "code": 59351,
+    "rows": "080e784e4054be00",
+    "scope": "context"
   },
   "融": {
     "code": 59244,

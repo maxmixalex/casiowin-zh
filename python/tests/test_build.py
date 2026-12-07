@@ -32,8 +32,8 @@ from casiowin_zh.native import sha256
 class BuildTest(unittest.TestCase):
     def test_menu_catalog(self) -> None:
         catalog = load_menus()
-        self.assertEqual(len(catalog), 370)
-        self.assertEqual(len({row.index for row in catalog}), 370)
+        self.assertEqual(len(catalog), 374)
+        self.assertEqual(len({row.index for row in catalog}), 374)
         glyphs = load_glyphs()
         self.assertTrue(all(c in glyphs for row in catalog for c in row.translation))
         by_id = {row.index: row.translation for row in catalog}
@@ -41,31 +41,50 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(by_id[757], "轴")
         self.assertEqual(by_id[816], "期初")
         self.assertEqual(by_id[817], "期末")
+        self.assertEqual(by_id[697], "每年")
+        self.assertEqual(by_id[707], "半年")
+        self.assertEqual(by_id[708], "交集")
+        self.assertEqual(by_id[709], "并集")
         for first, second in ((8, 461), (9, 462), (21, 455), (22, 456), (26, 443), (30, 432)):
             self.assertEqual(by_id[first], by_id[second])
 
     def test_message_inventory(self) -> None:
         glyphs = load_glyphs()
         self.assertEqual(len(load_object(LOCALE / "messages.json")), 80)
-        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 321)
-        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 137)
+        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 331)
+        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 147)
 
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 627)
+        self.assertEqual(len(rules), 626)
         self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 54)
         records, pool = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 15072)
-        self.assertEqual(len(pool), 9212)
-        self.assertEqual(len(compile_glyphs(glyphs)), 3864)
+        self.assertEqual(len(records), 15048)
+        self.assertEqual(len(pool), 9294)
+        self.assertEqual(len(compile_glyphs(glyphs)), 3984)
+
+    def test_setup_digit_fields_preserve_original_digit(self) -> None:
+        rules = load_context()
+        for caller in (0x8016AB2A, 0x8016AB56):
+            for prefix, translation in ((b"Fix", "定点"), (b"Sci", "科学")):
+                matching = [
+                    rule
+                    for rule in rules
+                    if rule.caller == caller and rule.pattern.startswith(prefix)
+                ]
+                self.assertEqual(len(matching), 1)
+                rule = matching[0]
+                self.assertEqual(rule.pattern, prefix + b"\x01\0")
+                self.assertEqual((rule.x, rule.bound, rule.start, rule.end), (13, 20, 13, 16))
+                self.assertEqual(rule.translation, translation)
 
     def test_overlay_identity(self) -> None:
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 627)
-        self.assertEqual(recipe["menu_count"], 370)
+        self.assertEqual(recipe["dynamic_rule_count"], 626)
+        self.assertEqual(recipe["menu_count"], 374)
         self.assertNotIn("xor_hex", TARGET.read_text(encoding="utf-8"))
 
     def test_source_label_changes_bitmap(self) -> None:

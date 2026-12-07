@@ -25,7 +25,7 @@ GOLDENS = {
     "zh-calc.pbm": "3a98ff2b103227afef52f32dd5c8306b40b66cd6157fd758493b82f93c05ecb1",
     "zh-system.pbm": "998f45111e9cf987876d10d7e83772353e59b7ddfef3a77c34648cae350c4393",
     "zh-menu.pbm": "f41694314b3d20e4e2f1865aa7716888d2c971c897c57de64b1ffe322e046746",
-    "zh-finance-setup.pbm": "9dd8087237bed12d9fc726b98bb3c5313ed0b04215b08b10fdb023316f8491f5",
+    "zh-finance-setup.pbm": "e2a6c83f72c1478d1b116c3903afd82492376156500b426d1fd551c88340c44f",
 }
 
 

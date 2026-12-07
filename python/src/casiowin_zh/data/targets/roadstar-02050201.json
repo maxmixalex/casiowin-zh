@@ -3,7 +3,7 @@
   "font_version": "2026.11.10",
   "font_sha256": "9c1b28c87533ec5628bde1a66ef776ab6cf3a3caa05dcf6012424dabed2d2ed7",
   "message_count": 41,
-  "glyph_count": 321,
+  "glyph_count": 331,
   "resource_sha256": "3c687cd5a4a0889b00d4b3b69343b0db0784435fc6370500d5de0fa9d376160f",
   "ranges": [
     {
@@ -58,13 +58,13 @@
     },
     {
       "offset": 2257920,
-      "length": 15072,
-      "before_sha256": "2d935ebf3dc74c075f08dd8805abf5feb595993ac68d85e7a40b961bb2573718"
+      "length": 15048,
+      "before_sha256": "a0f32a56cd53c13d840ddfdb42ccd39302e26f49a0847efc13d62ef79cfdbe55"
     },
     {
       "offset": 2273280,
-      "length": 9212,
-      "before_sha256": "edd37b19d0eceffb90b38e7aff540fa290dec5c88b632cadc6b6368a0dda860d"
+      "length": 9294,
+      "before_sha256": "501372efa2a7d42febab86df23b530b44afccfc3d08f657b0c82add233e89f48"
     },
     {
       "offset": 2240512,
@@ -73,8 +73,8 @@
     },
     {
       "offset": 2241536,
-      "length": 3864,
-      "before_sha256": "a0821fc8525aec8e7623d94028e8ab98e9bc8f65ec331f0ed6d87c3fd0464c0f"
+      "length": 3984,
+      "before_sha256": "c79d18e3664aa4970de9b05ee2d6bf06ea1fc6d1189504d48ad2396c90b05744"
     },
     {
       "offset": 2245632,
@@ -159,15 +159,15 @@
     576
   ],
   "translation_database_count": 80,
-  "dynamic_rule_count": 627,
+  "dynamic_rule_count": 626,
   "dynamic_record_version": 3,
-  "scoped_glyph_count": 137,
+  "scoped_glyph_count": 147,
   "two_field_rules": 54,
   "dynamic_grid": true,
   "context_menu": true,
   "version": "0.26",
   "base_version": "0.25",
-  "menu_count": 370,
-  "menu_sha256": "c40a60d3330780f5baee458d2f4789dc7660ac11ab0bde0aa68dc330d3b05b32",
-  "firmware_sha256": "4cb24bb65565659a0b3a031b1ea0e5f15459f08e85f81bc1bc3b1aa33d06b1f4"
+  "menu_count": 374,
+  "menu_sha256": "66aaae20c99dd40abc59e0a3e5e1880fff674829ec9a0a4226784d368fb66380",
+  "firmware_sha256": "68af3866a2d44bd3fc5df54ebef3a8b8fd969800c5cc2f730c9bb2d03ea84fb9"
 }

@@ -2,8 +2,12 @@
 #include "csw/installer.hpp"
 #include "csw/sector.hpp"
 #include "csw/compact.hpp"
+#include "csw/runtime.hpp"
+#include "csw/ram_probe.hpp"
 
 #include <gint/bfile.h>
+#include <gint/cpu.h>
+#include <gint/defs/attributes.h>
 #include <gint/display.h>
 #include <gint/gint.h>
 #include <gint/hardware.h>
@@ -15,6 +19,16 @@
 #include <cstdio>
 #include <cstdlib>
 #include <span>
+
+#ifdef CSW_VIRTUAL_SDK_TEST
+#include "csw/ram_worker.hpp"
+extern "C" std::uint32_t csw_sdk_worker(void*);
+// Initialized and consumed by the test program, never from a file or UI.
+// Only the in-process virtual test harness supplies the token.
+extern "C" {
+GXRAM volatile std::uint32_t csw_virtual_arm{};
+}
+#endif
 
 namespace {
 // All BFile calls are made inside the OS world. This adapter only opens files
@@ -148,6 +162,111 @@ int check_in_os_world() {
     return static_cast<int>(a && b && c ? error : csw::Error::io);
 }
 
+csw::RuntimePlan runtime_plan{};
+// SDK-owned XYRAM. These values are initialized *after* returning from the
+// OS world, since on-chip memory need not survive a world switch.
+GXRAM static csw::ram::ProbeJob probe_job{};
+GXRAM alignas(16) static std::uint8_t probe_stack[1024]{};
+
+int prepare_runtime_in_os_world() {
+    File language("ZH_CN.G1L");
+    File menu("ZH_MENU.G1N");
+    File patch("ZH_PATCH.BIN");
+    File packed("ZH_PAGE.BIN");
+    const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
+    const csw::Reader raw{nullptr, csw::profile::rom_size, read_flash};
+    const auto error =
+        csw::prepare_runtime(firmware, raw, language.reader(), menu.reader(), patch.reader(),
+                             packed.reader(), {sector_workspace, workspace_size}, runtime_plan);
+    const bool a = language.close();
+    const bool b = menu.close();
+    const bool c = patch.close();
+    const bool d = packed.close();
+    return static_cast<int>(a && b && c && d ? error : csw::Error::io);
+}
+
+bool inside(std::uintptr_t address, std::size_t size, std::uint32_t base, std::uint32_t length) {
+    return address >= base && address - base <= length && size <= length - (address - base);
+}
+
+csw::Error rehearse_runtime() {
+    // Fail closed if the linked SDK layout is not the expected SH4A on-chip
+    // memory placement. Never switch BL with a mapped stack or control data.
+    if (!inside(reinterpret_cast<std::uintptr_t>(&csw_ram_call), 2, 0xe5200000, 4096) ||
+        !inside(reinterpret_cast<std::uintptr_t>(&csw_probe_body), 2, 0xe5200000, 4096) ||
+        !inside(reinterpret_cast<std::uintptr_t>(&probe_job), sizeof(probe_job), 0xe500e000,
+                16384) ||
+        !inside(reinterpret_cast<std::uintptr_t>(probe_stack), sizeof(probe_stack), 0xe500e000,
+                16384)) {
+        return csw::Error::firmware;
+    }
+    const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
+    const csw::Reader raw{nullptr, csw::profile::rom_size, read_flash};
+    gint_world_sync();
+    const auto checked = csw::revalidate_runtime(firmware, raw, runtime_plan);
+    if (checked != csw::Error::ok) {
+        return checked;
+    }
+    const auto original = cpu_getSR();
+    const auto original_vbr = cpu_getVBR();
+    for (const auto& sector : runtime_plan.sectors) {
+        probe_job = {};
+        probe_job.offset = sector.offset;
+        std::copy(sector.pages.begin(), sector.pages.end(), probe_job.pages);
+        cpu_atomic_start();
+        const auto status =
+            csw_ram_call(&probe_job, probe_stack + sizeof(probe_stack), csw_probe_body);
+        cpu_atomic_end();
+        const auto restored = cpu_getSR();
+        if (status != 0 || restored.IMASK != original.IMASK || restored.BL != original.BL ||
+            restored.RB != original.RB || restored.MD != original.MD ||
+            cpu_getVBR() != original_vbr || probe_job.changed != sector.changed ||
+            probe_job.erase != static_cast<std::uint32_t>(sector.erase)) {
+            return csw::Error::target;
+        }
+    }
+    return csw::revalidate_runtime(firmware, raw, runtime_plan);
+}
+
+#ifdef CSW_VIRTUAL_SDK_TEST
+GXRAM static csw::ram::Job write_job{};
+constexpr std::uint32_t virtual_arm_token = 0x43535756u;
+
+csw::Error execute_virtual_runtime() {
+    if (!inside(reinterpret_cast<std::uintptr_t>(&csw_sdk_worker), 2, 0xe5200000, 4096) ||
+        !inside(reinterpret_cast<std::uintptr_t>(&write_job), sizeof(write_job), 0xe500e000,
+                16384)) {
+        return csw::Error::firmware;
+    }
+    const auto checked = rehearse_runtime();
+    if (checked != csw::Error::ok) {
+        return checked;
+    }
+    // No filesystem calls, UI callbacks or world switches once the plan is
+    // accepted. Only the explicitly armed virtual test target can get here.
+    cpu_atomic_start();
+    csw::Error result = csw::Error::ok;
+    for (const auto& sector : runtime_plan.sectors) {
+        write_job.offset = sector.offset;
+        write_job.erase = static_cast<std::uint32_t>(sector.erase);
+        write_job.storage_source = 1;
+        std::copy(sector.pages.begin(), sector.pages.end(), write_job.pages.begin());
+        const auto status =
+            csw_ram_call(&write_job, probe_stack + sizeof(probe_stack), csw_sdk_worker);
+        if (status != 0) {
+            result = csw::Error::target;
+            break;
+        }
+    }
+    cpu_atomic_end();
+    const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
+    const auto target =
+        runtime_plan.source == csw::Mode::stock ? csw::Mode::localized : csw::Mode::stock;
+    return result == csw::Error::ok && csw::firmware_mode(firmware) == target ? csw::Error::ok
+                                                                              : csw::Error::target;
+}
+#endif
+
 bool supported_hardware() {
     return gint[HWMPU] == HWMPU_SH7305 && gint[HWCALC] == HWCALC_FX9860G_SH4 &&
            (gint[HWROM] & ~HW_LOADED) == csw::profile::rom_size &&
@@ -168,17 +287,82 @@ void screen(const char* line1, const char* line2, const char* line3) {
 } // namespace
 
 int main() {
-    screen("SDK preflight", "Read-only check", "F4:Check backup");
+#ifdef CSW_VIRTUAL_SDK_TEST
+    csw_virtual_arm = 0;
+    screen("VIRTUAL TEST ONLY", "Harness required", "F6:Test transaction");
+#else
+    screen("SDK preflight", "F4:Check backup", "F5:RAM check");
+#endif
     for (;;) {
         const int key = getkey().key;
         if (key == KEY_EXIT) {
             return 0;
         }
-        if (key != KEY_F2 && key != KEY_F3 && key != KEY_F4) {
+#ifdef CSW_VIRTUAL_SDK_TEST
+        if (key == KEY_F6) {
+            const auto armed = csw_virtual_arm;
+            csw_virtual_arm = 0;
+            if (armed != virtual_arm_token || !supported_hardware()) {
+                screen("Harness required", "Virtual test only", "No Flash writes");
+                continue;
+            }
+            runtime_plan = {};
+            sector_workspace = static_cast<std::uint8_t*>(std::malloc(workspace_size));
+            if (sector_workspace == nullptr) {
+                screen("RAM unavailable", "Need 4 KiB", "No Flash writes");
+                continue;
+            }
+            screen("Virtual preparation", "Files and backup", "Please wait");
+            auto error =
+                static_cast<csw::Error>(gint_world_switch(GINT_CALL(prepare_runtime_in_os_world)));
+            std::free(sector_workspace);
+            sector_workspace = nullptr;
+            if (error != csw::Error::ok) {
+                runtime_plan = {};
+                screen(csw::message(error), "Runtime rejected", "No Flash writes");
+                continue;
+            }
+            screen("Virtual transaction", "RAM execution", "Please wait");
+            error = execute_virtual_runtime();
+            runtime_plan = {};
+            // Do not return to the old OS environment after changing its code.
+            screen(error == csw::Error::ok ? "Virtual verified" : "Virtual stopped",
+                   "Cold restart needed", "Emu98 test only");
+            for (;;) {
+                sleep();
+            }
+        }
+#endif
+        if (key != KEY_F2 && key != KEY_F3 && key != KEY_F4 && key != KEY_F5) {
             continue;
         }
         if (!supported_hardware()) {
             screen("Unsupported model", "SH4A OS 2.05 only", "No Flash writes");
+            continue;
+        }
+        if (key == KEY_F5) {
+            runtime_plan = {};
+            sector_workspace = static_cast<std::uint8_t*>(std::malloc(workspace_size));
+            if (sector_workspace == nullptr) {
+                screen("RAM unavailable", "Need 4 KiB", "No Flash writes");
+                continue;
+            }
+            screen("Checking runtime", "Files and backup", "Please wait");
+            auto error =
+                static_cast<csw::Error>(gint_world_switch(GINT_CALL(prepare_runtime_in_os_world)));
+            std::free(sector_workspace);
+            sector_workspace = nullptr;
+            if (error == csw::Error::ok) {
+                screen("Checking runtime", "RAM context", "Please wait");
+                error = rehearse_runtime();
+            }
+            runtime_plan = {};
+            probe_job = {};
+            if (error == csw::Error::ok) {
+                screen("Runtime verified", "5 RAM sectors", "No Flash writes");
+            } else {
+                screen(csw::message(error), "Runtime rejected", "No Flash writes");
+            }
             continue;
         }
         if (key == KEY_F4) {

@@ -13,7 +13,7 @@ translation rules. No input method, BASIC encoding extension or emulator is bund
 **SDK migration, not a hardware release.** `ZHCHK.G1A` is a read-only resource
 and firmware checker, not a device installer. The C++ host tool rehearses install
 and uninstall on a disposable ROM copy; the calculator-side NOR-writing backend
-is not enabled in the Add-in. The virtual RAM worker is a separate test target. Do not flash generated images onto hardware.
+is not enabled in the Add-in. The virtual RAM worker and harness-armed virtual Add-in are separate opt-in test targets. Do not flash generated images onto hardware.
 
 ## Compile localization and rehearse the installation
 
@@ -69,7 +69,9 @@ fxsdk build-fx
 The result is `build-fx/ZHCHK.G1A`. The Add-in does not embed any ROM or locale
 payload; place the three locally generated `ZH_*.G1L/G1N/BIN` resource files in
 storage memory alongside it. F2 runs read-only checks. F3 additionally streams every target sector through a reusable 4 KiB RAM buffer and reports the number of required erases. F4 verifies a locally generated `ZH_PAGE.BIN` against both firmware
-endpoints and requires a unique, exact contiguous copy in storage. EXIT quits. There is no
+endpoints and requires a unique, exact contiguous copy in storage. F5 checks an ephemeral
+source plan after closing the files and rehearses all five sectors using a
+read-only on-chip RAM routine and dedicated stack. EXIT quits. There is no
 Flash programming option. Hardware compatibility remains unverified.
 
 See [build and locale guide](docs/build.md) for more details.

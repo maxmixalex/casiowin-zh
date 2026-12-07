@@ -3,6 +3,7 @@
 #include "csw/recovery.hpp"
 #include "csw/compact.hpp"
 #include "csw/sector.hpp"
+#include "csw/runtime.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -81,6 +82,29 @@ void firmware_gate() {
     require(std::all_of(out.begin(), out.end(), [](auto b) { return b == 0x5a; }),
             "no output mutation before preflight");
 }
+void runtime_gate() {
+    Memory invalid{std::vector<std::uint8_t>(csw::profile::rom_size, 0xff)};
+    csw::RuntimePlan plan;
+    plan.source = csw::Mode::stock;
+    std::array<std::uint8_t, csw::page_size> workspace{};
+    require(csw::prepare_runtime(invalid.reader(), invalid.reader(), {}, {}, {}, {}, workspace,
+                                 plan) == csw::Error::firmware &&
+                plan.source == csw::Mode::unknown && plan.base == 0,
+            "failed preparation clears stale plan");
+    require(csw::revalidate_runtime(invalid.reader(), invalid.reader(), plan) ==
+                csw::Error::firmware,
+            "empty handoff rejected");
+    plan.source = csw::Mode::stock;
+    plan.base = csw::profile::rom_size - 1;
+    plan.length = csw::page_size;
+    require(csw::revalidate_runtime(invalid.reader(), invalid.reader(), plan) == csw::Error::source,
+            "invalid raw source bounds rejected");
+    require(csw::prepare_runtime(invalid.reader(), invalid.reader(), {}, {}, {}, {},
+                                 std::span(workspace).first(1), plan) == csw::Error::io &&
+                plan.source == csw::Mode::unknown,
+            "invalid workspace cannot retain plan");
+}
+
 void recovery_gate() {
     Memory invalid{std::vector<std::uint8_t>(csw::profile::rom_size, 0xff)};
     Memory archive{std::vector<std::uint8_t>(csw::recovery_size, 0xff)};
@@ -254,6 +278,7 @@ int main() {
     firmware_gate();
     sector_preparation();
     recovery_gate();
+    runtime_gate();
     compact_archive();
     require(csw::needs_erase(0x00, 0x01) && !csw::needs_erase(0xff, 0x00), "NOR bit transition");
     for (unsigned before = 0; before < 256; ++before) {

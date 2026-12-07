@@ -163,3 +163,37 @@ containing the matching compact archive staged through native file services.
 The test verifies every mapped source byte and both full firmware transitions,
 including interruption recovery and preservation of the current storage area.
 The worker remains excluded from the calculator Add-in.
+
+
+### Native SDK RAM handoff (virtual integration)
+
+F5 uses an ephemeral `RuntimePlan`: validate the locale packet and both firmware
+endpoints, locate the exact compact archive through BFile, construct the five
+sector source maps, and close every file. After the world switch, verify the
+live firmware and raw archive again. The read-only on-chip routine uses SDK
+ILRAM code, XYRAM control data and a dedicated 1 KiB stack; the trampoline
+restores SR, SP, PR and the SDK caller context. No mapping survives return to
+the UI. F5 is not authorization to write physical NOR.
+
+An optional **virtual test-only** Add-in builds the same worker into ILRAM. It
+has a RAM-only arming token, initialized to zero and consumed before preparation;
+there is no ordinary UI or file option to arm it. This is a test harness gate,
+not proof of a hardware identity. Do not install or run `ZHVM.G1A` on real
+hardware. The default `ZHCHK.G1A` does not link any NOR writer.
+
+```sh
+fxsdk build-fx -c -DCSW_BUILD_VIRTUAL_WORKER=ON -DCSW_BUILD_VIRTUAL_ADDIN=ON
+fxsdk build-fx
+sh-elf-nm -n build-fx/zhvm > build-fx/zhvm-symbols.txt
+# Build the optional Emu98-linked tests as above; generate ZH_PAGE.BIN locally
+# and place it alongside the audited locale files and patch.
+./build-recovery/emu98-sdk-tests /path/to/owned-rom.bin local/zh-cn \
+    build-fx/ZHVM.G1A build-fx/zhvm-symbols.txt
+```
+
+The test stages files using the native filesystem and virtual USB, exercises
+the unarmed rejection path, observes the actual RAM bridge from the emulator,
+checks caller register/stack restoration and verifies complete virtual flash
+after each sector and after a cold restart in both directions. No physical
+USB connection is involved. Cache behavior, physical NOR identification and
+actual power-loss recovery are not certified by this test.

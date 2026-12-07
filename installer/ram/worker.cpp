@@ -35,16 +35,22 @@ constexpr unsigned poll_limit = 2000000;
             return Status::ok;
         }
     }
+#ifdef CSW_VIRTUAL_SDK_TEST
+    // Busy state is not established. Returning to the storage-backed Add-in
+    // could fetch from the same NOR die. Stay in on-chip RAM until virtual reset.
+    for (;;) {
+        asm volatile("nop" ::: "memory");
+    }
+#else
     return Status::timeout;
+#endif
 }
 
 [[gnu::always_inline]] inline bool permitted(Offset offset) {
-    for (auto sector : csw::profile::install_order) {
-        if (offset == sector) {
-            return true;
-        }
-    }
-    return false;
+    static_assert(csw::profile::install_order.size() == 5);
+    const auto& order = csw::profile::install_order;
+    return offset == order[0] || offset == order[1] || offset == order[2] || offset == order[3] ||
+           offset == order[4];
 }
 // The source table points into storage only. Its content is verified by the
 // harness before entry. Never use a source pointer during a busy operation.
@@ -73,6 +79,16 @@ constexpr unsigned poll_limit = 2000000;
 }
 } // namespace
 
+#ifdef CSW_VIRTUAL_SDK_TEST
+// Only the explicit virtual Add-in test target links this variant. The normal
+// checker has no access to it. The ABI bridge executes on an XYRAM stack.
+extern "C" [[gnu::section(".ilram"), gnu::used, gnu::noinline]] std::uint32_t
+csw_sdk_worker(void* context) {
+    const auto* job = static_cast<const csw::ram::Job*>(context);
+    const auto address = reinterpret_cast<std::uintptr_t>(job);
+    if (address < 0xe500e000u || address > 0xe5012000u - sizeof(*job) || job->storage_source != 1 ||
+        !permitted(job->offset) || job->erase > 1 || !valid_source(*job)) {
+#else
 extern "C" std::uint32_t csw_ram_worker(const csw::ram::Job*) asm("csw_ram_worker");
 
 extern "C" [[gnu::section(".text.entry"), gnu::used]] std::uint32_t
@@ -80,6 +96,7 @@ csw_ram_worker(const csw::ram::Job* job) {
     // Validate the one known virtual test layout. No dynamic address mapping.
     if (reinterpret_cast<std::uintptr_t>(job) != csw::ram::job_address || !permitted(job->offset) ||
         job->erase > 1 || !valid_source(*job)) {
+#endif
         return static_cast<std::uint32_t>(Status::invalid);
     }
     const Offset offset = job->offset;

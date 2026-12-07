@@ -1,0 +1,307 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Opt-in native SDK integration. All files and writes belong to an in-process
+// Emu98 instance using an owned-ROM copy. Never opens a physical device.
+#include "csw/image.hpp"
+#include "csw/runtime.hpp"
+#include "emu98/machine.hpp"
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+#include <sstream>
+#include <vector>
+
+namespace {
+using Bytes = std::vector<std::uint8_t>;
+using Address = std::uint32_t;
+using Cycle = std::uint64_t;
+constexpr Address ilram_base = 0xe5200000u;
+constexpr Address xyram_base = 0xe500e000u;
+constexpr Address token = 0x43535756u;
+constexpr Cycle preparation_budget = 5'000'000'000;
+
+void require(bool ok, const char* message) {
+    if (!ok) {
+        throw std::runtime_error(message);
+    }
+}
+
+Bytes load(const std::filesystem::path& path, std::uint32_t maximum) {
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    const auto size = file.tellg();
+    require(file && size > 0 && size <= static_cast<std::streamoff>(maximum), "invalid input size");
+    Bytes bytes(static_cast<std::size_t>(size));
+    file.seekg(0);
+    require(static_cast<bool>(file.read(reinterpret_cast<char*>(bytes.data()), size)),
+            "read failed");
+    return bytes;
+}
+
+bool equal(std::span<const std::uint8_t> a, std::span<const std::uint8_t> b) {
+    return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin());
+}
+
+csw::Reader view(const Bytes& bytes) {
+    return {const_cast<Bytes*>(&bytes), static_cast<Address>(bytes.size()),
+            [](void* context, Address offset, std::span<std::uint8_t> out) {
+                const auto& data = *static_cast<const Bytes*>(context);
+                std::copy_n(data.begin() + offset, out.size(), out.begin());
+                return true;
+            }};
+}
+
+struct Symbols {
+    Address arm{};
+    Address body{};
+    Address probe{};
+    Address bridge{};
+};
+
+Symbols symbols(const std::filesystem::path& path) {
+    std::ifstream in(path);
+    require(static_cast<bool>(in), "missing SDK symbol list");
+    Symbols result;
+    std::string line;
+    while (std::getline(in, line)) {
+        std::istringstream fields(line);
+        std::string value, type, name;
+        if (!(fields >> value >> type >> name)) {
+            continue;
+        }
+        if (name == "_csw_virtual_arm" || name == "csw_virtual_arm") {
+            result.arm = static_cast<Address>(std::stoul(value, nullptr, 16));
+        } else if (name == "_csw_sdk_worker" || name == "csw_sdk_worker") {
+            result.body = static_cast<Address>(std::stoul(value, nullptr, 16));
+        } else if (name == "_csw_probe_body" || name == "csw_probe_body") {
+            result.probe = static_cast<Address>(std::stoul(value, nullptr, 16));
+        } else if (name == "_csw_ram_call" || name == "csw_ram_call") {
+            result.bridge = static_cast<Address>(std::stoul(value, nullptr, 16));
+        }
+    }
+    require(result.arm >= xyram_base && result.arm < xyram_base + 16384 && result.arm % 4 == 0,
+            "arming variable not in XYRAM");
+    for (auto address : {result.body, result.probe, result.bridge}) {
+        require(address >= ilram_base && address < ilram_base + 4096 && address % 2 == 0,
+                "SDK code not in ILRAM");
+    }
+    return result;
+}
+
+struct Resources {
+    Bytes language, menu, patch, packed;
+};
+
+Bytes stage(const Bytes& rom, const Resources& r, const Bytes& addin) {
+    const std::vector<emu98::StorageFile> files{
+        {"ZHVM.G1A", addin}, {"ZH_CN.G1L", r.language}, {"ZH_MENU.G1N", r.menu}};
+    const auto initial = emu98::Machine::stage_files(rom, files, emu98::NorProfile{});
+    emu98::Machine usb(initial, false, emu98::NorProfile{});
+    usb.enable_usb();
+    usb.run(25'000'000);
+    usb.usb_connect(true);
+    usb.run(20'000'000);
+    usb.key("F1");
+    usb.run(12'000'000);
+    auto host = usb.usb_host();
+    host.enumerate();
+    host.put("ZH_PATCH.BIN", r.patch);
+    host.put("ZH_PAGE.BIN", r.packed);
+    host.end();
+    usb.usb_connect(false);
+    usb.run(20'000'000);
+    const auto status = usb.nor_status();
+    require(status && !status->busy && status->rejected == 0 && usb.cpu.illegal == 0,
+            "native resource staging failed");
+    auto flash = usb.flash_image();
+    require(equal(flash.first(csw::profile::firmware_size),
+                  std::span(rom).first(csw::profile::firmware_size)),
+            "staging modified firmware");
+    return {flash.begin(), flash.end()};
+}
+
+void launch(emu98::Machine& machine, const Symbols& syms) {
+    machine.run(25'000'000);
+    for (auto key : {"DOWN", "DOWN", "DOWN", "DOWN", "RIGHT", "RIGHT"}) {
+        machine.key(key);
+        machine.run(12'000'000);
+    }
+    machine.key("EXE");
+    machine.run(25'000'000);
+    require(machine.cpu.illegal == 0 && machine.peek(syms.arm, 4) == 0,
+            "native Add-in launch or token initialization failed");
+}
+
+csw::RuntimePlan plan_for(const Bytes& image, const Resources& r) {
+    std::array<std::uint8_t, csw::page_size> workspace{};
+    csw::RuntimePlan plan;
+    require(csw::prepare_runtime(view(image), view(image), view(r.language), view(r.menu),
+                                 view(r.patch), view(r.packed), workspace, plan) == csw::Error::ok,
+            "host mapped plan rejected");
+    require(csw::revalidate_runtime(view(image), view(image), plan) == csw::Error::ok,
+            "host mapped plan revalidation failed");
+    auto wrong = plan;
+    ++wrong.sectors.front().pages.front();
+    require(csw::revalidate_runtime(view(image), view(image), wrong) == csw::Error::source,
+            "changed page map accepted");
+    auto damaged = image;
+    damaged[plan.base + csw::page_size + 123] ^= 1;
+    require(csw::revalidate_runtime(view(damaged), view(damaged), plan) == csw::Error::source,
+            "changed archive accepted after handoff");
+    damaged = image;
+    damaged[csw::profile::install_order.front()] ^= 1;
+    require(csw::revalidate_runtime(view(damaged), view(damaged), plan) == csw::Error::firmware,
+            "changed firmware accepted after handoff");
+    return plan;
+}
+
+void execute_bridge(emu98::Machine& machine, const Symbols& syms, const csw::SectorSource& sector,
+                    bool writing) {
+    require(machine.at_breakpoint() && machine.cpu.pc == syms.bridge, "SDK bridge not reached");
+    const auto before = machine.cpu;
+    const auto body = writing ? syms.body : syms.probe;
+    const auto return_pc = before.pr;
+    require((before.sr & emu98::IMASK) == emu98::IMASK && before.r[6] == body &&
+                before.r[5] > xyram_base && before.r[5] <= xyram_base + 16384 &&
+                before.r[4] >= xyram_base && before.r[4] < xyram_base + 16384,
+            "SDK bridge arguments or interrupt mask invalid");
+    require(machine.peek(before.r[4], 4) == sector.offset, "guest sector offset mismatch");
+    const Address page_offset = writing ? 12 : 4;
+    for (Address i = 0; i < sector.pages.size(); ++i) {
+        require(machine.peek(before.r[4] + page_offset + i * 4, 4) == sector.pages[i],
+                "guest mapped page differs from verified host plan");
+    }
+    if (writing) {
+        require(machine.peek(before.r[4] + 4, 4) == static_cast<Address>(sector.erase) &&
+                    machine.peek(before.r[4] + 8, 4) == 1,
+                "guest erase or source selection mismatch");
+    }
+    const auto limit = before.cycles + 50'000'000;
+    machine.clear_breakpoint();
+    bool entered = false;
+    while (machine.cpu.pc != return_pc) {
+        const auto pc = machine.cpu.pc;
+        require(pc >= ilram_base && pc < ilram_base + 4096 && machine.cpu.cycles < limit,
+                "SDK RAM bridge escaped or exceeded budget");
+        if (pc == body || machine.nor_status()->busy) {
+            entered = true;
+            require((machine.cpu.sr & (emu98::BL | emu98::IMASK)) == (emu98::BL | emu98::IMASK) &&
+                        machine.cpu.r[15] >= xyram_base && machine.cpu.r[15] < xyram_base + 16384,
+                    "guest execution context is not isolated RAM");
+        }
+        machine.step();
+        require(machine.cpu.illegal == before.illegal &&
+                    machine.cpu.exceptions == before.exceptions &&
+                    machine.cpu.interrupts == before.interrupts,
+                "interrupt or exception during RAM bridge");
+    }
+    const auto nor = machine.nor_status();
+    constexpr auto control = emu98::BL | emu98::IMASK | emu98::MD | emu98::RB;
+    require(entered && machine.cpu.r[0] == 0 && machine.cpu.r[15] == before.r[15] &&
+                machine.cpu.pr == before.pr && machine.cpu.vbr == before.vbr &&
+                (machine.cpu.sr & control) == (before.sr & control) &&
+                std::equal(machine.cpu.r.begin() + 8, machine.cpu.r.begin() + 15,
+                           before.r.begin() + 8) &&
+                nor && !nor->busy && nor->rejected == 0,
+            "RAM bridge failed to restore caller context or NOR state");
+    if (!writing) {
+        require(machine.peek(before.r[4] + 68, 4) == sector.changed &&
+                    machine.peek(before.r[4] + 72, 4) == static_cast<Address>(sector.erase),
+                "RAM probe observations differ from host plan");
+    }
+}
+
+void transition(emu98::Machine& machine, const Symbols& syms, const Bytes& before,
+                const Bytes& desired, const Resources& r, bool test_unarmed) {
+    const auto plan = plan_for(before, r);
+    launch(machine, syms);
+    const auto initial_nor = *machine.nor_status();
+    if (test_unarmed) {
+        machine.key("F6");
+        machine.run(25'000'000);
+        require(equal(machine.flash_image(), before) &&
+                    machine.nor_status()->erases == initial_nor.erases &&
+                    machine.nor_status()->programs == initial_nor.programs,
+                "unarmed virtual Add-in changed flash");
+        std::cout << "PASS: unarmed native Add-in writes nothing\n" << std::flush;
+    }
+    // Arm only this in-process virtual instance, never a physical calculator.
+    machine.write(syms.arm, 4, token);
+    machine.key("F6");
+    machine.set_breakpoint(syms.bridge);
+    for (const auto& sector : plan.sectors) {
+        machine.run(preparation_budget);
+        execute_bridge(machine, syms, sector, false);
+        require(equal(machine.flash_image(), before), "read-only probe changed flash");
+        machine.set_breakpoint(syms.bridge);
+    }
+    std::cout << "PASS: five read-only RAM handoffs, exact plan and restored context\n"
+              << std::flush;
+    machine.set_breakpoint(syms.bridge);
+    Bytes projected = before;
+    for (const auto& sector : plan.sectors) {
+        machine.run(preparation_budget);
+        execute_bridge(machine, syms, sector, true);
+        std::copy_n(desired.begin() + sector.offset, csw::profile::sector_size,
+                    projected.begin() + sector.offset);
+        require(equal(machine.flash_image(), projected), "native SDK worker touched wrong bytes");
+        machine.set_breakpoint(syms.bridge);
+        std::cout << "PASS: SDK sector " << sector.offset << "/" << sector.changed << "\n"
+                  << std::flush;
+    }
+    machine.clear_breakpoint();
+    // Final full firmware hash in the Add-in, then halt for cold reset.
+    machine.run(1'000'000'000);
+    require(equal(machine.flash_image(), desired) && machine.cpu.illegal == 0 &&
+                !machine.nor_status()->busy && machine.nor_status()->rejected == 0,
+            "complete native SDK transition failed");
+    const auto final_nor = *machine.nor_status();
+    std::cout << (plan.source == csw::Mode::stock ? "install" : "uninstall") << ": "
+              << final_nor.erases - initial_nor.erases << " native erases, "
+              << final_nor.programs - initial_nor.programs << " native programs; LCD "
+              << emu98::sha256(machine.lcd) << "\n"
+              << std::flush;
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    try {
+        require(argc == 5 || (argc == 4 && std::string_view(argv[3]) == "--plan-only"),
+                "Usage: emu98-sdk-tests ROM RESOURCES ZHVM.G1A SYMBOLS (or --plan-only)");
+        const auto original = load(argv[1], csw::profile::rom_size);
+        const std::filesystem::path dir = argv[2];
+        const Resources r{load(dir / "ZH_CN.G1L", csw::profile::language_size),
+                          load(dir / "ZH_MENU.G1N", csw::profile::menu_size),
+                          load(dir / "ZH_PATCH.BIN", csw::profile::patch_size),
+                          load(dir / "ZH_PAGE.BIN", csw::compact_max_size)};
+        if (argc == 4) {
+            const auto plan = plan_for(original, r);
+            std::uint32_t changed{}, erased{};
+            for (const auto& sector : plan.sectors) {
+                changed += sector.changed;
+                erased += static_cast<std::uint32_t>(sector.erase);
+            }
+            std::cout << "PASS: mapped plan, stale mapping and firmware rejected: " << changed
+                      << " changed bytes, " << erased << " erases\n";
+            return 0;
+        }
+        const auto syms = symbols(argv[4]);
+        const auto staged = stage(original, r, load(argv[3], 128 * 1024));
+        Bytes localized(staged.size());
+        require(csw::rehearse_image(view(staged), view(r.language), view(r.menu), view(r.patch),
+                                    csw::Mode::stock, localized)
+                        .error == csw::Error::ok,
+                "host expected image failed");
+        emu98::Machine machine(staged, false, emu98::NorProfile{});
+        transition(machine, syms, staged, localized, r, true);
+        auto reboot = machine.cold_restart();
+        transition(*reboot, syms, localized, staged, r, false);
+        require(load(argv[1], csw::profile::rom_size) == original, "input ROM changed");
+        std::cout << "PASS: native SDK install/uninstall, exact full image and original ROM\n";
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << e.what() << '\n';
+        return 1;
+    }
+}

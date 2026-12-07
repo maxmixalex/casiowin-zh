@@ -62,7 +62,7 @@ jobs:
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++-18
       - name: Analyze host code
         if: '!cancelled()'
-        run: clang-tidy-18 -p build installer/src/{sha256,installer,sector,image,recovery,compact,host}.cpp installer/tests/test_installer.cpp
+        run: clang-tidy-18 -p build installer/src/{sha256,installer,sector,image,recovery,compact,runtime,host}.cpp installer/tests/test_installer.cpp
   fxsdk:
     runs-on: ubuntu-24.04
     steps:
@@ -72,9 +72,11 @@ jobs:
           SDK_IMAGE: ghcr.io/therainbowphoenix/gint-docker@sha256:8dc8e1167adca8d82b3ad5bc27113ce2bc50f8283bda7559e4ac455175ff7165
         run: |
           docker pull "$SDK_IMAGE"
-          docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/workspace" --workdir /workspace "$SDK_IMAGE" bash -c 'fxsdk build-fx -c -DCSW_BUILD_VIRTUAL_WORKER=ON && fxsdk build-fx && fxgxa -d build-fx/ZHCHK.G1A'
+          docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/workspace" --workdir /workspace "$SDK_IMAGE" bash -c 'fxsdk build-fx -c -DCSW_BUILD_VIRTUAL_WORKER=ON -DCSW_BUILD_VIRTUAL_ADDIN=ON && fxsdk build-fx && fxgxa -d build-fx/ZHCHK.G1A && fxgxa -d build-fx/ZHVM.G1A && sh-elf-nm -n build-fx/zhvm > build-fx/zhvm-symbols.txt && sh-elf-nm -n build-fx/zhchk > build-fx/zhchk-symbols.txt && sh-elf-objdump -d -j .ilram build-fx/zhvm > build-fx/zhvm-ilram.txt'
           test -s build-fx/csw-ram-worker.bin
           test -s build-fx/ZHCHK.G1A
+          test -s build-fx/ZHVM.G1A
+          ! grep -E "csw_sdk_worker|csw_virtual_arm" build-fx/zhchk-symbols.txt
       - uses: actions/upload-artifact@v4
         with:
           name: zhchk-sdk-preflight
@@ -105,3 +107,12 @@ jobs:
             build-fx/csw-ram-worker.elf
           if-no-files-found: error
           retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: virtual-sdk-integration-only
+          path: |
+            build-fx/ZHVM.G1A
+            build-fx/zhvm-symbols.txt
+            build-fx/zhvm-ilram.txt
+          if-no-files-found: error
+          retention-days: 1

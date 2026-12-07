@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+
+#include "csw/compact.hpp"
+#include "csw/sector.hpp"
+
+namespace csw {
+struct SectorSource {
+    std::uint32_t offset{};
+    std::array<std::uint32_t, pages_per_sector> pages{};
+    std::uint32_t changed{};
+    bool erase{};
+};
+
+// Ephemeral plan. No file handles or pointers are retained; storage offsets
+// are invalidated on any return to the UI or another OS world switch.
+struct RuntimePlan {
+    Mode source{Mode::unknown};
+    std::uint32_t base{};
+    std::uint32_t length{};
+    Digest packed_digest{};
+    std::array<SectorSource, profile::install_order.size()> sectors{};
+};
+
+[[nodiscard]] Error prepare_runtime(Reader firmware, Reader raw, Reader language, Reader menu,
+                                    Reader patch, Reader packed, std::span<std::uint8_t> workspace,
+                                    RuntimePlan& plan);
+// Check the identity of the live firmware and storage bytes again after the
+// file handles have been closed. The caller still owns the mapping lifetime.
+[[nodiscard]] Error revalidate_runtime(Reader firmware, Reader raw, const RuntimePlan& plan);
+} // namespace csw

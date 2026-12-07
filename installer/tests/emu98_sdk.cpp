@@ -265,8 +265,7 @@ void verify_product_check(const Bytes& staged, const Symbols& syms,
     machine.key("F2");
     machine.set_breakpoint(syms.checked);
     machine.run(preparation_budget);
-    require(machine.at_breakpoint() &&
-                machine.cpu.r[4] == static_cast<unsigned>(csw::Mode::stock),
+    require(machine.at_breakpoint() && machine.cpu.r[4] == static_cast<unsigned>(csw::Mode::stock),
             "F2 did not report the checked stock firmware");
     machine.clear_breakpoint();
     machine.run(25'000'000);

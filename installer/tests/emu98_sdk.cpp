@@ -59,6 +59,8 @@ struct Symbols {
     Address bridge{};
     Address confirmation{};
     Address guard{};
+    Address checked{};
+    Address finished{};
 };
 
 Symbols symbols(const std::filesystem::path& path) {
@@ -84,6 +86,10 @@ Symbols symbols(const std::filesystem::path& path) {
             result.confirmation = static_cast<Address>(std::stoul(value, nullptr, 16));
         } else if (name == "_csw_nor_guard" || name == "csw_nor_guard") {
             result.guard = static_cast<Address>(std::stoul(value, nullptr, 16));
+        } else if (name.ends_with("_ZN3csw2ui7checkedENS_4ModeE")) {
+            result.checked = static_cast<Address>(std::stoul(value, nullptr, 16));
+        } else if (name.ends_with("_ZN3csw2ui8finishedENS_4ModeEb")) {
+            result.finished = static_cast<Address>(std::stoul(value, nullptr, 16));
         }
     }
     require(result.guard != 0 || (result.arm >= xyram_base && result.arm < xyram_base + 16384 &&
@@ -248,6 +254,33 @@ emu98::NorProfile candidate_profile() {
     }
     profile.identification = std::move(id);
     return profile;
+}
+
+void verify_product_check(const Bytes& staged, const Symbols& syms,
+                          const emu98::NorProfile& profile) {
+    require(syms.checked != 0, "Missing F2 success screen symbol");
+    emu98::Machine machine(staged, false, profile);
+    launch(machine, syms);
+    const auto initial = *machine.nor_status();
+    machine.key("F2");
+    machine.set_breakpoint(syms.checked);
+    machine.run(preparation_budget);
+    require(machine.at_breakpoint() &&
+                machine.cpu.r[4] == static_cast<unsigned>(csw::Mode::stock),
+            "F2 did not report the checked stock firmware");
+    machine.clear_breakpoint();
+    machine.run(25'000'000);
+    const auto after = *machine.nor_status();
+    require(equal(machine.flash_image(), staged) && after.programs == initial.programs &&
+                after.erases == initial.erases && !after.busy && after.mode == "array" &&
+                after.rejected == 0,
+            "F2 modified Flash");
+    machine.key("EXIT");
+    machine.run(25'000'000);
+    require(equal(machine.flash_image(), staged) && machine.cpu.illegal == 0 &&
+                machine.cpu.pc == 0x80010c3cu,
+            "F2 EXIT did not return to the original OS menu");
+    std::cout << "PASS: product F2 and EXIT leave Flash unchanged\n" << std::flush;
 }
 
 void product_transition(emu98::Machine& machine, const Symbols& syms, const Bytes& before,
@@ -441,6 +474,9 @@ int main(int argc, char** argv) {
                                     csw::Mode::stock, localized)
                         .error == csw::Error::ok,
                 "host expected image failed");
+        if (product) {
+            verify_product_check(staged, syms, profile);
+        }
         emu98::Machine machine(staged, false, profile);
         if (product) {
             product_transition(machine, syms, staged, localized, r, true);

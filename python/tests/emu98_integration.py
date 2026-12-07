@@ -19,6 +19,9 @@ GOLDENS = {
     "stock-f3.pbm": "1f267fdcf83596c316177df9397ceecfecd01e5c680801824dcc19cab3010dde",
     "localized-f3.pbm": "ef84e63caa9208c3631ccbbc140e6c716ad74e29d5199859c21a3c0b956a9ae4",
     "stock-f2.pbm": "91fdcadce43979db71b175fdf58538b5bad8a317692536f521e7b5a6a1e54b1a",
+    "stock-f4.pbm": "878e0bdfcaa9b5eaf238a439bca9b8d9465aa4e63c65f82b345c2cb5a6f36499",
+    "localized-f4.pbm": "878e0bdfcaa9b5eaf238a439bca9b8d9465aa4e63c65f82b345c2cb5a6f36499",
+    "corrupt-f4.pbm": "3992924afd9584e04c599c97d8852f2af8c22cdfdbc4a422bec19de345dbd463",
     "zh-calc.pbm": "3a98ff2b103227afef52f32dd5c8306b40b66cd6157fd758493b82f93c05ecb1",
     "zh-system.pbm": "998f45111e9cf987876d10d7e83772353e59b7ddfef3a77c34648cae350c4393",
     "zh-menu.pbm": "f41694314b3d20e4e2f1865aa7716888d2c971c897c57de64b1ffe322e046746",
@@ -78,7 +81,7 @@ def launch_check(emu: Path, image: Path, work: Path, mode: str, key: str) -> Non
         "wait 25000000",
         "status",
         f"tap {key}",
-        "wait 1000000000",
+        "wait 1500000000" if key == "F4" else "wait 1000000000",
         "status",
         f"shot {name}.pbm",
         "tap EXIT",
@@ -105,7 +108,9 @@ def launch_check(emu: Path, image: Path, work: Path, mode: str, key: str) -> Non
     print(f"PASS: {name} / LCD and complete flash", flush=True)
 
 
-def integration(emu: Path, installer: Path, rom: Path, addin: Path, work: Path) -> None:
+def integration(
+    emu: Path, installer: Path, rom: Path, addin: Path, work: Path, *, compact_only: bool = False
+) -> None:
     original = rom.read_bytes()
     profile = load_object(PROFILE)
     boundary = integer(profile["firmware_size"])
@@ -114,8 +119,12 @@ def integration(emu: Path, installer: Path, rom: Path, addin: Path, work: Path) 
     (work / "ZH_MENU.G1N").write_bytes(built.menu)
     (work / "ZH_PATCH.BIN").write_bytes(make_packet(original, built))
     shutil.copyfile(addin, work / "ZHCHK.G1A")
-    # Native Bfile stages the resource types known to CASIOWIN. The BIN packet
-    # is transferred through guest USB Protocol 7 rather than injected into NOR.
+    execute([str(installer), "backup", str(rom), str(work), "backup"], work)
+    execute([str(installer), "compact", str(rom), "backup/recovery.bin", "compact"], work)
+    shutil.copyfile(work / "compact" / "ZH_PAGE.BIN", work / "ZH_PAGE.BIN")
+    packed = (work / "ZH_PAGE.BIN").read_bytes()
+    # Native Bfile stages the known resource types. The BIN packet and compact
+    # archive are transferred through guest USB Protocol 7.
     replay(
         emu,
         rom,
@@ -128,6 +137,7 @@ def integration(emu: Path, installer: Path, rom: Path, addin: Path, work: Path) 
             *keys("F1"),
             "usb-enumerate",
             "usb-put ZH_PATCH.BIN ZH_PATCH.BIN",
+            "usb-put ZH_PAGE.BIN ZH_PAGE.BIN",
             "usb-end",
             "usb-connect off",
             "wait 20000000",
@@ -141,8 +151,19 @@ def integration(emu: Path, installer: Path, rom: Path, addin: Path, work: Path) 
     staged = work / "staged.bin"
     staged_bytes = staged.read_bytes()
     require(staged_bytes[:boundary] == original[:boundary], "Staging changed firmware")
-    launch_check(emu, staged, work, "stock", "F2")
-    launch_check(emu, staged, work, "stock", "F3")
+    require(staged_bytes[boundary:].count(packed) == 1, "Compact storage mapping mismatch")
+    launch_check(emu, staged, work, "stock", "F4")
+    # Deliberately corrupt one archive byte in a disposable image, not the input
+    # ROM or the host backup. F4 must reject it before any NOR operation.
+    damaged = bytearray(staged_bytes)
+    archive_offset = staged_bytes.index(packed, boundary)
+    damaged[archive_offset + 4096 + 123] ^= 1
+    corrupt = work / "damaged-archive.bin"
+    corrupt.write_bytes(damaged)
+    launch_check(emu, corrupt, work, "corrupt", "F4")
+    if not compact_only:
+        launch_check(emu, staged, work, "stock", "F2")
+        launch_check(emu, staged, work, "stock", "F3")
     print(
         execute([str(installer), "apply", str(staged), str(work), "applied"], work).strip(),
         flush=True,
@@ -154,29 +175,33 @@ def integration(emu: Path, installer: Path, rom: Path, addin: Path, work: Path) 
         sha256(applied_bytes[:boundary]) == text_value(profile["patched_firmware_sha256"]),
         "Localized firmware digest mismatch",
     )
-    launch_check(emu, applied, work, "localized", "F3")
-    replay(
-        emu,
-        applied,
-        work,
-        [
-            "wait 25000000",
-            *keys("EXE", "2", "+", "3", "EXE"),
-            "status",
-            "shot zh-calc.pbm",
-            *keys("MENU", "DOWN", "DOWN", "DOWN", "RIGHT", "EXE", "MENU", "RIGHT", "RIGHT", "EXE"),
-            *keys("F3", *(["DOWN"] * 5), "F1", "EXIT", "EXIT"),
-            *keys("F3", "F6", "DOWN", "F1", "EXIT", "EXIT"),
-            "status",
-            "shot zh-system.pbm",
-            *keys("MENU", "UP", "UP", "UP"),
-            "status",
-            "shot zh-menu.pbm",
-        ],
-    )
-    for name in ("zh-calc.pbm", "zh-system.pbm", "zh-menu.pbm"):
-        expect_frame(work, name)
-    print("PASS: original calculator, system language and Chinese menu pixels", flush=True)
+    launch_check(emu, applied, work, "localized", "F4")
+    if not compact_only:
+        launch_check(emu, applied, work, "localized", "F3")
+        replay(
+            emu,
+            applied,
+            work,
+            [
+                "wait 25000000",
+                *keys("EXE", "2", "+", "3", "EXE"),
+                "status",
+                "shot zh-calc.pbm",
+                *keys(
+                    "MENU", "DOWN", "DOWN", "DOWN", "RIGHT", "EXE", "MENU", "RIGHT", "RIGHT", "EXE"
+                ),
+                *keys("F3", *(["DOWN"] * 5), "F1", "EXIT", "EXIT"),
+                *keys("F3", "F6", "DOWN", "F1", "EXIT", "EXIT"),
+                "status",
+                "shot zh-system.pbm",
+                *keys("MENU", "UP", "UP", "UP"),
+                "status",
+                "shot zh-menu.pbm",
+            ],
+        )
+        for name in ("zh-calc.pbm", "zh-system.pbm", "zh-menu.pbm"):
+            expect_frame(work, name)
+        print("PASS: original calculator, system language and Chinese menu pixels", flush=True)
     print(
         execute([str(installer), "undo", str(applied), str(work), "restored"], work).strip(),
         flush=True,
@@ -195,6 +220,7 @@ def main() -> None:
     parser.add_argument("--installer", required=True, type=Path)
     parser.add_argument("--rom", required=True, type=Path)
     parser.add_argument("--addin", required=True, type=Path)
+    parser.add_argument("--compact-only", action="store_true", help="Run F4 regression only")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="csw-emu98-") as tmp:
         integration(
@@ -203,6 +229,7 @@ def main() -> None:
             args.rom.resolve(),
             args.addin.resolve(),
             Path(tmp),
+            compact_only=args.compact_only,
         )
 
 

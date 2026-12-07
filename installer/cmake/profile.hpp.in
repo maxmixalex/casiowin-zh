@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+#include <array>
+#include <cstdint>
+#include <string_view>
+
+namespace csw::profile {
+inline constexpr std::uint32_t rom_size = @rom_size@;
+inline constexpr std::uint32_t firmware_size = @firmware_size@;
+inline constexpr std::uint32_t sector_size = @sector_size@;
+inline constexpr std::uint32_t language_size = @language_size@;
+inline constexpr std::uint32_t menu_size = @menu_size@;
+inline constexpr std::uint32_t patch_size = @patch_size@;
+inline constexpr std::uint32_t range_count = @range_count@;
+inline constexpr std::uint32_t protected_start = @protected_start@;
+inline constexpr std::uint32_t checksum_offset = @checksum_offset@;
+inline constexpr std::string_view stock_firmware_sha256 = "@stock_firmware_sha256@";
+inline constexpr std::string_view patched_firmware_sha256 = "@patched_firmware_sha256@";
+inline constexpr std::string_view language_sha256 = "@language_sha256@";
+inline constexpr std::string_view menu_sha256 = "@menu_sha256@";
+inline constexpr std::string_view manifest_sha256 = "@manifest_sha256@";
+inline constexpr std::string_view patch_sha256 = "@patch_sha256@";
+inline constexpr std::array<std::uint32_t, @install_order_count@> install_order = {{@install_order@}};
+inline constexpr std::array<std::uint32_t, @uninstall_order_count@> uninstall_order = {{@uninstall_order@}};
+} // namespace csw::profile

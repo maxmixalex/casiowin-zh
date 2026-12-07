@@ -15,7 +15,10 @@
   active native message IDs. Renderer address constants and slot limits are tied to this target.
 - `catalog.py`, `bitmap.py`, `native.py`, `renderer.py`, `assembler.py`, `build.py`:
   validation, rendering, native resource packing, and target-specific code generation.
-- `installer/`: standalone Go generator for the native G1A installer.
+- `data/targets/roadstar-installer.json`: audited resource fingerprints and
+  installer geometry. CMake generates the corresponding C++ constants from this file.
+- `packet.py`: locally builds a reversible, digest-checked patch.
+- `installer/`: C++20 shared validation, host-only image rehearsal and fxSDK Add-in.
 
 ## Editing translations
 
@@ -37,22 +40,33 @@ build a NOR-writing installer. Do not bypass this check to test translations.
 
 ## Installer build and validation
 
-Run the standard build without `--preview`, then run the Go installer generator
-with the same ROM and the new resource directory. The builder verifies the exact
-ROM, resource and overlay digests; reconstructs only the permitted OS sectors in
-memory; checks the checksum and resulting digest; and emits the G1A exclusively
-into a new file. It never writes a ROM image or touches a calculator.
-The G1A includes a non-writing preflight (F2), explicit confirmation for install
-or uninstall (F1), sector validation and final firmware verification. These
-features are not a guarantee of recovery after power loss. The current artifact
-is an emulator test candidate, not a validated physical-device release.
+The audited build generates a `ZH_PATCH.BIN` packet from the user's ROM. It
+contains a versioned header, range count, and ordered offset/length records with
+the original and replacement bytes. The packet is local-only. The exact audited
+ROM identity, resource digests, non-overlapping range bounds and projected
+firmware digest must all match before the transaction is accepted. The C++ checker
+shares the same profile as the compiler.
+
+The host command `casiowin-installer check` validates the files. `apply` and
+`undo` operate on a disposable image and model NOR bit transitions and sector
+erase requirements, checking the final firmware and every untouched sector.
+These commands never access a physical device and are not a power-loss simulation.
+
+The fxSDK Add-in `ZHCHK.G1A` is a read-only checker, compiled by SuperH GCC and
+packaged using the SDK's `GenerateG1A` / `fxgxa`. It calls BFile in the OS world.
+It contains no ROM-writing backend. Do not attempt physical flashing with an
+image created by this project.
 
 ```sh
 export CASIOWIN_TEST_ROM=/path/to/rom.bin
-export CASIOWIN_TEST_RESOURCES="$PWD/local/zh-cn"
 poetry run poe check
-go test -v ./...
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+fxsdk build-fx
 ```
 
-Local integration tests verify byte-for-byte compatibility with the audited
-baseline. Public CI runs without firmware or generated resources.
+Public CI requires no original ROM or generated resources. The host C++ sources
+are checked by clang-format and clang-tidy; the calculator adapter is separately
+compiled using the actual SDK toolchain and checked for warnings. On Windows
+with a multi-config CMake generator the executable may be under `build/Release/`.

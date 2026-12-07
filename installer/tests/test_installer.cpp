@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include "csw/image.hpp"
+
+#include <algorithm>
+#include <cstdlib>
+#include <iostream>
+#include <string_view>
+#include <vector>
+
+namespace {
+void require(bool value, std::string_view message) {
+    if (!value) {
+        std::cerr << "FAIL: " << message << '\n';
+        std::exit(1);
+    }
+}
+
+struct Memory {
+    std::vector<std::uint8_t> data;
+    bool fail{};
+    static bool read(void* context, std::uint32_t offset, std::span<std::uint8_t> out) {
+        auto& self = *static_cast<Memory*>(context);
+        if (self.fail) {
+            return false;
+        }
+        std::copy_n(self.data.begin() + offset, out.size(), out.begin());
+        return true;
+    }
+    csw::Reader reader() { return {this, static_cast<std::uint32_t>(data.size()), read}; }
+};
+
+void hash_vectors() {
+    csw::Sha256 empty;
+    require(csw::matches(empty.finish(),
+                         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+            "SHA-256 empty");
+    csw::Sha256 abc;
+    constexpr std::array<std::uint8_t, 3> bytes{'a', 'b', 'c'};
+    abc.update(std::span(bytes).first(1));
+    abc.update(std::span(bytes).last(2));
+    require(csw::matches(abc.finish(),
+                         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+            "SHA-256 abc");
+    csw::Sha256 million;
+    const std::vector<std::uint8_t> data(1000, 'a');
+    for (int i = 0; i < 1000; ++i) {
+        million.update(data);
+    }
+    require(csw::matches(million.finish(),
+                         "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"),
+            "SHA-256 million a");
+    require(!csw::matches(million.finish(), "bad"), "invalid hex length");
+}
+
+void reader_bounds() {
+    Memory mem{{1, 2, 3, 4}};
+    std::array<std::uint8_t, 2> out{};
+    require(mem.reader().read(2, out) && out[0] == 3 && out[1] == 4, "valid read");
+    require(!mem.reader().read(3, out), "out of bounds read");
+    require(!mem.reader().read(0xffffffffu, out), "overflow read");
+    mem.fail = true;
+    csw::Digest hash{};
+    require(!csw::hash(mem.reader(), 4, hash), "propagate read failure");
+    require(!csw::Reader{}.read(0, out), "null reader rejection");
+}
+
+void firmware_gate() {
+    Memory invalid{std::vector<std::uint8_t>(csw::profile::rom_size)};
+    require(csw::firmware_mode(invalid.reader()) == csw::Mode::unknown, "wrong OS rejected");
+    const auto result = csw::preflight(invalid.reader(), {}, {}, {});
+    require(result.error == csw::Error::firmware, "unknown firmware fails closed");
+    std::vector<std::uint8_t> out(csw::profile::rom_size, 0x5a);
+    require(csw::rehearse_image(invalid.reader(), {}, {}, {}, csw::Mode::stock, out).error ==
+                csw::Error::firmware,
+            "offline invalid source rejected");
+    require(std::all_of(out.begin(), out.end(), [](auto b) { return b == 0x5a; }),
+            "no output mutation before preflight");
+}
+} // namespace
+
+int main() {
+    hash_vectors();
+    reader_bounds();
+    firmware_gate();
+    require(csw::needs_erase(0x00, 0x01) && !csw::needs_erase(0xff, 0x00), "NOR bit transition");
+    for (unsigned before = 0; before < 256; ++before) {
+        for (unsigned after = 0; after < 256; ++after) {
+            const auto b = static_cast<std::uint8_t>(before);
+            const auto a = static_cast<std::uint8_t>(after);
+            require(csw::needs_erase(b, a) == ((b & a) != a), "NOR transition exhaustiveness");
+        }
+    }
+    std::cout << "SHA-256, bounded reads, firmware gate, 65536 NOR transitions passed\n";
+}

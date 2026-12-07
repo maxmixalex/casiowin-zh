@@ -31,15 +31,51 @@ jobs:
         run: poetry run ruff format --diff python
       - run: poetry build
   installer:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: false
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Compile
+        run: cmake --build build --config Release --parallel 2
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+  cpp-static:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install static analysis tools
+        run: sudo apt-get update && sudo apt-get install -y clang-format-18 clang-tidy-18 ninja-build
       - name: Check formatting
-        run: test -z "$(gofmt -l installer)"
-      - run: go vet ./...
-      - run: go test -v ./...
-      - run: go build -o "$RUNNER_TEMP/casiowin-installer" ./installer
+        run: find installer -type f \( -name '*.cpp' -o -name '*.hpp' \) -print0 | xargs -0 clang-format-18 --dry-run --Werror
+      - name: Formatting diagnostics
+        if: failure()
+        run: |
+          find installer -type f \( -name '*.cpp' -o -name '*.hpp' \) -print0 | xargs -0 clang-format-18 -i
+          git diff
+      - name: Configure
+        if: '!cancelled()'
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++-18
+      - name: Analyze host code
+        if: '!cancelled()'
+        run: clang-tidy-18 -p build installer/src/{sha256,installer,image,host}.cpp installer/tests/test_installer.cpp
+  fxsdk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build the read-only Add-in with fxSDK
+        env:
+          SDK_IMAGE: ghcr.io/therainbowphoenix/gint-docker@sha256:8dc8e1167adca8d82b3ad5bc27113ce2bc50f8283bda7559e4ac455175ff7165
+        run: |
+          docker pull "$SDK_IMAGE"
+          docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/workspace" --workdir /workspace "$SDK_IMAGE" bash -c 'fxsdk build-fx && fxgxa -d build-fx/ZHCHK.G1A'
+          test -s build-fx/ZHCHK.G1A
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zhchk-sdk-preflight
+          path: build-fx/ZHCHK.G1A
+          if-no-files-found: error

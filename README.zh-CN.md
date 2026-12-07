@@ -10,38 +10,56 @@
 包含 317 项菜单、41 项已启用的系统消息、627 条上下文翻译规则。
 不包含输入法、BASIC 编码扩展或内嵌仿真器。
 
-**尚未正式发布实机安装版。** 安装器已有仿真测试基础，但完整断电恢复和
-实体机验收尚未完成。请勿在实机执行 NOR 写入；安装、卸载测试应在仿真器中
-进行，F2 为无写入预检。
+**SDK 迁移阶段，尚未发布实机安装版。** `ZHCHK.G1A` 是只读预检程序，
+不是设备安装器。C++ 主机程序在 ROM 副本上进行安装、卸载演练，
+计算器端的 NOR 写入后端尚未实现。不得将生成的仿真镜像刷入实体机。
 
-## 构建
+## 编译资源及离线安装演练
 
-需要 Python 3.12+、Poetry 2、Go 1.23+，以及自行合法取得的受支持设备原始
-4 MiB ROM。构建工具检查 ROM 指纹，不连接设备，不写入实体 Flash。
+需要 Python 3.12+、Poetry 2、CMake 3.20+、C++20 编译器，以及自行合法取得的
+受支持设备原始 4 MiB ROM。所有工具均不连接实体设备。
 
 ```sh
 poetry install
 poetry run casiowin-zh /path/to/rom.bin --out local/zh-cn
-go run ./installer -rom /path/to/rom.bin -resources local/zh-cn
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+./build/casiowin-installer check /path/to/rom.bin local/zh-cn
+./build/casiowin-installer apply /path/to/rom.bin local/zh-cn local/installed
+./build/casiowin-installer undo local/installed/flash.bin local/zh-cn local/restored
 ```
 
-资源编译生成 `ZH_CN.G1L`、`ZH_MENU.G1N` 和 `simulation-overlay.json`；
-独立安装器构建器生成 `ZHINST.G1A`。输出目录必须是新目录。
-G1A 包含针对指定 ROM 的扇区数据，故在本地生成，不在本仓库直接分发二进制。
-译文编辑、预览与验证方式见[构建及本地化指南](docs/build.md)。
+资源编译生成 `ZH_CN.G1L`、`ZH_MENU.G1N`、`simulation-overlay.json` 及
+`ZH_PATCH.BIN`。可逆补丁仅含必须修改的范围，由用户自己的 ROM 在本地生成，
+不直接分发生成数据。输出目录必须为新目录。安装、卸载演练产生离线 `flash.bin`
+副本，原文件保持不变。生成镜像只用于仿真测试。
+
+## 编译计算器端 Add-in
+
+安装 [fxSDK](https://git.planet-casio.com/Lephenixnoir/fxsdk)、SuperH GCC 和
+[gint](https://git.planet-casio.com/Lephenixnoir/gint)（2.9 或以上版本），使用 SDK
+提供的 CMake 工具链和 G1A 生成工具：
+
+```sh
+fxsdk build-fx
+```
+
+输出 `build-fx/ZHCHK.G1A`。程序不内嵌原厂 ROM 或本地化数据；将本地生成的
+G1L、G1N 和 BIN 三个文件放入存储内存根目录。F2 执行只读预检，EXIT 退出。
+该 Add-in 不提供 Flash 写入功能，实机兼容性尚未验证。
+
+译文编辑、预览、构建及验证方式见[构建及本地化指南](docs/build.md)。
 
 ## 代码检查
 
 ```sh
 poetry run poe check
-go vet ./...
-go test ./...
-test -z "$(gofmt -l installer)"
+ctest --test-dir build -C Release --output-on-failure
 ```
 
-默认 CI 无需原厂 ROM。设置 `CASIOWIN_TEST_ROM`，以及 Go 测试所需的
-`CASIOWIN_TEST_RESOURCES`，即可运行本地逐字节复现验证。
-整机仿真测试由独立的 Emu98 项目负责。
+CI 还包含 C++ 格式检查、主机端 clang-tidy 以及固定版本 fxSDK 交叉编译。
+设置 `CASIOWIN_TEST_ROM` 可运行额外的本地逐字节资源复现测试。
+整机仿真由独立的 Emu98 项目负责。
 
 ## 许可
 

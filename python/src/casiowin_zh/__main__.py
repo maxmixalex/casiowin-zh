@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Command-line interface. All output is for offline simulation only."""
+"""Compile audited localization resources and a local reversible patch."""
 
 import argparse
 import json
@@ -9,6 +9,7 @@ from pathlib import Path
 from casiowin_zh.build import build_localization
 from casiowin_zh.catalog import LOCALE
 from casiowin_zh.native import sha256
+from casiowin_zh.packet import make_packet
 
 
 def main() -> int:
@@ -34,6 +35,8 @@ def main() -> int:
                 json.dumps(result.manifest, indent=2) + "\n"
             ).encode(),
         }
+        if not args.preview:
+            files["ZH_PATCH.BIN"] = make_packet(rom, result)
         if rom_path.read_bytes() != rom:
             raise ValueError("Input changed during the build")
         output.mkdir(parents=True, exist_ok=False)

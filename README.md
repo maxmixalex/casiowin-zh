@@ -7,48 +7,66 @@ Simplified Chinese localization for CASIOWIN on monochrome SH4A graphing calcula
 ## Compatibility
 
 The supported target is the verified Roadstar fx-9860GII SD SH4A, OS 02.05.0201.
-The locale currently includes 317 menu labels, 41 active system messages and
-627 contextual translation rules. No input method, BASIC encoding extension,
-or emulator is bundled.
+The locale includes 317 menu labels, 41 active system messages and 627 contextual
+translation rules. No input method, BASIC encoding extension or emulator is bundled.
 
-**Not a hardware release.** The installer has prior emulator coverage, but
-full power-interruption recovery and physical-device validation are incomplete.
-Do not execute the NOR write operation on hardware. Use the simulator for
-installation and removal tests; F2 is the non-writing preflight.
+**SDK migration, not a hardware release.** `ZHCHK.G1A` is a read-only resource
+and firmware checker, not a device installer. The C++ host tool rehearses install
+and uninstall on a disposable ROM copy; the calculator-side NOR-writing backend
+is not implemented in this version. Do not flash generated images onto hardware.
 
-## Build
+## Compile localization and rehearse the installation
 
-Requirements: Python 3.12+, Poetry 2, Go 1.23+, and a locally obtained exact
-4 MiB ROM of the supported calculator. The build validates the ROM and does
-not access any physical device.
+Requirements: Python 3.12+, Poetry 2, CMake 3.20+, a C++20 compiler, and a legally
+obtained 4 MiB ROM of the supported calculator. No tool connects to a device.
 
 ```sh
 poetry install
 poetry run casiowin-zh /path/to/rom.bin --out local/zh-cn
-go run ./installer -rom /path/to/rom.bin -resources local/zh-cn
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+./build/casiowin-installer check /path/to/rom.bin local/zh-cn
+./build/casiowin-installer apply /path/to/rom.bin local/zh-cn local/installed
+./build/casiowin-installer undo local/installed/flash.bin local/zh-cn local/restored
 ```
 
-The first command after installation generates `ZH_CN.G1L`, `ZH_MENU.G1N`
-and `simulation-overlay.json`; the second generates `ZHINST.G1A`. The output
-directory must be new. The G1A contains ROM-specific sector data, so it is
-built locally, not included in this repository or redistributed as a binary.
-See [build and locale guide](docs/build.md) for editing translations and previewing them.
+Resource compilation produces `ZH_CN.G1L`, `ZH_MENU.G1N`, `simulation-overlay.json`
+and `ZH_PATCH.BIN`. The reversible patch contains only the necessary changed ranges
+and is generated locally from the owned ROM. Generated files are not distributed.
+The output directories must be new. `apply` and `undo` create offline `flash.bin`
+images; the source remains unchanged. The output is for emulator testing only.
+
+## Build the calculator Add-in
+
+Install [fxSDK](https://git.planet-casio.com/Lephenixnoir/fxsdk), SuperH GCC and
+[gint](https://git.planet-casio.com/Lephenixnoir/gint) (2.9 or newer). Use the SDK's
+CMake toolchain and G1A generator:
+
+```sh
+fxsdk build-fx
+```
+
+The result is `build-fx/ZHCHK.G1A`. The Add-in does not embed any ROM or locale
+payload; place the three locally generated `ZH_*.G1L/G1N/BIN` resource files in
+storage memory alongside it. F2 runs read-only checks. EXIT quits. There is no
+Flash programming option. Hardware compatibility remains unverified.
+
+See [build and locale guide](docs/build.md) for more details.
 
 ## Development checks
 
 ```sh
 poetry run poe check
-go vet ./...
-go test ./...
-test -z "$(gofmt -l installer)"
+ctest --test-dir build -C Release --output-on-failure
 ```
 
-The default CI requires no proprietary ROM. Set `CASIOWIN_TEST_ROM` and,
-for Go, `CASIOWIN_TEST_RESOURCES` to run local byte-for-byte reproduction tests.
-Full system testing belongs in the separate Emu98 emulator.
+CI also checks C++ formatting and runs clang-tidy on host C++ sources, and
+cross-compiles the Add-in with a pinned fxSDK image. Set `CASIOWIN_TEST_ROM` to run
+the additional local ROM reproduction tests. Full-system testing belongs in
+Emu98.
 
 ## License
 
-Project code: [GPL-3.0-only](LICENSE). The Fusion Pixel Font-derived glyph
-bitmaps retain SIL OFL 1.1; see [third-party notices](licenses/README.md).
-CASIO firmware, ROMs and trademarks are not licensed by this project.
+Project code: [GPL-3.0-only](LICENSE). The Fusion Pixel Font-derived glyph bitmaps
+retain SIL OFL 1.1; see [third-party notices](licenses/README.md). CASIO firmware,
+ROMs and trademarks are not licensed by this project.

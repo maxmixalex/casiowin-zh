@@ -1,0 +1,11 @@
+Checks: >-
+  -*,
+  clang-analyzer-*,
+  bugprone-use-after-move,
+  bugprone-sizeof-expression,
+  bugprone-suspicious-memset-usage,
+  bugprone-undefined-memory-manipulation,
+  portability-simd-intrinsics
+WarningsAsErrors: '*'
+HeaderFilterRegex: 'installer/(include|src|tests)/.*'
+FormatStyle: file

@@ -231,7 +231,8 @@ poetry run python python/tests/setup_integration.py \
   --rom /path/to/rom.bin
 ```
 
-The 71 LCD-frame checks cover financial and graph settings, option selection,
+The 106 LCD-frame checks cover statistical inference and distribution fields,
+financial and graph settings, option selection,
 and all ten digits in both Fix and Sci display modes, in selected and
 unselected rows. The test stages native language files, rehearses the OS
 overlay on a virtual copy, verifies full-image restoration, and never writes

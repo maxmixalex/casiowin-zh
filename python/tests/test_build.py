@@ -51,18 +51,18 @@ class BuildTest(unittest.TestCase):
     def test_message_inventory(self) -> None:
         glyphs = load_glyphs()
         self.assertEqual(len(load_object(LOCALE / "messages.json")), 80)
-        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 331)
-        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 147)
+        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 333)
+        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 149)
 
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 626)
+        self.assertEqual(len(rules), 638)
         self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 54)
         records, pool = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 15048)
-        self.assertEqual(len(pool), 9294)
-        self.assertEqual(len(compile_glyphs(glyphs)), 3984)
+        self.assertEqual(len(records), 15336)
+        self.assertEqual(len(pool), 9382)
+        self.assertEqual(len(compile_glyphs(glyphs)), 4008)
 
     def test_setup_digit_fields_preserve_original_digit(self) -> None:
         rules = load_context()
@@ -79,11 +79,29 @@ class BuildTest(unittest.TestCase):
                 self.assertEqual((rule.x, rule.bound, rule.start, rule.end), (13, 20, 13, 16))
                 self.assertEqual(rule.translation, translation)
 
+    def test_statistics_fields_preserve_values(self) -> None:
+        rules = load_context()
+        labels = {
+            (b"Data    :\x02", 8, "数据"),
+            (b"List\x02", 4, "列表"),
+            (b"Freq\x02", 4, "频数"),
+            (b"Save Res:\x02", 8, "保存结果"),
+            (b"C-Level :\x02", 8, "置信度"),
+            (b"Execute".ljust(21) + b"\0", 20, "执行"),
+        }
+        for caller in (0x8006F884, 0x8006F890):
+            actual = {
+                (rule.pattern, rule.end, rule.translation)
+                for rule in rules
+                if rule.caller == caller and (rule.x, rule.bound, rule.start) == (0, 20, 0)
+            }
+            self.assertEqual(actual, labels)
+
     def test_overlay_identity(self) -> None:
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 626)
+        self.assertEqual(recipe["dynamic_rule_count"], 638)
         self.assertEqual(recipe["menu_count"], 374)
         self.assertNotIn("xor_hex", TARGET.read_text(encoding="utf-8"))
 

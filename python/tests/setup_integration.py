@@ -25,6 +25,30 @@ def language_selection() -> list[str]:
     ]
 
 
+def statistics_scenarios() -> list[list[str]]:
+    screens = (
+        ("z-test", ("F3", "F1", "F1"), ()),
+        ("t-test", ("F3", "F2", "F2"), ()),
+        ("f-test", ("F3", "F4"), ("DOWN",) * 6),
+        ("anova", ("F3", "F5"), ("F2", *("DOWN",) * 5)),
+        ("z-interval", ("F4", "F1", "F1"), ("DOWN",)),
+        ("normal-pd", ("F5", "F1", "F1"), ("F2", "F1", "DOWN", "DOWN", "DOWN", "DOWN")),
+        ("chi-gof", ("F3", "F3", "F1"), ("DOWN",) * 5),
+        ("chi-two-way", ("F3", "F3", "F2"), ("DOWN",) * 3),
+    )
+    result: list[list[str]] = []
+    for name, navigation, steps in screens:
+        commands = [
+            *language_selection(),
+            *keys("UP", "UP", "UP", "LEFT", "LEFT", "EXE", *navigation),
+            f"shot stats-{name}-00.pbm",
+        ]
+        for index, key in enumerate(steps, 1):
+            commands.extend([*keys(key), f"shot stats-{name}-{index:02}.pbm"])
+        result.append(commands)
+    return result
+
+
 def scenarios() -> list[list[str]]:
     finance = [
         *language_selection(),
@@ -75,7 +99,7 @@ def scenarios() -> list[list[str]]:
                     *keys("DOWN"),
                 ]
             )
-    return [finance, graph, numeric]
+    return [finance, graph, numeric, *statistics_scenarios()]
 
 
 def run(emu: Path, installer: Path, rom: Path, work: Path) -> None:

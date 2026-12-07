@@ -855,9 +855,9 @@
     "scope": "context"
   },
   "执": {
-    "code": null,
+    "code": 59352,
     "rows": "50fc5474dc54e600",
-    "scope": "menu"
+    "scope": "context"
   },
   "扩": {
     "code": 59320,
@@ -1620,9 +1620,9 @@
     "scope": "context"
   },
   "行": {
-    "code": null,
+    "code": 59353,
     "rows": "5c807ec444444c00",
-    "scope": "menu"
+    "scope": "context"
   },
   "表": {
     "code": 59245,

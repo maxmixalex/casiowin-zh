@@ -1,0 +1,173 @@
+{
+  "os_sha256": "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da",
+  "font_version": "2026.11.10",
+  "font_sha256": "9c1b28c87533ec5628bde1a66ef776ab6cf3a3caa05dcf6012424dabed2d2ed7",
+  "message_count": 41,
+  "glyph_count": 321,
+  "resource_sha256": "3c687cd5a4a0889b00d4b3b69343b0db0784435fc6370500d5de0fa9d376160f",
+  "ranges": [
+    {
+      "offset": 441700,
+      "length": 12,
+      "before_sha256": "6652057b713320a0bb78bfb8269ac1a298305c0261ed8a87f80fe0c33b706a4c"
+    },
+    {
+      "offset": 441946,
+      "length": 10,
+      "before_sha256": "cdfb69b1793bf72cdadc4a3a8118d9430e6dcc80db5e75832019a70b181b0d3a"
+    },
+    {
+      "offset": 2248704,
+      "length": 152,
+      "before_sha256": "98a1a382b32ccf7bc6d87cda8c196485641b07ee46a1b1d3748788e197fe985b"
+    },
+    {
+      "offset": 2248960,
+      "length": 144,
+      "before_sha256": "d169f6754229c200ba4838a38e4894c03c47ce8939db4b7a11c224921b982521"
+    },
+    {
+      "offset": 2249216,
+      "length": 112,
+      "before_sha256": "d583aef59874543a14822c32be48385b86bd239a918575d36cf695b0eb1e0c1c"
+    },
+    {
+      "offset": 2249472,
+      "length": 256,
+      "before_sha256": "3d6876a0146de8576eb2395a858de1213d1b92c65b779df3a331cfd5a4584546"
+    },
+    {
+      "offset": 2249728,
+      "length": 1088,
+      "before_sha256": "769b7cd9026948adacd8471bc117a9a1ebb2cd7ed9c4fbfdfcd71a61c604ff48"
+    },
+    {
+      "offset": 1359948,
+      "length": 4,
+      "before_sha256": "7644f7304779d0449a6bde3f1ed0a15a24316c89f29232407c23d25543c9c87c"
+    },
+    {
+      "offset": 1359426,
+      "length": 10,
+      "before_sha256": "7ab7700582035aac497434e6d0ef9635f947b2895cc68f620d8083d81ddff718"
+    },
+    {
+      "offset": 2256896,
+      "length": 492,
+      "before_sha256": "1e129a53e316de73b1c3f207144bde598aeb948a48062d905624507b8923d752"
+    },
+    {
+      "offset": 2257920,
+      "length": 15072,
+      "before_sha256": "2d935ebf3dc74c075f08dd8805abf5feb595993ac68d85e7a40b961bb2573718"
+    },
+    {
+      "offset": 2273280,
+      "length": 9212,
+      "before_sha256": "edd37b19d0eceffb90b38e7aff540fa290dec5c88b632cadc6b6368a0dda860d"
+    },
+    {
+      "offset": 2240512,
+      "length": 396,
+      "before_sha256": "481ac674a6d701121f3a00411c9d9d4ce20a5fb1a0c7fcccc22d020493dc261a"
+    },
+    {
+      "offset": 2241536,
+      "length": 3864,
+      "before_sha256": "a0821fc8525aec8e7623d94028e8ab98e9bc8f65ec331f0ed6d87c3fd0464c0f"
+    },
+    {
+      "offset": 2245632,
+      "length": 360,
+      "before_sha256": "107d83b356cec4dfa3f441e7906af332fd9a75704750b5ca2ab98c4a1b3aab44"
+    },
+    {
+      "offset": 2246656,
+      "length": 164,
+      "before_sha256": "e6cb9c9c356d2ba83ce89493ae74c91ad065fac76eec4d3409211c0b8450f091"
+    },
+    {
+      "offset": 2246912,
+      "length": 2,
+      "before_sha256": "ca2fd00fa001190744c15c317643ab092e7048ce086a243e2be9437c898de1bb"
+    },
+    {
+      "offset": 557308,
+      "length": 4,
+      "before_sha256": "e45f91e692ee0b0f0a76d54b58fdd0ab43bb3ab816794717d121f13cb350cc23"
+    },
+    {
+      "offset": 2251008,
+      "length": 120,
+      "before_sha256": "9088fee917e5a748c2f0b4f5458c1cbdabbd696291c69be6e605bae0ef779e8f"
+    },
+    {
+      "offset": 2251264,
+      "length": 48,
+      "before_sha256": "80a76a18acf8cb64fec3a659ffc4bab4a87cd9a6fde4dab2161a8751d136c9d2"
+    },
+    {
+      "offset": 2424824,
+      "length": 4,
+      "before_sha256": "feebe866046770d202529648b47f72010b72f22d16ec5e842125cea01122d849"
+    }
+  ],
+  "simulation_only": true,
+  "mini_experiment": false,
+  "fixed_grid_entries": 41,
+  "active_ids": [
+    310,
+    312,
+    314,
+    315,
+    316,
+    328,
+    330,
+    333,
+    334,
+    335,
+    336,
+    337,
+    338,
+    352,
+    356,
+    500,
+    501,
+    502,
+    503,
+    504,
+    525,
+    526,
+    641,
+    645,
+    657,
+    658,
+    745,
+    746,
+    747,
+    810,
+    563,
+    565,
+    566,
+    567,
+    569,
+    570,
+    571,
+    573,
+    574,
+    575,
+    576
+  ],
+  "translation_database_count": 80,
+  "dynamic_rule_count": 627,
+  "dynamic_record_version": 3,
+  "scoped_glyph_count": 137,
+  "two_field_rules": 54,
+  "dynamic_grid": true,
+  "context_menu": true,
+  "version": "0.26",
+  "base_version": "0.25",
+  "menu_count": 317,
+  "menu_sha256": "60b9d2cab70fb08c8abf40a4639e5782bde7c336f52701683f94fc7c7e1d0aa9",
+  "firmware_sha256": "4cb24bb65565659a0b3a031b1ea0e5f15459f08e85f81bc1bc3b1aa33d06b1f4"
+}

@@ -1,0 +1,57 @@
+[project]
+name = "casiowin-zh"
+version = "0.35.0"
+description = "Simplified Chinese localization for CASIOWIN SH4A"
+license = "GPL-3.0-only"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+casiowin-zh = "casiowin_zh.__main__:main"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.15,<0.16",
+    "mypy>=2.3,<2.4",
+    "poethepoet>=0.48,<0.49",
+]
+
+[build-system]
+requires = ["poetry-core>=2,<3"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.poetry]
+packages = [{ include = "casiowin_zh", from = "python/src" }]
+include = [{ path = "python/src/casiowin_zh/data", format = ["sdist", "wheel"] }]
+
+[tool.poe.tasks]
+lint-check = "ruff check python"
+format-check = "ruff format --check python"
+type-check = "mypy python/src python/tests"
+python-test = "python -m unittest discover -s python/tests"
+static-check.sequence = ["lint-check", "format-check", "type-check"]
+static-check.ignore_fail = "return_non_zero"
+check.sequence = ["static-check", "python-test"]
+check.ignore_fail = "return_non_zero"
+
+[tool.ruff]
+output-format = "grouped"
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+extend-select = ["I", "UP", "A", "N", "SIM", "RET", "PTH", "C4", "B", "RUF", "TID252"]
+ignore = ["B008", "E501", "UP045", "UP046", "SIM117", "RET504", "RUF001", "RUF002", "RUF003", "A002"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_return_any = true
+warn_unused_ignores = true
+show_error_codes = true
+mypy_path = "python/src"

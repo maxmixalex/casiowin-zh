@@ -1,0 +1,274 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Compile editable localization catalogs for the verified Roadstar target."""
+
+import json
+import struct
+from dataclasses import dataclass
+from pathlib import Path
+
+from casiowin_zh.bitmap import main_menu, menu_icon
+from casiowin_zh.catalog import (
+    LOCALE,
+    TARGET,
+    Glyph,
+    compile_context,
+    compile_glyphs,
+    encode_text,
+    load_context,
+    load_glyphs,
+    load_int_list,
+    load_main_menu,
+    load_menus,
+    load_object,
+    object_dict,
+    text_value,
+    text_width,
+)
+from casiowin_zh.native import (
+    COUNTS,
+    OFFSETS,
+    pack_native,
+    read_native,
+    sha256,
+    unpack_resource,
+    wrap_resource,
+)
+from casiowin_zh.renderer import (
+    context_code,
+    grid_wrapper,
+    menu_code,
+    pixel_painter,
+    sell_menu_code,
+)
+
+ROM_SIZE = 0x400000
+OS_START = 0x10000
+OS_END = 0x250000
+PROTECTED_START = 0x231AA8
+CHECKSUM = 0x24FFF8
+OS_SHA256 = "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da"
+BOOT_SHA256 = "3d2d463ad7bd912e9a87b9303ad59f2ac610259273ae592996f0b288aa29a837"
+LANG_SHA256 = "3c687cd5a4a0889b00d4b3b69343b0db0784435fc6370500d5de0fa9d376160f"
+MENU_SHA256 = "60b9d2cab70fb08c8abf40a4639e5782bde7c336f52701683f94fc7c7e1d0aa9"
+PATCHED_FIRMWARE_SHA256 = "4cb24bb65565659a0b3a031b1ea0e5f15459f08e85f81bc1bc3b1aa33d06b1f4"
+ALLOWED_SECTORS = frozenset({0x60000, 0x80000, 0x140000, 0x220000, 0x240000})
+
+
+MANIFEST_SHA256 = "cec2d035d38c788488565f4d6dc0e1f2b7e0bf0f5a1287f277865fc2a92e7523"
+
+
+@dataclass(frozen=True)
+class BuildResult:
+    language: bytes
+    menu: bytes
+    manifest: dict[str, object]
+
+
+def require_rom(rom: bytes) -> None:
+    if len(rom) != ROM_SIZE:
+        raise ValueError("A complete 4 MiB SH4A ROM is required")
+    if sha256(rom[:OS_START]) != BOOT_SHA256:
+        raise ValueError("Unsupported Bootcode fingerprint")
+    if sha256(rom[OS_START:OS_END]) != OS_SHA256:
+        raise ValueError("Unsupported CASIOWIN OS fingerprint")
+
+
+def checked_digest(data: bytes, expected: str, name: str) -> None:
+    if sha256(data) != expected:
+        raise ValueError(f"Unexpected {name} SHA-256")
+
+
+def build_menu(rom: bytes, locale: Path, glyphs: dict[str, Glyph]) -> bytes:
+    entries, _ = read_native(rom, OFFSETS["menu"], "menu", COUNTS["menu"])
+    entries[0] = b"Chinese\0"
+    for item in load_menus(locale / "menus.tsv"):
+        old = entries[item.index]
+        if old is None:
+            raise ValueError(f"Missing native menu entry {item.index}")
+        entries[item.index] = menu_icon(old, item.translation, glyphs)
+    result = wrap_resource(pack_native(entries, "menu"))
+    if unpack_resource(result, "menu") != entries:
+        raise ValueError("Menu round-trip mismatch")
+    return result
+
+
+def build_language(
+    rom: bytes, active_ids: list[int], translations: dict[str, object], glyphs: dict[str, Glyph]
+) -> tuple[bytes, bytes, int]:
+    entries, _ = read_native(rom, OFFSETS["message"], "message", COUNTS["message"])
+    entries[0] = b"Chinese-Z10\0"
+    widths: dict[int, int] = {}
+    if not active_ids or len(set(active_ids)) != len(active_ids):
+        raise ValueError("Invalid active message inventory")
+    for index in active_ids:
+        if not 0 < index < len(entries):
+            raise ValueError(f"Invalid active message ID {index}")
+        old = entries[index]
+        if old is None or not all(32 <= c <= 126 for c in old[:-1]):
+            raise ValueError(f"Unsupported native message {index}")
+        text = text_value(translations.get(str(index)))
+        cells = {645: 20, 810: 21}.get(index, min(len(old) - 1, 21))
+        if text_width(text) > cells * 6:
+            raise ValueError(f"Message {index} is too wide for its native field")
+        entries[index] = encode_text(text, glyphs)
+        widths[index] = cells
+    table = pack_native(entries, "message")
+    matches = b"".join(
+        struct.pack(">HBB", struct.unpack_from(">H", table, 14 + 2 * i)[0], widths[i], 0)
+        for i in active_ids
+    )
+    result = wrap_resource(table)
+    if unpack_resource(result, "message") != entries:
+        raise ValueError("Language round-trip mismatch")
+    return result, matches, len(table)
+
+
+# Physical address slots are intentionally fixed for this target. Catalog text
+# can vary, but generated code and data must never overlap adjacent slots.
+SLOTS = {
+    0x6BD64: 12,
+    0x6BE5A: 10,
+    0x225000: 0x100,
+    0x225100: 0x100,
+    0x225200: 112,
+    0x225300: 256,
+    0x225400: 1088,
+    0x14C04C: 4,
+    0x14BE42: 10,
+    0x227000: 0x400,
+    0x227400: 0x3C00,
+    0x22B000: 0x3000,
+    0x223000: 0x400,
+    0x223400: 0x1000,
+    0x224400: 0x400,
+    0x224800: 0x100,
+    0x224900: 2,
+    0x880FC: 4,
+    0x225900: 0x100,
+    0x225A00: 48,
+    CHECKSUM: 4,
+}
+
+
+def checked_overlay(
+    rom: bytes, recipe: dict[str, object], patches: dict[int, bytes]
+) -> tuple[list[dict[str, object]], str]:
+    ranges = recipe["ranges"]
+    if not isinstance(ranges, list) or len(ranges) != len(SLOTS):
+        raise ValueError("Invalid target range inventory")
+    image = bytearray(rom)
+    seen: set[int] = set()
+    manifest_ranges: list[dict[str, object]] = []
+    for value in ranges:
+        row = object_dict(value)
+        offset, length = row["offset"], row["length"]
+        if (
+            type(offset) is not int
+            or type(length) is not int
+            or offset not in SLOTS
+            or offset in seen
+        ):
+            raise ValueError("Invalid target range")
+        if not 0 < length <= SLOTS[offset]:
+            raise ValueError("Invalid target range length")
+        checked_digest(
+            rom[offset : offset + length], text_value(row["before_sha256"]), "overlay source"
+        )
+        if offset == CHECKSUM:
+            updated = struct.pack(">I", sum(image[OS_START:CHECKSUM]) & 0xFFFFFFFF)
+        else:
+            updated = patches[offset]
+        end = offset + len(updated)
+        if not 0 < len(updated) <= SLOTS[offset] or not OS_START <= offset < end <= OS_END:
+            raise ValueError(f"Generated data exceeds its slot at {offset:#x}")
+        if end > PROTECTED_START and offset != CHECKSUM:
+            raise ValueError("Overlay attempts to modify protected OS data")
+        if offset >= 0x223000 and offset != CHECKSUM and rom[offset:end] != b"\xff" * len(updated):
+            raise ValueError("Generated data overlaps nonblank stock OS data")
+        image[offset:end] = updated
+        manifest_ranges.append(
+            {
+                "offset": offset,
+                "length": len(updated),
+                "before_sha256": sha256(rom[offset:end]),
+                "after_hex": updated.hex(),
+            }
+        )
+        seen.add(offset)
+    if seen != set(SLOTS) or len(patches) != len(SLOTS) - 1:
+        raise ValueError("Incomplete overlay")
+    changed = {
+        i for i in range(0, ROM_SIZE, 0x10000) if image[i : i + 0x10000] != rom[i : i + 0x10000]
+    }
+    if changed != ALLOWED_SECTORS:
+        raise ValueError("Unexpected set of changed OS sectors")
+    if struct.unpack_from(">I", image, CHECKSUM)[0] != sum(image[OS_START:CHECKSUM]) & 0xFFFFFFFF:
+        raise ValueError("OS checksum mismatch")
+    return manifest_ranges, sha256(bytes(image[:OS_END]))
+
+
+def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = False) -> BuildResult:
+    require_rom(rom)
+    recipe = load_object(TARGET)
+    glyphs = load_glyphs(locale / "glyphs.json")
+    messages = load_object(locale / "messages.json")
+    ids = load_int_list(recipe["active_ids"])
+    rules = load_context(locale / "context.tsv")
+    main = load_main_menu(locale / "main-menu.json")
+    language, matches, table_len = build_language(rom, ids, messages, glyphs)
+    menu = build_menu(rom, locale, glyphs)
+    header, table, icons = main_menu(rom, main, glyphs)
+    records, pool = compile_context(rules, glyphs)
+    stock_menu, _ = read_native(rom, OFFSETS["menu"], "menu", COUNTS["menu"])
+    select = stock_menu[56]
+    if select is None:
+        raise ValueError("Missing native selection bitmap")
+    patches = {
+        0x6BD64: bytes.fromhex("d001402b00090009") + struct.pack(">I", 0x80225000),
+        0x6BE5A: bytes.fromhex("d001402b0009") + struct.pack(">I", 0x80225100),
+        0x225000: menu_code(table_len, "header"),
+        0x225100: menu_code(table_len, "icon"),
+        0x225200: header,
+        0x225300: table,
+        0x225400: icons,
+        0x14C04C: struct.pack(">I", 0x80223000),
+        0x14BE42: bytes.fromhex("d001402b0009") + struct.pack(">I", 0x80227000),
+        0x227000: context_code(table_len),
+        0x227400: records,
+        0x22B000: pool,
+        0x223000: pixel_painter(table_len, len(pool)),
+        0x223400: compile_glyphs(glyphs),
+        0x224400: grid_wrapper(table_len, len(ids)),
+        0x224800: matches,
+        0x224900: b" \0",
+        0x880FC: struct.pack(">I", 0x80225900),
+        0x225900: sell_menu_code(),
+        0x225A00: menu_icon(select, main.select, glyphs) + menu_icon(select, main.sell, glyphs),
+    }
+    ranges, firmware_hash = checked_overlay(rom, recipe, patches)
+    manifest = dict(recipe)
+    manifest.update(
+        message_count=len(ids),
+        glyph_count=sum(g.code is not None for g in glyphs.values()),
+        resource_sha256=sha256(language),
+        ranges=ranges,
+        fixed_grid_entries=len(ids),
+        translation_database_count=len(messages),
+        dynamic_rule_count=len(rules),
+        scoped_glyph_count=sum(g.scope == "context" for g in glyphs.values()),
+        two_field_rules=sum(bool(r.secondary_translation) for r in rules),
+        menu_count=len(load_menus(locale / "menus.tsv")),
+        menu_sha256=sha256(menu),
+        firmware_sha256=firmware_hash,
+    )
+    if preview:
+        manifest["preview_only"] = True
+    else:
+        checked_digest(language, LANG_SHA256, "language")
+        checked_digest(menu, MENU_SHA256, "menu")
+        if firmware_hash != PATCHED_FIRMWARE_SHA256:
+            raise ValueError(f"Patched firmware digest mismatch: {firmware_hash}")
+        checked_digest(
+            (json.dumps(manifest, indent=2) + "\n").encode(), MANIFEST_SHA256, "manifest"
+        )
+    return BuildResult(language, menu, manifest)

@@ -1,0 +1,259 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Source locale validation and native table compilation."""
+
+import csv
+import json
+import struct
+from dataclasses import dataclass
+from pathlib import Path
+from typing import cast
+
+DATA = Path(__file__).resolve().parent / "data"
+LOCALE = DATA / "locale" / "zh-CN"
+TARGET = DATA / "targets" / "roadstar-02050201.json"
+
+
+@dataclass(frozen=True)
+class Glyph:
+    code: int | None
+    scope: str
+    rows: bytes
+
+
+@dataclass(frozen=True)
+class MenuEntry:
+    index: int
+    source: str
+    translation: str
+
+
+@dataclass(frozen=True)
+class ContextRule:
+    caller: int
+    x: int
+    bound: int
+    start: int
+    end: int
+    pattern: bytes
+    translation: str
+    secondary_start: int
+    secondary_end: int
+    secondary_translation: str
+
+
+@dataclass(frozen=True)
+class MainMenu:
+    header: str
+    labels: list[str]
+    select: str
+    sell: str
+
+
+def object_dict(value: object) -> dict[str, object]:
+    if not isinstance(value, dict) or not all(isinstance(key, str) for key in value):
+        raise ValueError("Expected a JSON object with string keys")
+    return cast(dict[str, object], value)
+
+
+def load_object(path: Path) -> dict[str, object]:
+    return object_dict(json.loads(path.read_text(encoding="utf-8")))
+
+
+def load_int_list(value: object) -> list[int]:
+    if not isinstance(value, list) or not all(type(item) is int for item in value):
+        raise ValueError("Expected an integer list")
+    return cast(list[int], value)
+
+
+def text_value(value: object) -> str:
+    if not isinstance(value, str):
+        raise ValueError("Expected a string")
+    return value
+
+
+def read_tsv(path: Path, fields: list[str]) -> list[dict[str, str]]:
+    with path.open(encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream, delimiter="\t")
+        if reader.fieldnames != fields:
+            raise ValueError(f"Invalid catalog header: {path.name}")
+        result = []
+        for row in reader:
+            if set(row) != set(fields) or any(not isinstance(v, str) for v in row.values()):
+                raise ValueError(f"Invalid catalog row: {path.name}")
+            result.append(row)
+        return result
+
+
+def load_glyphs(path: Path = LOCALE / "glyphs.json") -> dict[str, Glyph]:
+    glyphs: dict[str, Glyph] = {}
+    codes: set[int] = set()
+    for char, value in load_object(path).items():
+        rec = object_dict(value)
+        code = rec["code"]
+        scope = text_value(rec["scope"])
+        rows = bytes.fromhex(text_value(rec["rows"]))
+        if len(char) != 1 or ord(char) < 128 or scope not in {"message", "context", "menu"}:
+            raise ValueError(f"Invalid glyph {char!r}")
+        if len(rows) != 8 or rows[-1] or any(r & 1 for r in rows) or not any(rows):
+            raise ValueError(f"Invalid native bitmap for {char!r}")
+        if scope == "menu":
+            if code is not None:
+                raise ValueError("Menu-only glyph must not have a text code")
+        elif type(code) is not int or not 0xE521 <= code <= 0xE7FE or code in codes:
+            raise ValueError(f"Invalid or duplicate text code for {char!r}")
+        if isinstance(code, int):
+            codes.add(code)
+        glyphs[char] = Glyph(code, scope, rows)
+    return glyphs
+
+
+def load_menus(path: Path = LOCALE / "menus.tsv") -> list[MenuEntry]:
+    entries: list[MenuEntry] = []
+    seen: set[int] = set()
+    for row in read_tsv(path, ["id", "source", "translation"]):
+        index = int(row["id"])
+        label = row["translation"]
+        if not 0 < index < 1119 or index in seen or not 1 <= len(label) <= 2:
+            raise ValueError(f"Invalid menu catalog entry {index}")
+        entries.append(MenuEntry(index, row["source"], label))
+        seen.add(index)
+    return entries
+
+
+def load_main_menu(path: Path) -> MainMenu:
+    raw = load_object(path)
+    labels = raw["labels"]
+    if not isinstance(labels, list) or len(labels) != 16:
+        raise ValueError("Expected 16 main menu labels")
+    return MainMenu(
+        text_value(raw["header"]),
+        [text_value(label) for label in labels],
+        text_value(raw["select"]),
+        text_value(raw["sell"]),
+    )
+
+
+def load_context(path: Path = LOCALE / "context.tsv") -> list[ContextRule]:
+    fields = [
+        "caller",
+        "x",
+        "bound",
+        "start",
+        "end",
+        "pattern_hex",
+        "translation",
+        "secondary_start",
+        "secondary_end",
+        "secondary_translation",
+    ]
+    rules: list[ContextRule] = []
+    for row in read_tsv(path, fields):
+        rule = ContextRule(
+            int(row["caller"], 16),
+            int(row["x"]),
+            int(row["bound"]),
+            int(row["start"]),
+            int(row["end"]),
+            bytes.fromhex(row["pattern_hex"]),
+            row["translation"],
+            int(row["secondary_start"]),
+            int(row["secondary_end"]),
+            row["secondary_translation"],
+        )
+        if not 0x80010000 <= rule.caller < 0x80250000:
+            raise ValueError("Context caller outside target OS")
+        if not all(
+            0 <= v <= 255
+            for v in (
+                rule.x,
+                rule.bound,
+                rule.start,
+                rule.end,
+                rule.secondary_start,
+                rule.secondary_end,
+            )
+        ):
+            raise ValueError("Invalid context coordinates")
+        if not rule.pattern or rule.pattern[-1] not in (0, 2):
+            raise ValueError("Invalid match pattern terminator")
+        if not rule.start < rule.end or (
+            rule.secondary_translation and not rule.secondary_start < rule.secondary_end
+        ):
+            raise ValueError("Invalid context field")
+        if (
+            text_width(rule.translation) > (rule.end - rule.start) * 6
+            or text_width(rule.secondary_translation)
+            > (rule.secondary_end - rule.secondary_start) * 6
+        ):
+            raise ValueError("Context translation exceeds its native field")
+        if not rule.secondary_translation and (rule.secondary_start or rule.secondary_end):
+            raise ValueError("Unexpected secondary field coordinates")
+        rules.append(rule)
+    return rules
+
+
+def encode_text(text: str, glyphs: dict[str, Glyph], *, context: bool = False) -> bytes:
+    encoded = bytearray()
+    for char in text:
+        if 32 <= ord(char) <= 126:
+            encoded.extend(char.encode("ascii"))
+            continue
+        glyph = glyphs.get(char)
+        if glyph is None or glyph.code is None or (glyph.scope == "context" and not context):
+            raise ValueError(f"No eligible text glyph for {char!r}")
+        encoded.extend(glyph.code.to_bytes(2, "big"))
+    return bytes(encoded) + b"\0"
+
+
+def text_width(text: str) -> int:
+    return sum(6 if ord(char) < 128 else 8 for char in text)
+
+
+def compile_context(rules: list[ContextRule], glyphs: dict[str, Glyph]) -> tuple[bytes, bytes]:
+    pool = bytearray()
+    rows = bytearray()
+    cache: dict[bytes, int] = {}
+
+    def intern(value: bytes) -> int:
+        if value not in cache:
+            cache[value] = 0x8022B000 + len(pool)
+            pool.extend(value)
+        return cache[value]
+
+    for rule in rules:
+        dst = encode_text(rule.translation, glyphs, context=True)
+        second = 0
+        if rule.secondary_translation:
+            second = intern(encode_text(rule.secondary_translation, glyphs, context=True))
+        rows.extend(
+            struct.pack(
+                ">IIIBBBBIBBxx",
+                rule.caller,
+                intern(rule.pattern),
+                intern(dst),
+                rule.x,
+                rule.bound,
+                rule.start,
+                rule.end,
+                second,
+                rule.secondary_start,
+                rule.secondary_end,
+            )
+        )
+    rows.extend(bytes(24))
+    if len(rows) > 0x3C00 or len(pool) > 0x3000:
+        raise ValueError("Context table exceeds its target allocation")
+    return bytes(rows), bytes(pool)
+
+
+def compile_glyphs(glyphs: dict[str, Glyph]) -> bytes:
+    table = bytearray()
+    for char in sorted(glyphs):
+        glyph = glyphs[char]
+        if glyph.code is not None:
+            table.extend(struct.pack(">HBB", glyph.code, int(glyph.scope == "context"), 0))
+            table.extend(glyph.rows)
+    table.extend(bytes(12))
+    if len(table) > 0x1000:
+        raise ValueError("Glyph table exceeds its target allocation")
+    return bytes(table)

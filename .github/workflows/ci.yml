@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.12', '3.14']
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install Poetry
+        run: python -m pip install 'poetry>=2,<3'
+      - name: Validate committed dependency lock
+        run: poetry check --lock
+      - run: poetry install --no-interaction
+      - run: poetry run poe check
+      - name: Formatting diagnostics
+        if: failure()
+        run: poetry run ruff format --diff python
+      - run: poetry build
+  installer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check formatting
+        run: test -z "$(gofmt -l installer)"
+      - run: go vet ./...
+      - run: go test -v ./...
+      - run: go build -o "$RUNNER_TEMP/casiowin-installer" ./installer

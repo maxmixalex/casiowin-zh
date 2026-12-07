@@ -49,7 +49,8 @@ Buffer optional_resource(const fs::path& path, std::uint32_t size) {
 
 void save_verified(const fs::path& path, std::span<const std::uint8_t> image) {
     std::ofstream out(path, std::ios::binary | std::ios::out);
-    out.write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size()));
+    out.write(reinterpret_cast<const char*>(image.data()),
+              static_cast<std::streamsize>(image.size()));
     out.close();
     if (!out) {
         throw std::runtime_error("Failed to save image");
@@ -119,9 +120,10 @@ void package(const fs::path& output, const fs::path& addin_path, Buffer& rom, Bu
         save_verified(output / "backup" / "recovery.bin", archive);
     } catch (...) {
         std::error_code ignored;
-        for (const auto& file : {output / "device" / name, output / "device" / "ZH_CN.G1L",
-                                 output / "device" / "ZH_MENU.G1N", output / "device" / "ZH_PAGE.BIN",
-                                 output / "backup" / "stock.bin", output / "backup" / "recovery.bin"}) {
+        for (const auto& file :
+             {output / "device" / name, output / "device" / "ZH_CN.G1L",
+              output / "device" / "ZH_MENU.G1N", output / "device" / "ZH_PAGE.BIN",
+              output / "backup" / "stock.bin", output / "backup" / "recovery.bin"}) {
             fs::remove(file, ignored);
         }
         fs::remove(output / "device", ignored);

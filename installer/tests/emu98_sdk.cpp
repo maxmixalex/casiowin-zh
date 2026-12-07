@@ -57,6 +57,8 @@ struct Symbols {
     Address body{};
     Address probe{};
     Address bridge{};
+    Address confirmation{};
+    Address guard{};
 };
 
 Symbols symbols(const std::filesystem::path& path) {
@@ -78,9 +80,14 @@ Symbols symbols(const std::filesystem::path& path) {
             result.probe = static_cast<Address>(std::stoul(value, nullptr, 16));
         } else if (name == "_csw_ram_call" || name == "csw_ram_call") {
             result.bridge = static_cast<Address>(std::stoul(value, nullptr, 16));
+        } else if (name == "_csw_confirm_key" || name == "csw_confirm_key") {
+            result.confirmation = static_cast<Address>(std::stoul(value, nullptr, 16));
+        } else if (name == "_csw_nor_guard" || name == "csw_nor_guard") {
+            result.guard = static_cast<Address>(std::stoul(value, nullptr, 16));
         }
     }
-    require(result.arm >= xyram_base && result.arm < xyram_base + 16384 && result.arm % 4 == 0,
+    require(result.guard != 0 || (result.arm >= xyram_base && result.arm < xyram_base + 16384 &&
+                                  result.arm % 4 == 0),
             "arming variable not in XYRAM");
     for (auto address : {result.body, result.probe, result.bridge}) {
         require(address >= ilram_base && address < ilram_base + 4096 && address % 2 == 0,
@@ -93,11 +100,12 @@ struct Resources {
     Bytes language, menu, patch, packed;
 };
 
-Bytes stage(const Bytes& rom, const Resources& r, const Bytes& addin) {
+Bytes stage(const Bytes& rom, const Resources& r, const Bytes& addin, const char* name,
+            bool compact_only, const emu98::NorProfile& profile) {
     const std::vector<emu98::StorageFile> files{
-        {"ZHVM.G1A", addin}, {"ZH_CN.G1L", r.language}, {"ZH_MENU.G1N", r.menu}};
-    const auto initial = emu98::Machine::stage_files(rom, files, emu98::NorProfile{});
-    emu98::Machine usb(initial, false, emu98::NorProfile{});
+        {name, addin}, {"ZH_CN.G1L", r.language}, {"ZH_MENU.G1N", r.menu}};
+    const auto initial = emu98::Machine::stage_files(rom, files, profile);
+    emu98::Machine usb(initial, false, profile);
     usb.enable_usb();
     usb.run(25'000'000);
     usb.usb_connect(true);
@@ -106,7 +114,9 @@ Bytes stage(const Bytes& rom, const Resources& r, const Bytes& addin) {
     usb.run(12'000'000);
     auto host = usb.usb_host();
     host.enumerate();
-    host.put("ZH_PATCH.BIN", r.patch);
+    if (!compact_only) {
+        host.put("ZH_PATCH.BIN", r.patch);
+    }
     host.put("ZH_PAGE.BIN", r.packed);
     host.end();
     usb.usb_connect(false);
@@ -129,7 +139,7 @@ void launch(emu98::Machine& machine, const Symbols& syms) {
     }
     machine.key("EXE");
     machine.run(25'000'000);
-    require(machine.cpu.illegal == 0 && machine.peek(syms.arm, 4) == 0,
+    require(machine.cpu.illegal == 0 && (syms.arm == 0 || machine.peek(syms.arm, 4) == 0),
             "native Add-in launch or token initialization failed");
 }
 
@@ -212,6 +222,136 @@ void execute_bridge(emu98::Machine& machine, const Symbols& syms, const csw::Sec
     }
 }
 
+// Product UI drives the identical verified worker with ordinary user keys. The
+// emulator harness never arms the opt-in hardware candidate: its CFI model
+// explicitly supplies the previously supported bottom-boot Macronix geometry.
+emu98::NorProfile candidate_profile() {
+    emu98::NorProfile profile;
+    emu98::NorIdentification id;
+    id.source = "Synthetic model of the supported legacy installer CFI/JEDEC policy";
+    id.cfi.resize(0x25, 0);
+    const auto set = [&](unsigned word, std::uint8_t value) { id.cfi[word - 0x10] = value; };
+    set(0x10, 'Q');
+    set(0x11, 'R');
+    set(0x12, 'Y');
+    set(0x13, 2);
+    set(0x27, 22);
+    set(0x28, 2);
+    set(0x2c, 2);
+    set(0x2d, 7);
+    set(0x2f, 32);
+    set(0x31, 62);
+    set(0x34, 1);
+    id.autoselect = {{0, 0xc2}, {1, 0x22a8}};
+    for (const auto offset : csw::profile::install_order) {
+        id.autoselect[offset / 2 + 2] = 0;
+    }
+    profile.identification = std::move(id);
+    return profile;
+}
+
+void product_transition(emu98::Machine& machine, const Symbols& syms, const Bytes& before,
+                        const Bytes& desired, const Resources& r, bool cancel_test) {
+    require(syms.confirmation != 0, "Missing confirmation symbol");
+    const auto plan = plan_for(before, r);
+    std::array<std::uint8_t, csw::page_size> workspace{};
+    csw::RuntimePlan compact_plan;
+    require(csw::prepare_compact_runtime(view(before), view(before), view(r.language), view(r.menu),
+                                         view(r.packed), workspace, compact_plan) == csw::Error::ok,
+            "compact-only product plan rejected");
+    require(compact_plan.source == plan.source && compact_plan.base == plan.base &&
+                compact_plan.packed_digest == plan.packed_digest,
+            "product plan differs from historical patch plan");
+    for (std::size_t i = 0; i < plan.sectors.size(); ++i) {
+        require(compact_plan.sectors[i].offset == plan.sectors[i].offset &&
+                    compact_plan.sectors[i].pages == plan.sectors[i].pages &&
+                    compact_plan.sectors[i].changed == plan.sectors[i].changed &&
+                    compact_plan.sectors[i].erase == plan.sectors[i].erase,
+                "compact-only plan differs from audited patch");
+    }
+    launch(machine, syms);
+    const auto initial = *machine.nor_status();
+    auto no_write = [&] {
+        const auto status = *machine.nor_status();
+        require(equal(machine.flash_image(), before) && status.erases == initial.erases &&
+                    status.programs == initial.programs && !status.busy && status.rejected == 0,
+                "product wrote before explicit confirmation");
+    };
+    auto confirmation = [&] {
+        if (syms.arm != 0) {
+            machine.write(syms.arm, 4, token);
+        }
+        machine.key("F1");
+        machine.set_breakpoint(syms.confirmation);
+        machine.run(preparation_budget);
+        require(machine.at_breakpoint() && machine.cpu.pc == syms.confirmation &&
+                    machine.cpu.illegal == 0,
+                "product confirmation not reached");
+        no_write();
+        machine.clear_breakpoint();
+        machine.run(25'000'000);
+    };
+    if (cancel_test) {
+        if (syms.arm != 0) {
+            machine.key("F1");
+            machine.run(25'000'000);
+            no_write();
+        }
+        confirmation();
+        machine.key("F6");
+        machine.run(25'000'000);
+        no_write();
+        std::cout << "PASS: ordinary F1 confirmation and cancel leave Flash unchanged\n"
+                  << std::flush;
+    }
+    confirmation();
+    std::cout << "PASS: Chinese product confirmation LCD " << emu98::sha256(machine.lcd) << "\n"
+              << std::flush;
+    machine.key("F1");
+    // There are repeated read-only handoffs after confirmation, and one
+    // hardware query in the candidate. Only the writer changes array bytes.
+    machine.set_breakpoint(syms.bridge);
+    Bytes projected = before;
+    unsigned index = 0;
+    unsigned read_only = 0;
+    while (index < plan.sectors.size()) {
+        machine.run(preparation_budget);
+        require(machine.at_breakpoint() && machine.cpu.pc == syms.bridge,
+                "product RAM bridge not reached");
+        if (machine.cpu.r[6] == syms.body) {
+            const auto& sector = plan.sectors[index++];
+            execute_bridge(machine, syms, sector, true);
+            std::copy_n(desired.begin() + sector.offset, csw::profile::sector_size,
+                        projected.begin() + sector.offset);
+            require(equal(machine.flash_image(), projected), "product sector mismatch");
+            std::cout << "PASS: product sector " << index << "/5\n" << std::flush;
+        } else if (machine.cpu.r[6] == syms.probe) {
+            require(read_only < 10, "unexpected extra RAM probes");
+            execute_bridge(machine, syms, plan.sectors[read_only++ % 5], false);
+            no_write();
+        } else {
+            require(syms.guard != 0 && machine.cpu.r[6] == syms.guard,
+                    "unexpected product bridge body");
+            const auto return_pc = machine.cpu.pr;
+            machine.clear_breakpoint();
+            machine.set_breakpoint(return_pc);
+            machine.run(100'000'000);
+            require(machine.at_breakpoint() && machine.cpu.r[0] == 0 &&
+                        machine.nor_status()->mode == "array",
+                    "candidate hardware policy rejected");
+            no_write();
+        }
+        machine.set_breakpoint(syms.bridge);
+    }
+    machine.clear_breakpoint();
+    machine.run(1'000'000'000);
+    require(equal(machine.flash_image(), desired) && machine.cpu.illegal == 0 &&
+                !machine.nor_status()->busy && machine.nor_status()->rejected == 0,
+            "product full image mismatch");
+    std::cout << "PASS: product transaction, completion LCD " << emu98::sha256(machine.lcd) << "\n"
+              << std::flush;
+}
+
 void transition(emu98::Machine& machine, const Symbols& syms, const Bytes& before,
                 const Bytes& desired, const Resources& r, bool test_unarmed) {
     const auto plan = plan_for(before, r);
@@ -287,16 +427,27 @@ int main(int argc, char** argv) {
             return 0;
         }
         const auto syms = symbols(argv[4]);
-        const auto staged = stage(original, r, load(argv[3], 128 * 1024));
+        const bool product = syms.confirmation != 0;
+        const auto profile = syms.guard ? candidate_profile() : emu98::NorProfile{};
+        const auto name = syms.guard ? "ZHINST.G1A" : product ? "ZHUI.G1A" : "ZHVM.G1A";
+        const auto staged = stage(original, r, load(argv[3], 128 * 1024), name, product, profile);
         Bytes localized(staged.size());
         require(csw::rehearse_image(view(staged), view(r.language), view(r.menu), view(r.patch),
                                     csw::Mode::stock, localized)
                         .error == csw::Error::ok,
                 "host expected image failed");
-        emu98::Machine machine(staged, false, emu98::NorProfile{});
-        transition(machine, syms, staged, localized, r, true);
+        emu98::Machine machine(staged, false, profile);
+        if (product) {
+            product_transition(machine, syms, staged, localized, r, true);
+        } else {
+            transition(machine, syms, staged, localized, r, true);
+        }
         auto reboot = machine.cold_restart();
-        transition(*reboot, syms, localized, staged, r, false);
+        if (product) {
+            product_transition(*reboot, syms, localized, staged, r, false);
+        } else {
+            transition(*reboot, syms, localized, staged, r, false);
+        }
         require(load(argv[1], csw::profile::rom_size) == original, "input ROM changed");
         std::cout << "PASS: native SDK install/uninstall, exact full image and original ROM\n";
         return 0;

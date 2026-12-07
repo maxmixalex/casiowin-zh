@@ -20,9 +20,17 @@
 #include <cstdlib>
 #include <span>
 
-#ifdef CSW_VIRTUAL_SDK_TEST
+#if defined(CSW_VIRTUAL_SDK_TEST) || defined(CSW_DEVICE_INSTALLER)
 #include "csw/ram_worker.hpp"
 extern "C" std::uint32_t csw_sdk_worker(void*);
+#endif
+#ifdef CSW_PRODUCT_UI
+#include "csw/device_ui.hpp"
+#endif
+#ifdef CSW_DEVICE_INSTALLER
+#include "csw/nor_guard.hpp"
+#endif
+#ifdef CSW_VIRTUAL_SDK_TEST
 // Initialized and consumed by the test program, never from a file or UI.
 // Only the in-process virtual test harness supplies the token.
 extern "C" {
@@ -116,6 +124,7 @@ bool read_firmware(void*, std::uint32_t offset, std::span<std::uint8_t> output) 
            read_flash(nullptr, offset, output);
 }
 
+#ifndef CSW_PRODUCT_UI
 std::uint32_t mapped_pages{};
 int verify_backup_in_os_world() {
     mapped_pages = 0;
@@ -141,8 +150,13 @@ int verify_backup_in_os_world() {
 csw::Mode last_mode = csw::Mode::unknown;
 csw::PreparationSummary last_summary{};
 std::uint8_t* sector_workspace = nullptr;
+#endif
+#ifdef CSW_PRODUCT_UI
+std::uint8_t* sector_workspace = nullptr;
+#endif
 constexpr std::size_t workspace_size = 4096;
 
+#ifndef CSW_PRODUCT_UI
 int check_in_os_world() {
     File language("ZH_CN.G1L");
     File menu("ZH_MENU.G1N");
@@ -162,12 +176,29 @@ int check_in_os_world() {
     return static_cast<int>(a && b && c ? error : csw::Error::io);
 }
 
+#endif
 csw::RuntimePlan runtime_plan{};
 // SDK-owned XYRAM. These values are initialized *after* returning from the
 // OS world, since on-chip memory need not survive a world switch.
 GXRAM static csw::ram::ProbeJob probe_job{};
 GXRAM alignas(16) static std::uint8_t probe_stack[1024]{};
 
+#ifdef CSW_PRODUCT_UI
+int prepare_runtime_in_os_world() {
+    File language("ZH_CN.G1L");
+    File menu("ZH_MENU.G1N");
+    File packed("ZH_PAGE.BIN");
+    const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
+    const csw::Reader raw{nullptr, csw::profile::rom_size, read_flash};
+    const auto error = csw::prepare_compact_runtime(
+        firmware, raw, language.reader(), menu.reader(), packed.reader(),
+        {sector_workspace, workspace_size}, runtime_plan);
+    const bool a = language.close();
+    const bool b = menu.close();
+    const bool c = packed.close();
+    return static_cast<int>(a && b && c ? error : csw::Error::io);
+}
+#else
 int prepare_runtime_in_os_world() {
     File language("ZH_CN.G1L");
     File menu("ZH_MENU.G1N");
@@ -184,6 +215,7 @@ int prepare_runtime_in_os_world() {
     const bool d = packed.close();
     return static_cast<int>(a && b && c && d ? error : csw::Error::io);
 }
+#endif
 
 bool inside(std::uintptr_t address, std::size_t size, std::uint32_t base, std::uint32_t length) {
     return address >= base && address - base <= length && size <= length - (address - base);
@@ -228,11 +260,13 @@ csw::Error rehearse_runtime() {
     return csw::revalidate_runtime(firmware, raw, runtime_plan);
 }
 
-#ifdef CSW_VIRTUAL_SDK_TEST
+#if defined(CSW_VIRTUAL_SDK_TEST) || defined(CSW_DEVICE_INSTALLER)
 GXRAM static csw::ram::Job write_job{};
+#ifdef CSW_VIRTUAL_SDK_TEST
 constexpr std::uint32_t virtual_arm_token = 0x43535756u;
+#endif
 
-csw::Error execute_virtual_runtime() {
+csw::Error execute_runtime() {
     if (!inside(reinterpret_cast<std::uintptr_t>(&csw_sdk_worker), 2, 0xe5200000, 4096) ||
         !inside(reinterpret_cast<std::uintptr_t>(&write_job), sizeof(write_job), 0xe500e000,
                 16384)) {
@@ -243,9 +277,13 @@ csw::Error execute_virtual_runtime() {
         return checked;
     }
     // No filesystem calls, UI callbacks or world switches once the plan is
-    // accepted. Only the explicitly armed virtual test target can get here.
+    // accepted. Entry is restricted by the caller's virtual or device gate.
     cpu_atomic_start();
     csw::Error result = csw::Error::ok;
+#ifdef CSW_PRODUCT_UI
+    unsigned completed = 0;
+    csw::ui::progress(runtime_plan.source, completed);
+#endif
     for (const auto& sector : runtime_plan.sectors) {
         write_job.offset = sector.offset;
         write_job.erase = static_cast<std::uint32_t>(sector.erase);
@@ -257,6 +295,11 @@ csw::Error execute_virtual_runtime() {
             result = csw::Error::target;
             break;
         }
+#ifdef CSW_PRODUCT_UI
+        // Only after the worker has verified the sector and returned in array
+        // mode. No OS/world switch or display call during a busy operation.
+        csw::ui::progress(runtime_plan.source, ++completed);
+#endif
     }
     cpu_atomic_end();
     const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
@@ -273,6 +316,135 @@ bool supported_hardware() {
            (gint[HWFS] & ~HW_LOADED) == HWFS_CASIOWIN;
 }
 
+#ifdef CSW_PRODUCT_UI
+csw::Error prepare_product() {
+    runtime_plan = {};
+    sector_workspace = static_cast<std::uint8_t*>(std::malloc(workspace_size));
+    if (sector_workspace == nullptr) {
+        return csw::Error::io;
+    }
+    csw::ui::checking();
+    auto error = static_cast<csw::Error>(gint_world_switch(GINT_CALL(prepare_runtime_in_os_world)));
+    std::free(sector_workspace);
+    sector_workspace = nullptr;
+    if (error == csw::Error::ok) {
+        error = rehearse_runtime();
+    }
+    return error;
+}
+
+#ifdef CSW_DEVICE_INSTALLER
+bool hardware_admitted() {
+    if (!inside(reinterpret_cast<std::uintptr_t>(&csw_nor_guard), 2, 0xe5200000, 4096)) {
+        return false;
+    }
+    gint_world_sync();
+    cpu_atomic_start();
+    const auto status = csw_ram_call(&probe_job, probe_stack + sizeof(probe_stack), csw_nor_guard);
+    cpu_atomic_end();
+    const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
+    const csw::Reader raw{nullptr, csw::profile::rom_size, read_flash};
+    return status == 0 && csw::revalidate_runtime(firmware, raw, runtime_plan) == csw::Error::ok;
+}
+#endif
+
+extern "C" [[gnu::noinline]] int csw_confirm_key() {
+    int decision = 0;
+    do {
+        decision = getkey().key;
+    } while (decision != KEY_F1 && decision != KEY_F6 && decision != KEY_EXIT);
+    return decision;
+}
+
+int product_main() {
+#ifdef CSW_VIRTUAL_SDK_TEST
+    constexpr bool virtual_only = true;
+    csw_virtual_arm = 0;
+#else
+    constexpr bool virtual_only = false;
+#endif
+    csw::ui::home(virtual_only);
+    for (;;) {
+        const int key = getkey().key;
+        if (key == KEY_EXIT || key == KEY_F6) {
+            return 0;
+        }
+        if (key != KEY_F1 && key != KEY_F2) {
+            continue;
+        }
+        if (!supported_hardware()) {
+            csw::ui::unsupported();
+            continue;
+        }
+#ifdef CSW_VIRTUAL_SDK_TEST
+        if (key == KEY_F1 && csw_virtual_arm != virtual_arm_token) {
+            csw_virtual_arm = 0;
+            csw::ui::unarmed();
+            continue;
+        }
+#endif
+        auto error = prepare_product();
+        if (error != csw::Error::ok) {
+            runtime_plan = {};
+            csw::ui::rejected(error);
+            continue;
+        }
+#ifdef CSW_DEVICE_INSTALLER
+        if (!hardware_admitted()) {
+            runtime_plan = {};
+            csw::ui::hardware_rejected();
+            continue;
+        }
+#endif
+        const auto mode = runtime_plan.source;
+        // Never retain physical page mappings across a UI interaction.
+        runtime_plan = {};
+        if (key == KEY_F2) {
+            csw::ui::checked(mode);
+            continue;
+        }
+        csw::ui::confirm(mode, virtual_only);
+        const auto decision = csw_confirm_key();
+        if (decision != KEY_F1) {
+#ifdef CSW_VIRTUAL_SDK_TEST
+            csw_virtual_arm = 0;
+#endif
+            csw::ui::home(virtual_only);
+            continue;
+        }
+#ifdef CSW_VIRTUAL_SDK_TEST
+        const auto armed = csw_virtual_arm;
+        csw_virtual_arm = 0;
+        if (armed != virtual_arm_token) {
+            csw::ui::unarmed();
+            continue;
+        }
+#endif
+        // Repeat the complete plan and identity after explicit confirmation.
+        error = prepare_product();
+        if (error != csw::Error::ok || runtime_plan.source != mode) {
+            runtime_plan = {};
+            csw::ui::rejected(error == csw::Error::ok ? csw::Error::firmware : error);
+            continue;
+        }
+#ifdef CSW_DEVICE_INSTALLER
+        if (!hardware_admitted()) {
+            runtime_plan = {};
+            csw::ui::hardware_rejected();
+            continue;
+        }
+#endif
+        error = execute_runtime();
+        runtime_plan = {};
+        csw::ui::finished(mode, error == csw::Error::ok);
+        // No return to a potentially modified OS or stale cache. Cold restart
+        // is required even on failure after a write may have begun.
+        for (;;) {
+            sleep();
+        }
+    }
+}
+#else
 void screen(const char* line1, const char* line2, const char* line3) {
     dclear(C_WHITE);
     drect(0, 0, 127, 10, C_BLACK);
@@ -284,9 +456,13 @@ void screen(const char* line1, const char* line2, const char* line3) {
     dtext(2, 56, C_BLACK, "EXIT:Quit");
     dupdate();
 }
+#endif
 } // namespace
 
 int main() {
+#ifdef CSW_PRODUCT_UI
+    return product_main();
+#else
 #ifdef CSW_VIRTUAL_SDK_TEST
     csw_virtual_arm = 0;
     screen("VIRTUAL TEST ONLY", "Harness required", "F6:Test transaction");
@@ -323,7 +499,7 @@ int main() {
                 continue;
             }
             screen("Virtual transaction", "RAM execution", "Please wait");
-            error = execute_virtual_runtime();
+            error = execute_runtime();
             runtime_plan = {};
             // Do not return to the old OS environment after changing its code.
             screen(error == csw::Error::ok ? "Virtual verified" : "Virtual stopped",
@@ -404,4 +580,5 @@ int main() {
             screen(csw::message(error), mode, "No Flash writes");
         }
     }
+#endif
 }

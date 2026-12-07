@@ -58,6 +58,24 @@ if(FXSDK_PLATFORM STREQUAL "fx")
             NAME "ZH VM Test" INTERNAL "@ZHVM" VERSION "00.35.0000"
             ICON "${CMAKE_CURRENT_SOURCE_DIR}/installer/assets/icon.png")
     endif()
+    option(CSW_BUILD_INSTALLER_CANDIDATE "Build opt-in guarded device candidate (not released)" OFF)
+    function(csw_product target output name definition)
+        add_executable(${target} installer/src/calculator.cpp installer/src/device_ui.cpp
+            installer/ram/probe.cpp installer/ram/probe_call.S installer/ram/worker.cpp ${ARGN})
+        target_compile_definitions(${target} PRIVATE CSW_PRODUCT_UI=1 ${definition}=1)
+        target_include_directories(${target} PRIVATE installer/assets)
+        target_link_libraries(${target} PRIVATE csw-installer Gint::Gint)
+        target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-O2;-Wall;-Wextra;-Werror;-fno-exceptions;-fno-rtti;-fno-jump-tables;-fno-stack-protector;-fno-builtin>)
+        generate_g1a(TARGET ${target} OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${output}.G1A"
+            NAME "${name}" INTERNAL "@${output}" VERSION "00.35.0000"
+            ICON "${CMAKE_CURRENT_SOURCE_DIR}/installer/assets/icon.png")
+    endfunction()
+    if(CSW_BUILD_VIRTUAL_ADDIN)
+        csw_product(zhui ZHUI "ZH UI Test" CSW_VIRTUAL_SDK_TEST)
+    endif()
+    if(CSW_BUILD_INSTALLER_CANDIDATE)
+        csw_product(zhinst ZHINST "ZH Install" CSW_DEVICE_INSTALLER installer/ram/nor_guard.cpp)
+    endif()
     option(CSW_BUILD_VIRTUAL_WORKER "Build freestanding worker for Emu98 tests only" OFF)
     if(CSW_BUILD_VIRTUAL_WORKER)
       add_custom_command(

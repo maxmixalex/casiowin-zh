@@ -89,6 +89,21 @@ the additional local ROM reproduction tests. Run the [opt-in Emu98 downstream
 regression](docs/build.md#opt-in-emu98-downstream-regression) with your own ROM
 and separately built Emu98 CLI. A separate opt-in [NOR recovery and guest RAM test](docs/build.md#virtual-nor-recovery-and-ram-execution) verifies virtual transactions; it is not packaged in `ZHCHK.G1A`.
 
+## Installer candidate and local package
+
+The optional SDK-built `ZHINST.G1A` restores the Chinese installation/removal
+workflow (F1 start, explicit confirmation, F2 check, EXIT cancel). It uses the
+previous narrow Macronix CFI/JEDEC, sector-protection and watchdog policy.
+Physical-device admission is still pending: this candidate is not a release.
+`ZHUI.G1A` is the harness-armed virtual UI variant, and the default `ZHCHK.G1A`
+remains read-only.
+
+After compiling audited resources, `casiowin-installer package ROM RESOURCES
+ADDIN NEW_DIRECTORY` prepares four device files and a separate private full ROM
+and sector backup. The product consumes `ZH_PAGE.BIN` directly, so it does not
+need `ZH_PATCH.BIN` on the device. Keep `backup/` on the computer. Do not deploy
+candidate builds to hardware until device-specific validation is completed.
+
 ## License
 
 Project code: [GPL-3.0-only](LICENSE). The Fusion Pixel Font-derived glyph bitmaps

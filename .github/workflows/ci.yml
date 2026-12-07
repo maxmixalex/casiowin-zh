@@ -72,11 +72,14 @@ jobs:
           SDK_IMAGE: ghcr.io/therainbowphoenix/gint-docker@sha256:8dc8e1167adca8d82b3ad5bc27113ce2bc50f8283bda7559e4ac455175ff7165
         run: |
           docker pull "$SDK_IMAGE"
-          docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/workspace" --workdir /workspace "$SDK_IMAGE" bash -c 'fxsdk build-fx -c -DCSW_BUILD_VIRTUAL_WORKER=ON -DCSW_BUILD_VIRTUAL_ADDIN=ON && fxsdk build-fx && fxgxa -d build-fx/ZHCHK.G1A && fxgxa -d build-fx/ZHVM.G1A && sh-elf-nm -n build-fx/zhvm > build-fx/zhvm-symbols.txt && sh-elf-nm -n build-fx/zhchk > build-fx/zhchk-symbols.txt && sh-elf-objdump -d -j .ilram build-fx/zhvm > build-fx/zhvm-ilram.txt'
+          docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/workspace" --workdir /workspace "$SDK_IMAGE" bash -c 'fxsdk build-fx -c -DCSW_BUILD_VIRTUAL_WORKER=ON -DCSW_BUILD_VIRTUAL_ADDIN=ON -DCSW_BUILD_INSTALLER_CANDIDATE=ON && fxsdk build-fx && fxgxa -d build-fx/ZHCHK.G1A && fxgxa -d build-fx/ZHVM.G1A && fxgxa -d build-fx/ZHUI.G1A && fxgxa -d build-fx/ZHINST.G1A && sh-elf-nm -n build-fx/zhui > build-fx/zhui-symbols.txt && sh-elf-nm -n build-fx/zhinst > build-fx/zhinst-symbols.txt && sh-elf-objdump -d -j .ilram build-fx/zhinst > build-fx/zhinst-ilram.txt && sh-elf-nm -n build-fx/zhvm > build-fx/zhvm-symbols.txt && sh-elf-nm -n build-fx/zhchk > build-fx/zhchk-symbols.txt && sh-elf-objdump -d -j .ilram build-fx/zhvm > build-fx/zhvm-ilram.txt'
           test -s build-fx/csw-ram-worker.bin
           test -s build-fx/ZHCHK.G1A
           test -s build-fx/ZHVM.G1A
-          ! grep -E "csw_sdk_worker|csw_virtual_arm" build-fx/zhchk-symbols.txt
+          test -s build-fx/ZHUI.G1A
+          test -s build-fx/ZHINST.G1A
+          ! grep -E "csw_sdk_worker|csw_virtual_arm|csw_nor_guard" build-fx/zhchk-symbols.txt
+          ! grep -E "csw_virtual_arm" build-fx/zhinst-symbols.txt
       - uses: actions/upload-artifact@v4
         with:
           name: zhchk-sdk-preflight
@@ -114,5 +117,9 @@ jobs:
             build-fx/ZHVM.G1A
             build-fx/zhvm-symbols.txt
             build-fx/zhvm-ilram.txt
+            build-fx/ZHUI.G1A
+            build-fx/zhui-symbols.txt
+            build-fx/zhinst-symbols.txt
+            build-fx/zhinst-ilram.txt
           if-no-files-found: error
           retention-days: 1

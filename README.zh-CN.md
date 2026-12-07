@@ -66,6 +66,18 @@ G1L、G1N 和 BIN 三个文件放入存储内存根目录。F2 执行只读预�
 
 译文编辑、预览、构建及验证方式见[构建及本地化指南](docs/build.md)。
 
+## 安装器候选与本地打包
+
+可选 SDK 构建 `ZHINST.G1A` 恢复中文安装／卸载流程：F1 开始、二次确认、F2 检查、EXIT 取消，按扇区显示进度。使用旧版的 Macronix CFI/JEDEC、扇区保护及看门狗检查条件。**此候选尚未完成实体设备准入，不是发行版。** `ZHUI.G1A` 为仿真器授权的界面测试版，默认 `ZHCHK.G1A` 仍为只读版。
+
+```sh
+fxsdk build-fx -c -DCSW_BUILD_INSTALLER_CANDIDATE=ON
+fxsdk build-fx
+./build/casiowin-installer package /path/to/rom.bin local/zh-cn build-fx/ZHINST.G1A local/package
+```
+
+打包命令仅生成本地文件。`device/` 有四个文件：Add-in、G1L、G1N 及 `ZH_PAGE.BIN`；不需要设备端 `ZH_PATCH.BIN`。`backup/` 保存完整原始 ROM 及恢复归档，必须留在电脑上。候选不得当作已验收的实机安装包使用。
+
 ## 代码检查
 
 ```sh

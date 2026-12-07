@@ -197,3 +197,25 @@ checks caller register/stack restoration and verifies complete virtual flash
 after each sector and after a cold restart in both directions. No physical
 USB connection is involved. Cache behavior, physical NOR identification and
 actual power-loss recovery are not certified by this test.
+
+## Product installer candidate
+
+The opt-in `CSW_BUILD_INSTALLER_CANDIDATE` target compiles `ZHINST.G1A`; it
+is deliberately excluded from the default build and public binary artifacts.
+It is a physical-device candidate, **not hardware-certified**. The old narrow
+Macronix x16 bottom-boot policy is retained (CFI geometry, manufacturer/device
+identity, per-sector protection, watchdog inactive); an uncached firmware
+fingerprint guards return from identification mode. Actual Cache, watchdog,
+NOR timing and recovery behavior must still be established on hardware.
+The harness-only `ZHUI.G1A` exercises the same UI and compact-only plan without
+opening physical devices. Use the existing `emu98-sdk-tests` command with
+`ZHUI.G1A` and `zhui-symbols.txt` to exercise explicit confirmation, cancellation
+and the full virtual install/uninstall round trip.
+
+The `package` command requires a local audited stock ROM, complete compiler
+outputs and an SDK-built Add-in. It creates a new directory with `device/`
+containing the G1A, G1L, G1N, and compact archive; `backup/` contains stock.bin
+and recovery.bin. Every output file is read back before success is reported.
+The compact-only device plan verifies both firmware endpoints and resource
+hashes before use, and maps only the matching storage copy. No separate patch
+file is required on-device. Physical use is not a certified operation.

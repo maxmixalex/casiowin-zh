@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Freestanding SH4A worker for virtual NOR integration tests. Never linked
-// into a physical-device Add-in. No OS functions, heap, or flash-resident
-// constants are allowed here. Execution and control data remain in guest RAM.
+// SH4A NOR worker shared by isolated virtual tests and the opt-in device
+// candidate. Never linked into the default read-only checker. No OS functions, heap, or
+// flash-resident constants are allowed here. Execution and control data remain in guest RAM.
 #include "csw/ram_worker.hpp"
 #include "csw/profile.hpp"
 
@@ -35,7 +35,7 @@ constexpr unsigned poll_limit = 2000000;
             return Status::ok;
         }
     }
-#ifdef CSW_VIRTUAL_SDK_TEST
+#if defined(CSW_VIRTUAL_SDK_TEST) || defined(CSW_DEVICE_INSTALLER)
     // Busy state is not established. Returning to the storage-backed Add-in
     // could fetch from the same NOR die. Stay in on-chip RAM until virtual reset.
     for (;;) {
@@ -79,8 +79,8 @@ constexpr unsigned poll_limit = 2000000;
 }
 } // namespace
 
-#ifdef CSW_VIRTUAL_SDK_TEST
-// Only the explicit virtual Add-in test target links this variant. The normal
+#if defined(CSW_VIRTUAL_SDK_TEST) || defined(CSW_DEVICE_INSTALLER)
+// Only explicit installer/test targets link this variant. The normal
 // checker has no access to it. The ABI bridge executes on an XYRAM stack.
 extern "C" [[gnu::section(".ilram"), gnu::used, gnu::noinline]] std::uint32_t
 csw_sdk_worker(void* context) {

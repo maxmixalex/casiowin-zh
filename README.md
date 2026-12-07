@@ -62,8 +62,9 @@ ctest --test-dir build -C Release --output-on-failure
 
 CI also checks C++ formatting and runs clang-tidy on host C++ sources, and
 cross-compiles the Add-in with a pinned fxSDK image. Set `CASIOWIN_TEST_ROM` to run
-the additional local ROM reproduction tests. Full-system testing belongs in
-Emu98.
+the additional local ROM reproduction tests. Run the [opt-in Emu98 downstream
+regression](docs/build.md#opt-in-emu98-downstream-regression) with your own ROM
+and separately built Emu98 CLI.
 
 ## License
 

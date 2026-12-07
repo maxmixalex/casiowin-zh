@@ -70,3 +70,26 @@ Public CI requires no original ROM or generated resources. The host C++ sources
 are checked by clang-format and clang-tidy; the calculator adapter is separately
 compiled using the actual SDK toolchain and checked for warnings. On Windows
 with a multi-config CMake generator the executable may be under `build/Release/`.
+
+## Opt-in Emu98 downstream regression
+
+Use the standalone Emu98 CLI (verified core baseline `7bdf990`) with the same
+locally owned ROM and the optimized SDK build. This test stages the Add-in and
+resources through CASIOWIN file services and virtual USB, executes F2 and both
+directions of F3, checks exact LCD frame digests, exercises calculation and
+language selection in the localized firmware, and compares full flash images
+before and after preflight and offline undo. It never writes to a physical
+calculator. The temporary working directory is deleted when the test exits.
+
+```sh
+poetry run python python/tests/emu98_integration.py \
+  --emu98 /path/to/emu98-cli \
+  --installer build/casiowin-installer \
+  --rom /path/to/owned-rom.bin \
+  --addin build-fx/ZHCHK.G1A
+```
+
+The stock ROM must have no conflicting files in storage. The replay depends on
+Emu98's deterministic Roadstar keyboard, Bfile, USB and timed NOR implementation;
+new emulator builds can require reviewed replay updates. ROM files, generated
+localization payloads and virtual flash images remain local, not public CI inputs.

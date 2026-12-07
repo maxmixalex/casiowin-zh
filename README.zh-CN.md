@@ -59,7 +59,8 @@ ctest --test-dir build -C Release --output-on-failure
 
 CI 还包含 C++ 格式检查、主机端 clang-tidy 以及固定版本 fxSDK 交叉编译。
 设置 `CASIOWIN_TEST_ROM` 可运行额外的本地逐字节资源复现测试。
-整机仿真由独立的 Emu98 项目负责。
+整机仿真由独立的 Emu98 项目负责。使用自己的 ROM 与独立编译的 Emu98 CLI，
+运行[整机下游回归测试](docs/build.md#opt-in-emu98-downstream-regression)。
 
 ## 许可
 

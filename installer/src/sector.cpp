@@ -47,8 +47,7 @@ SectorPreparation prepare_part(Reader source, Reader patch, const Plan& plan, st
             continue;
         }
         for (auto pos = begin; pos < finish;) {
-            const auto count =
-                std::min(finish - pos, static_cast<std::uint32_t>(expected.size()));
+            const auto count = std::min(finish - pos, static_cast<std::uint32_t>(expected.size()));
             auto old = std::span(expected).first(count);
             auto part = desired.subspan(pos - offset, count);
             const auto before = forward ? range.before : range.after;
@@ -77,8 +76,8 @@ SectorPreparation prepare_pages(Reader source, Reader patch, const Plan& plan, s
                                 std::span<std::uint8_t> workspace) {
     SectorPreparation result{Error::ok};
     for (std::uint32_t done = 0; done < profile::sector_size;) {
-        const auto count = std::min(profile::sector_size - done,
-                                    static_cast<std::uint32_t>(workspace.size()));
+        const auto count =
+            std::min(profile::sector_size - done, static_cast<std::uint32_t>(workspace.size()));
         const auto part = prepare_part(source, patch, plan, offset + done, workspace.first(count));
         if (part.error != Error::ok) {
             return {part.error};
@@ -108,7 +107,8 @@ SectorPreparation prepare_sector(Reader source, Reader patch, const Plan& plan,
 
 PreparationSummary prepare_all(Reader source, Reader patch, const Plan& plan,
                                std::span<std::uint8_t> workspace) {
-    if (plan.mode == Mode::unknown || workspace.empty() || workspace.size() > profile::sector_size) {
+    if (plan.mode == Mode::unknown || workspace.empty() ||
+        workspace.size() > profile::sector_size) {
         return {Error::firmware};
     }
     if (!valid_plan(plan, patch)) {

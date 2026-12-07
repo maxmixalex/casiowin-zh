@@ -130,9 +130,9 @@ void sector_preparation() {
     for (std::size_t i = 0; i < stream_plan.ranges.size(); ++i) {
         const bool checksum = i + 1 == stream_plan.ranges.size();
         const auto length = checksum ? 4u : 6u;
-        const auto start = checksum ? csw::profile::checksum_offset
-                                    : order[i % (order.size() - 1)] +
-                                          static_cast<std::uint32_t>(i * 8 + 4093);
+        const auto start =
+            checksum ? csw::profile::checksum_offset
+                     : order[i % (order.size() - 1)] + static_cast<std::uint32_t>(i * 8 + 4093);
         const auto at = static_cast<std::uint32_t>(stream_patch.data.size());
         stream_plan.ranges[i] = {start, length, at, at + length};
         stream_patch.data.insert(stream_patch.data.end(), length, 0xff);
@@ -143,8 +143,8 @@ void sector_preparation() {
               [](const auto& a, const auto& b) { return a.offset < b.offset; });
     for (const auto size : {1u, 1023u, 4096u, csw::profile::sector_size}) {
         std::vector<std::uint8_t> pages(size);
-        const auto summary = csw::prepare_all(streamed.reader(), stream_patch.reader(), stream_plan,
-                                              pages);
+        const auto summary =
+            csw::prepare_all(streamed.reader(), stream_patch.reader(), stream_plan, pages);
         require(summary.error == csw::Error::ok && summary.sectors == order.size() &&
                     summary.erased == 0 && summary.changed_bytes == expected_changes,
                 "streaming and full-sector plans agree");

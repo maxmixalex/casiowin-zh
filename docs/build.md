@@ -78,9 +78,10 @@ with a multi-config CMake generator the executable may be under `build/Release/`
 
 Use the standalone Emu98 CLI (verified core baseline `7bdf990`) with the same
 locally owned ROM and the optimized SDK build. This test stages the Add-in and
-resources through CASIOWIN file services and virtual USB, executes F2 and both
-directions of F3, checks exact LCD frame digests, exercises calculation and
-language selection in the localized firmware, and compares full flash images
+resources and a locally generated compact archive through CASIOWIN file services
+and virtual USB. It executes F2, both directions of F3 and F4 on stock, localized
+and deliberately corrupted virtual images, checks exact LCD frame digests,
+exercises calculation and language selection, and compares full flash images
 before and after preflight and offline undo. It never writes to a physical
 calculator. The temporary working directory is deleted when the test exits.
 
@@ -92,7 +93,9 @@ poetry run python python/tests/emu98_integration.py \
   --addin build-fx/ZHCHK.G1A
 ```
 
-The stock ROM must have no conflicting files in storage. The replay depends on
+Add `--compact-only` to run just the F4 matrix and offline apply/undo checks.
+The stock ROM must have no conflicting files in storage and enough free space
+for the compact archive. The replay depends on
 Emu98's deterministic Roadstar keyboard, Bfile, USB and timed NOR implementation;
 new emulator builds can require reviewed replay updates. ROM files, generated
 localization payloads and virtual flash images remain local, not public CI inputs.

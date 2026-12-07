@@ -62,7 +62,7 @@ jobs:
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++-18
       - name: Analyze host code
         if: '!cancelled()'
-        run: clang-tidy-18 -p build installer/src/{sha256,installer,sector,image,host}.cpp installer/tests/test_installer.cpp
+        run: clang-tidy-18 -p build installer/src/{sha256,installer,sector,image,recovery,host}.cpp installer/tests/test_installer.cpp
   fxsdk:
     runs-on: ubuntu-24.04
     steps:
@@ -72,10 +72,36 @@ jobs:
           SDK_IMAGE: ghcr.io/therainbowphoenix/gint-docker@sha256:8dc8e1167adca8d82b3ad5bc27113ce2bc50f8283bda7559e4ac455175ff7165
         run: |
           docker pull "$SDK_IMAGE"
-          docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/workspace" --workdir /workspace "$SDK_IMAGE" bash -c 'fxsdk build-fx && fxgxa -d build-fx/ZHCHK.G1A'
+          docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/workspace" --workdir /workspace "$SDK_IMAGE" bash -c 'fxsdk build-fx -c -DCSW_BUILD_VIRTUAL_WORKER=ON && fxsdk build-fx && fxgxa -d build-fx/ZHCHK.G1A'
+          test -s build-fx/csw-ram-worker.bin
           test -s build-fx/ZHCHK.G1A
       - uses: actions/upload-artifact@v4
         with:
           name: zhchk-sdk-preflight
           path: build-fx/ZHCHK.G1A
           if-no-files-found: error
+      - name: Fetch pinned external Emu98 test engine
+        uses: actions/checkout@v6
+        with:
+          repository: maxmixalex/emu98
+          ref: 7bdf9900741aaf778799d5c75df03fa7bf21f705
+          path: _deps/emu98
+          persist-credentials: false
+      - name: Compile external Emu98 core and run synthetic guest RAM tests
+        run: |
+          cmake -S _deps/emu98 -B build-emu98 -DCMAKE_BUILD_TYPE=Release -DEMU98_QT=OFF
+          cmake --build build-emu98 --target emu98_core --parallel 2
+          cmake -S . -B build-guest -DCMAKE_BUILD_TYPE=Release \
+            -DCSW_EMU98_INCLUDE="$PWD/_deps/emu98/include" \
+            -DCSW_EMU98_CORE="$PWD/build-emu98/libemu98_core.a" \
+            -DCSW_TEST_RAM_WORKER="$PWD/build-fx/csw-ram-worker.bin"
+          cmake --build build-guest --parallel 2
+          ctest --test-dir build-guest -R emu98-ram-synthetic --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: virtual-nor-test-worker
+          path: |
+            build-fx/csw-ram-worker.bin
+            build-fx/csw-ram-worker.elf
+          if-no-files-found: error
+          retention-days: 3

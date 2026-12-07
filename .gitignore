@@ -25,3 +25,5 @@ simulation-overlay.json
 preview-overlay.json
 
 /build-*/
+
+/_deps/

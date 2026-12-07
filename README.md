@@ -13,7 +13,7 @@ translation rules. No input method, BASIC encoding extension or emulator is bund
 **SDK migration, not a hardware release.** `ZHCHK.G1A` is a read-only resource
 and firmware checker, not a device installer. The C++ host tool rehearses install
 and uninstall on a disposable ROM copy; the calculator-side NOR-writing backend
-is not implemented in this version. Do not flash generated images onto hardware.
+is not enabled in the Add-in. The virtual RAM worker is a separate test target. Do not flash generated images onto hardware.
 
 ## Compile localization and rehearse the installation
 
@@ -35,6 +35,22 @@ and `ZH_PATCH.BIN`. The reversible patch contains only the necessary changed ran
 and is generated locally from the owned ROM. Generated files are not distributed.
 The output directories must be new. `apply` and `undo` create offline `flash.bin`
 images; the source remains unchanged. The output is for emulator testing only.
+
+## Offline recovery
+
+Before experiments on a virtual flash, create a locally verified recovery archive:
+
+```sh
+./build/casiowin-installer backup /path/to/rom.bin local/zh-cn local/backup
+./build/casiowin-installer recover-stock local/interrupted/flash.bin local/backup/recovery.bin local/recovered
+```
+
+`recover-localized` restores the localized endpoint instead. The archive contains
+both complete variants of the five affected sectors (640 KiB plus a 16-byte header).
+The host tool verifies both known firmware fingerprints, rejects damage outside
+those sectors, and preserves current storage bytes. Keep this archive private:
+it contains original firmware bytes. This is offline file recovery, not a physical
+Bootcode recovery procedure or protection against actual hardware power loss.
 
 ## Build the calculator Add-in
 
@@ -64,7 +80,7 @@ CI also checks C++ formatting and runs clang-tidy on host C++ sources, and
 cross-compiles the Add-in with a pinned fxSDK image. Set `CASIOWIN_TEST_ROM` to run
 the additional local ROM reproduction tests. Run the [opt-in Emu98 downstream
 regression](docs/build.md#opt-in-emu98-downstream-regression) with your own ROM
-and separately built Emu98 CLI.
+and separately built Emu98 CLI. A separate opt-in [NOR recovery and guest RAM test](docs/build.md#virtual-nor-recovery-and-ram-execution) verifies virtual transactions; it is not packaged in `ZHCHK.G1A`.
 
 ## License
 

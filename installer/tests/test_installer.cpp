@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "csw/image.hpp"
+#include "csw/recovery.hpp"
 #include "csw/sector.hpp"
 
 #include <algorithm>
@@ -79,6 +80,22 @@ void firmware_gate() {
     require(std::all_of(out.begin(), out.end(), [](auto b) { return b == 0x5a; }),
             "no output mutation before preflight");
 }
+void recovery_gate() {
+    Memory invalid{std::vector<std::uint8_t>(csw::profile::rom_size, 0xff)};
+    Memory archive{std::vector<std::uint8_t>(csw::recovery_size, 0xff)};
+    std::vector<std::uint8_t> output(csw::profile::rom_size, 0x5a);
+    const auto sentinel = output;
+    require(csw::verify_recovery(invalid.reader(), archive.reader()) == csw::Error::packet,
+            "invalid archive header rejected");
+    require(csw::recover_image(invalid.reader(), archive.reader(), csw::Mode::stock, output) ==
+                csw::Error::packet && output == sentinel,
+            "invalid archive cannot mutate output");
+    const auto original_archive = archive.data;
+    require(csw::create_recovery(invalid.reader(), {}, {}, {}, archive.data) == csw::Error::firmware &&
+                archive.data == original_archive,
+            "unknown ROM cannot generate recovery archive");
+}
+
 void sector_preparation() {
     const auto offset = csw::profile::install_order[1];
     Memory source{std::vector<std::uint8_t>(csw::profile::rom_size, 0xff)};
@@ -161,6 +178,7 @@ int main() {
     reader_bounds();
     firmware_gate();
     sector_preparation();
+    recovery_gate();
     require(csw::needs_erase(0x00, 0x01) && !csw::needs_erase(0xff, 0x00), "NOR bit transition");
     for (unsigned before = 0; before < 256; ++before) {
         for (unsigned after = 0; after < 256; ++after) {

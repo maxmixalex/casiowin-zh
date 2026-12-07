@@ -51,6 +51,7 @@ The host command `casiowin-installer check` validates the files. `apply` and
 `undo` operate on a disposable image and model NOR bit transitions and sector
 erase requirements, checking the final firmware and every untouched sector.
 These commands never access a physical device and are not a power-loss simulation.
+Use the separate virtual NOR recovery tests below to exercise simulated interruptions.
 
 The fxSDK Add-in `ZHCHK.G1A` is a read-only checker, compiled by SuperH GCC and
 packaged using the SDK's `GenerateG1A` / `fxgxa`. It calls BFile in the OS world.
@@ -93,3 +94,41 @@ The stock ROM must have no conflicting files in storage. The replay depends on
 Emu98's deterministic Roadstar keyboard, Bfile, USB and timed NOR implementation;
 new emulator builds can require reviewed replay updates. ROM files, generated
 localization payloads and virtual flash images remain local, not public CI inputs.
+
+
+## Virtual NOR recovery and RAM execution
+
+The `backup` command creates a private recovery archive containing both full
+versions of each affected sector. Its immutable layout comes from the target
+profile. `recover-stock` and `recover-localized` validate both projected firmware
+SHA-256 fingerprints before writing a new offline image, even if an affected
+sector is partially programmed or erased. They preserve the input's current
+storage area. The CLI reads back the saved output. This is not physical device
+recovery; the archive must remain on the host and is not a distributed asset.
+
+With a separately built Emu98 core, configure the optional tests as follows.
+The virtual worker is a freestanding C++ target that is deliberately excluded
+from normal SDK builds and is never linked into `ZHCHK.G1A`.
+
+```sh
+fxsdk build-fx -c -DCSW_BUILD_VIRTUAL_WORKER=ON
+fxsdk build-fx
+cmake -S . -B build-recovery -DCMAKE_BUILD_TYPE=Release \
+  -DCSW_EMU98_INCLUDE=/path/to/emu98/include \
+  -DCSW_EMU98_CORE=/path/to/emu98/build/libemu98_core.a \
+  -DCSW_TEST_RAM_WORKER="$PWD/build-fx/csw-ram-worker.bin" \
+  -DCSW_TEST_ROM=/path/to/owned-rom.bin \
+  -DCSW_TEST_RESOURCES="$PWD/local/zh-cn"
+cmake --build build-recovery --config Release
+ctest --test-dir build-recovery -C Release --output-on-failure
+```
+
+Omit `CSW_TEST_ROM` and `CSW_TEST_RESOURCES` for synthetic-only guest testing.
+The owned-ROM tests use the exact same verified target and locally built resources.
+The host recovery test drives Emu98's timed NOR model directly, while the guest
+RAM test loads the SDK-built worker into isolated guest RAM, checks execution
+bounds, and inspects NOR state, complete image equality and interruption recovery.
+Neither test starts a real device or uses physical hardware access. A guest RAM
+worker does not establish a usable physical RAM allocation, interrupt/cache
+configuration or recovery path after actual power loss. Public CI uses only
+synthetic data and the pinned external Emu98 source, never the original ROM.

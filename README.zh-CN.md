@@ -12,7 +12,7 @@
 
 **SDK 迁移阶段，尚未发布实机安装版。** `ZHCHK.G1A` 是只读预检程序，
 不是设备安装器。C++ 主机程序在 ROM 副本上进行安装、卸载演练，
-计算器端的 NOR 写入后端尚未实现。不得将生成的仿真镜像刷入实体机。
+设备端 Add-in 不启用 NOR 写入后端。独立的虚拟 RAM 执行单元仅用于测试。不得将生成的仿真镜像刷入实体机。
 
 ## 编译资源及离线安装演练
 
@@ -33,6 +33,17 @@ cmake --build build --config Release
 `ZH_PATCH.BIN`。可逆补丁仅含必须修改的范围，由用户自己的 ROM 在本地生成，
 不直接分发生成数据。输出目录必须为新目录。安装、卸载演练产生离线 `flash.bin`
 副本，原文件保持不变。生成镜像只用于仿真测试。
+
+## 离线恢复
+
+开展虚拟 Flash 实验前，可创建本地恢复归档：
+
+```sh
+./build/casiowin-installer backup /path/to/rom.bin local/zh-cn local/backup
+./build/casiowin-installer recover-stock local/interrupted/flash.bin local/backup/recovery.bin local/recovered
+```
+
+`recover-localized` 则恢复到已验证的汉化版。归档保存五个受影响扇区的完整原版与汉化版（640 KiB 加 16 字节头），恢复时校验两个完整固件指纹，拒绝其他固件区域损坏，并保留当前用户存储。归档含原厂固件字节，只在本地保存。此功能是离线镜像恢复，不代表实体机 Bootcode 恢复或断电安全已经验证。
 
 ## 编译计算器端 Add-in
 
@@ -61,6 +72,7 @@ CI 还包含 C++ 格式检查、主机端 clang-tidy 以及固定版本 fxSDK �
 设置 `CASIOWIN_TEST_ROM` 可运行额外的本地逐字节资源复现测试。
 整机仿真由独立的 Emu98 项目负责。使用自己的 ROM 与独立编译的 Emu98 CLI，
 运行[整机下游回归测试](docs/build.md#opt-in-emu98-downstream-regression)。
+独立的[虚拟 NOR 恢复与 RAM 执行测试](docs/build.md#virtual-nor-recovery-and-ram-execution)不链接到 `ZHCHK.G1A`。
 
 ## 许可
 

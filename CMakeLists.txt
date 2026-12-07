@@ -44,12 +44,33 @@ if(FXSDK_PLATFORM STREQUAL "fx")
     generate_g1a(TARGET zhchk OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ZHCHK.G1A"
                  NAME "ZH Check" INTERNAL "@ZHCHK" VERSION "00.35.0000"
                  ICON "${CMAKE_CURRENT_SOURCE_DIR}/installer/assets/icon.png")
+    option(CSW_BUILD_VIRTUAL_WORKER "Build freestanding worker for Emu98 tests only" OFF)
+    if(CSW_BUILD_VIRTUAL_WORKER)
+      add_custom_command(
+        OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/csw-ram-worker.bin"
+        BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/csw-ram-worker.elf"
+        COMMAND "${CMAKE_CXX_COMPILER}" -std=c++20 -m4-nofpu -mb -Os -ffreestanding
+                -fno-exceptions -fno-rtti -fno-pic -fno-stack-protector -fno-unwind-tables
+                -fno-asynchronous-unwind-tables -fno-builtin -fno-jump-tables
+                -Wall -Wextra -Werror -nostdlib -I${CMAKE_CURRENT_SOURCE_DIR}/installer/include
+                -I${CMAKE_CURRENT_BINARY_DIR}/generated
+                -T${CMAKE_CURRENT_SOURCE_DIR}/installer/ram/worker.ld
+                "${CMAKE_CURRENT_SOURCE_DIR}/installer/ram/worker.cpp"
+                -o "${CMAKE_CURRENT_BINARY_DIR}/csw-ram-worker.elf"
+        COMMAND "${CMAKE_OBJCOPY}" -O binary -j .worker
+                "${CMAKE_CURRENT_BINARY_DIR}/csw-ram-worker.elf"
+                "${CMAKE_CURRENT_BINARY_DIR}/csw-ram-worker.bin"
+        DEPENDS installer/ram/worker.cpp installer/ram/worker.ld installer/include/csw/ram_worker.hpp
+                "${CMAKE_CURRENT_BINARY_DIR}/generated/csw/profile.hpp"
+        VERBATIM)
+      add_custom_target(csw-ram-worker ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/csw-ram-worker.bin")
+    endif()
 elseif(CMAKE_CROSSCOMPILING)
     message(FATAL_ERROR "Only fxSDK's fx-9860G cross target is supported")
 else()
     set_target_properties(csw-installer PROPERTIES CXX_EXTENSIONS OFF)
     set(CMAKE_CXX_EXTENSIONS OFF)
-    target_sources(csw-installer PRIVATE installer/src/image.cpp)
+    target_sources(csw-installer PRIVATE installer/src/image.cpp installer/src/recovery.cpp)
     add_executable(casiowin-installer installer/src/host.cpp)
     target_link_libraries(casiowin-installer PRIVATE csw-installer)
     include(CTest)
@@ -57,6 +78,32 @@ else()
         add_executable(installer-tests installer/tests/test_installer.cpp)
         target_link_libraries(installer-tests PRIVATE csw-installer)
         add_test(NAME installer-tests COMMAND installer-tests)
+        set(CSW_EMU98_INCLUDE "" CACHE PATH "External Emu98 include directory")
+        set(CSW_EMU98_CORE "" CACHE FILEPATH "External built Emu98 core library")
+        set(CSW_TEST_ROM "" CACHE FILEPATH "Private owned ROM for NOR recovery tests")
+        set(CSW_TEST_RESOURCES "" CACHE PATH "Local generated localization resources")
+        set(CSW_TEST_RAM_WORKER "" CACHE FILEPATH "Cross-compiled virtual RAM test worker")
+        if(CSW_EMU98_INCLUDE AND CSW_EMU98_CORE)
+            add_executable(emu98-recovery-tests installer/tests/emu98_recovery.cpp)
+            target_include_directories(emu98-recovery-tests PRIVATE "${CSW_EMU98_INCLUDE}")
+            target_link_libraries(emu98-recovery-tests PRIVATE csw-installer "${CSW_EMU98_CORE}")
+            add_executable(emu98-ram-tests installer/tests/emu98_ram.cpp)
+            target_include_directories(emu98-ram-tests PRIVATE "${CSW_EMU98_INCLUDE}")
+            target_link_libraries(emu98-ram-tests PRIVATE csw-installer "${CSW_EMU98_CORE}")
+            if(CSW_TEST_RAM_WORKER)
+                add_test(NAME emu98-ram-synthetic COMMAND emu98-ram-tests "${CSW_TEST_RAM_WORKER}")
+                if(CSW_TEST_ROM AND CSW_TEST_RESOURCES)
+                    add_test(NAME emu98-ram-owned-rom COMMAND emu98-ram-tests
+                             "${CSW_TEST_RAM_WORKER}" "${CSW_TEST_ROM}" "${CSW_TEST_RESOURCES}")
+                    set_tests_properties(emu98-ram-owned-rom PROPERTIES TIMEOUT 300)
+                endif()
+            endif()
+            if(CSW_TEST_ROM AND CSW_TEST_RESOURCES)
+                add_test(NAME emu98-nor-recovery COMMAND emu98-recovery-tests
+                         "${CSW_TEST_ROM}" "${CSW_TEST_RESOURCES}")
+                set_tests_properties(emu98-nor-recovery PROPERTIES TIMEOUT 300)
+            endif()
+        endif()
     endif()
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(casiowin-installer PRIVATE -Wall -Wextra -Wconversion -Wshadow -Werror)

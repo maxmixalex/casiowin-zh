@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "csw/image.hpp"
 #include "csw/recovery.hpp"
+#include "csw/compact.hpp"
 #include "csw/sector.hpp"
 
 #include <algorithm>
@@ -173,6 +174,78 @@ void sector_preparation() {
                 csw::Error::packet,
             "cross-sector patch rejected");
 }
+void compact_archive() {
+    Memory canonical{std::vector<std::uint8_t>(csw::recovery_size)};
+    std::copy(csw::recovery_header.begin(), csw::recovery_header.end(), canonical.data.begin());
+    for (std::uint32_t i = 0; i < csw::logical_pages; ++i) {
+        const auto at = csw::recovery_header_size + i * csw::page_size;
+        std::fill_n(canonical.data.begin() + at, csw::page_size, static_cast<std::uint8_t>(i % 3));
+    }
+    Memory packed{std::vector<std::uint8_t>(csw::compact_max_size)};
+    std::uint32_t written{};
+    require(csw::compact_recovery(canonical.data, packed.data, written) == csw::Error::ok,
+            "encode compact archive");
+    packed.data.resize(written);
+    csw::CompactRecovery decoded;
+    require(decoded.open(packed.reader()) == csw::Error::ok && decoded.unique_pages() == 3 &&
+                written == 4 * csw::page_size,
+            "compact unique page count");
+    std::vector<std::uint8_t> roundtrip(csw::recovery_size);
+    require(decoded.reader().read(0, roundtrip) && roundtrip == canonical.data,
+            "compact archive exact roundtrip");
+    for (std::uint32_t at : {0u, 15u, 16u, 4095u, 4096u, csw::recovery_size - 9}) {
+        std::array<std::uint8_t, 9> partial{};
+        require(decoded.reader().read(at, partial) &&
+                    std::equal(partial.begin(), partial.end(), canonical.data.begin() + at),
+                "compact unaligned read across boundary");
+    }
+    require(!decoded.reader().read(csw::recovery_size, std::span(roundtrip).first(1)),
+            "compact bounds");
+    Memory raw{std::vector<std::uint8_t>(csw::profile::rom_size, 0xff)};
+    // Deliberately cross a scanner chunk boundary and do not assume page alignment.
+    const auto location = csw::profile::firmware_size + 1020;
+    std::copy(packed.data.begin(), packed.data.end(), raw.data.begin() + location);
+    std::uint32_t found{};
+    require(csw::locate_compact(raw.reader(), packed.reader(), found) == csw::Error::ok &&
+                found == location,
+            "verified contiguous source mapping");
+    std::array<std::uint32_t, csw::pages_per_sector> pages{};
+    require(decoded.sector_pages(csw::profile::install_order.front(), csw::Mode::localized, found,
+                                 pages),
+            "localized sector map");
+    for (std::uint32_t i = 0; i < pages.size(); ++i) {
+        const auto start =
+            csw::recovery_header_size + csw::profile::sector_size + i * csw::page_size;
+        require(std::equal(canonical.data.begin() + start,
+                           canonical.data.begin() + start + csw::page_size,
+                           raw.data.begin() + pages[i]),
+                "mapped page matches canonical archive");
+    }
+    require(
+        !decoded.sector_pages(0, csw::Mode::stock, found, pages) &&
+            !decoded.sector_pages(csw::profile::install_order.front(), csw::Mode::stock, 0, pages),
+        "map cannot reference firmware");
+    // A valid-looking header alone cannot authorize any source.
+    raw.data[location + 2 * csw::page_size] ^= 1;
+    require(csw::locate_compact(raw.reader(), packed.reader(), found) == csw::Error::source &&
+                found == 0,
+            "corrupt raw copy rejected");
+    raw.data[location + 2 * csw::page_size] ^= 1;
+    std::copy(packed.data.begin(), packed.data.end(), raw.data.begin() + location + written + 2);
+    require(csw::locate_compact(raw.reader(), packed.reader(), found) == csw::Error::source &&
+                found == 0,
+            "ambiguous copies rejected");
+    packed.data[17] = 1;
+    require(decoded.open(packed.reader()) == csw::Error::packet && decoded.unique_pages() == 0 &&
+                !decoded.reader().read(0, std::span(roundtrip).first(1)),
+            "invalid page index closes view");
+    packed.data[17] = 0;
+    packed.data[csw::compact_header_size - 1] = 1;
+    require(decoded.open(packed.reader()) == csw::Error::packet, "nonzero padding rejected");
+    packed.data[csw::compact_header_size - 1] = 0;
+    packed.data.pop_back();
+    require(decoded.open(packed.reader()) == csw::Error::packet, "truncated archive rejected");
+}
 } // namespace
 
 int main() {
@@ -181,6 +254,7 @@ int main() {
     firmware_gate();
     sector_preparation();
     recovery_gate();
+    compact_archive();
     require(csw::needs_erase(0x00, 0x01) && !csw::needs_erase(0xff, 0x00), "NOR bit transition");
     for (unsigned before = 0; before < 256; ++before) {
         for (unsigned after = 0; after < 256; ++after) {
@@ -189,5 +263,6 @@ int main() {
             require(csw::needs_erase(b, a) == ((b & a) != a), "NOR transition exhaustiveness");
         }
     }
-    std::cout << "SHA-256, bounded reads, firmware gate, 65536 NOR transitions passed\n";
+    std::cout
+        << "SHA-256, bounded reads, compact archive, firmware gate, 65536 NOR transitions passed\n";
 }

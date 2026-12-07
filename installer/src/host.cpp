@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "csw/image.hpp"
 #include "csw/recovery.hpp"
+#include "csw/compact.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -80,28 +81,71 @@ int run(int argc, char** argv) {
         throw std::runtime_error(
             "Usage: casiowin-installer check ROM RESOURCES\n"
             "       casiowin-installer apply|undo|backup ROM RESOURCES NEW_DIRECTORY\n"
-            "       casiowin-installer recover-stock|recover-localized ROM ARCHIVE NEW_DIRECTORY");
+            "       casiowin-installer recover-stock|recover-localized ROM ARCHIVE NEW_DIRECTORY\n"
+            "       casiowin-installer compact ROM ARCHIVE NEW_DIRECTORY");
     }
     const std::string_view action = argv[1];
     const bool recover = action == "recover-stock" || action == "recover-localized";
     if (!((action == "check" && argc == 4) ||
-          ((action == "apply" || action == "undo" || action == "backup" || recover) &&
+          ((action == "apply" || action == "undo" || action == "backup" || action == "compact" ||
+            recover) &&
            argc == 5))) {
         throw std::runtime_error("Unknown command or wrong argument count");
     }
     const fs::path rom_path = argv[2];
     const fs::path resources = argv[3];
     auto rom = load(rom_path, csw::profile::rom_size);
-    if (recover) {
+    if (action == "compact") {
         auto archive = load(resources, csw::recovery_size);
+        const auto verified = csw::verify_recovery(rom.view(), archive.view());
+        if (verified != csw::Error::ok) {
+            throw std::runtime_error(csw::message(verified));
+        }
+        Buffer packed{std::vector<std::uint8_t>(csw::compact_max_size)};
+        std::uint32_t written{};
+        const auto encoded = csw::compact_recovery(archive.bytes, packed.bytes, written);
+        if (encoded != csw::Error::ok) {
+            throw std::runtime_error(csw::message(encoded));
+        }
+        packed.bytes.resize(written);
+        csw::CompactRecovery decoded;
+        if (decoded.open(packed.view()) != csw::Error::ok ||
+            csw::verify_recovery(rom.view(), decoded.reader()) != csw::Error::ok) {
+            throw std::runtime_error("Compact archive verification failed");
+        }
+        if (load(rom_path, csw::profile::rom_size).bytes != rom.bytes ||
+            load(resources, csw::recovery_size).bytes != archive.bytes) {
+            throw std::runtime_error("Input changed during archive compaction");
+        }
+        save_new(argv[4], "ZH_PAGE.BIN", packed.bytes);
+        std::cout << "Private compact recovery: " << decoded.unique_pages() << "/"
+                  << csw::logical_pages << " pages, " << written << " bytes.\n";
+        return 0;
+    }
+    if (recover) {
+        const auto archive_size = fs::file_size(resources);
+        if (archive_size != csw::recovery_size &&
+            (archive_size < csw::compact_header_size + csw::page_size ||
+             archive_size > csw::compact_max_size)) {
+            throw std::runtime_error("Invalid recovery archive size");
+        }
+        auto archive = load(resources, static_cast<std::uint32_t>(archive_size));
+        auto reader = archive.view();
+        csw::CompactRecovery decoded;
+        if (archive_size != csw::recovery_size) {
+            if (decoded.open(reader) != csw::Error::ok) {
+                throw std::runtime_error("Invalid compact recovery archive");
+            }
+            reader = decoded.reader();
+        }
         std::vector<std::uint8_t> image(csw::profile::rom_size);
         const auto target = action == "recover-stock" ? csw::Mode::stock : csw::Mode::localized;
-        const auto result = csw::recover_image(rom.view(), archive.view(), target, image);
+        const auto result = csw::recover_image(rom.view(), reader, target, image);
         if (result != csw::Error::ok) {
             throw std::runtime_error(csw::message(result));
         }
         if (load(rom_path, csw::profile::rom_size).bytes != rom.bytes ||
-            load(resources, csw::recovery_size).bytes != archive.bytes) {
+            load(resources, static_cast<std::uint32_t>(archive_size)).bytes != archive.bytes) {
             throw std::runtime_error("Input changed during recovery");
         }
         save_new(argv[4], "flash.bin", image);

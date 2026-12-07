@@ -3,6 +3,7 @@
 #include "csw/image.hpp"
 #include "csw/ram_worker.hpp"
 #include "csw/recovery.hpp"
+#include "csw/compact.hpp"
 #include "emu98/machine.hpp"
 
 #include <algorithm>
@@ -15,6 +16,8 @@
 namespace {
 using Bytes = std::vector<std::uint8_t>;
 using Offset = std::uint32_t;
+using Pages = std::array<Offset, csw::ram::page_count>;
+static_assert(csw::ram::page_count == csw::pages_per_sector);
 using csw::ram::Status;
 constexpr auto sector_size = csw::ram::sector_size;
 constexpr std::uint64_t cycle_limit = 50'000'000;
@@ -57,13 +60,19 @@ void stage(emu98::Machine& machine, Offset address, std::span<const std::uint8_t
 }
 
 void start(emu98::Machine& machine, const Bytes& worker, Offset offset, Offset erase,
-           std::span<const std::uint8_t> desired) {
+           std::span<const std::uint8_t> desired, const Pages* pages = nullptr) {
     require(desired.size() == sector_size, "incomplete sector staged");
     require(!machine.nor_status()->busy, "NOR already busy");
     stage(machine, csw::ram::entry, worker);
-    stage(machine, csw::ram::sector_address, desired);
+    if (pages == nullptr) {
+        stage(machine, csw::ram::sector_address, desired);
+    }
     machine.write(csw::ram::job_address, 4, offset);
     machine.write(csw::ram::job_address + 4, 4, erase);
+    machine.write(csw::ram::job_address + 8, 4, pages != nullptr ? 1u : 0u);
+    for (std::uint32_t i = 0; i < csw::ram::page_count; ++i) {
+        machine.write(csw::ram::job_address + 12 + 4 * i, 4, pages != nullptr ? (*pages)[i] : 0u);
+    }
     machine.cpu.pc = csw::ram::entry;
     machine.cpu.pr = csw::ram::return_address;
     machine.set_sr(emu98::MD | emu98::IMASK | emu98::BL);
@@ -126,8 +135,41 @@ void synthetic(const Bytes& worker) {
     finish(machine, worker, Status::ok);
     require(equal(machine.flash_image(), flash) && machine.nor_status()->erases == 1,
             "erase transaction mismatch");
-    std::cout
-        << "Synthetic RAM execution: program, erase, source and protected-range checks passed\n";
+    // A second machine exercises a verified storage source instead of a
+    // complete sector in RAM. Its storage is synthetic, not a user's image.
+    auto backed = flash;
+    Pages pages{};
+    const auto storage = csw::profile::firmware_size + 2;
+    std::copy(desired.begin(), desired.end(), backed.begin() + storage);
+    for (std::uint32_t i = 0; i < pages.size(); ++i) {
+        pages[i] = storage + i * csw::ram::page_size;
+    }
+    emu98::Machine mapped(backed, true, emu98::NorProfile{});
+    auto wrong = pages;
+    wrong[0] = offset;
+    start(mapped, worker, offset, 1, desired, &wrong);
+    finish(mapped, worker, Status::invalid);
+    require(equal(mapped.flash_image(), backed), "firmware-backed source accepted");
+    wrong = pages;
+    wrong.back() = csw::profile::rom_size - 2;
+    start(mapped, worker, offset, 1, desired, &wrong);
+    finish(mapped, worker, Status::invalid);
+    require(equal(mapped.flash_image(), backed), "out-of-bounds source accepted");
+    wrong = pages;
+    ++wrong[1];
+    start(mapped, worker, offset, 1, desired, &wrong);
+    finish(mapped, worker, Status::invalid);
+    require(equal(mapped.flash_image(), backed), "odd-address source accepted");
+    start(mapped, worker, offset, 0, desired, &pages);
+    finish(mapped, worker, Status::ok);
+    auto mapped_expected = backed;
+    std::copy(desired.begin(), desired.end(), mapped_expected.begin() + offset);
+    require(equal(mapped.flash_image(), mapped_expected), "storage-sourced program mismatch");
+    start(mapped, worker, offset, 1, desired, &pages);
+    finish(mapped, worker, Status::ok);
+    require(equal(mapped.flash_image(), mapped_expected) && mapped.nor_status()->erases == 1,
+            "storage-sourced erase/program mismatch");
+    std::cout << "Synthetic RAM execution: RAM and storage sources, erase and bounds passed\n";
 }
 
 bool erase_required(std::span<const std::uint8_t> source, std::span<const std::uint8_t> target) {
@@ -136,7 +178,7 @@ bool erase_required(std::span<const std::uint8_t> source, std::span<const std::u
 }
 
 unsigned cuts(const Bytes& worker, Bytes& before, Bytes& target, Bytes& archive, Offset offset,
-              bool erase, const Bytes& stock, const Bytes& localized) {
+              bool erase, const Bytes& stock, const Bytes& localized, const Pages* pages) {
     unsigned count = 0;
     const auto desired = std::span(target).subspan(offset, sector_size);
     // Each interrupted machine is independent. Cut while a real guest-issued
@@ -148,7 +190,7 @@ unsigned cuts(const Bytes& worker, Bytes& before, Bytes& target, Bytes& archive,
         for (const auto outcome : {emu98::CutOutcome::unchanged, emu98::CutOutcome::partial,
                                    emu98::CutOutcome::complete}) {
             emu98::Machine machine(before, true, emu98::NorProfile{});
-            start(machine, worker, offset, static_cast<Offset>(erase), desired);
+            start(machine, worker, offset, static_cast<Offset>(erase), desired, pages);
             const auto deadline = machine.cpu.cycles + cycle_limit;
             while (machine.cpu.pc != csw::ram::return_address) {
                 step(machine, worker, deadline);
@@ -180,7 +222,8 @@ unsigned cuts(const Bytes& worker, Bytes& before, Bytes& target, Bytes& archive,
 }
 
 unsigned transition(const Bytes& worker, Bytes& source, Bytes& target, Bytes& archive,
-                    csw::Mode mode) {
+                    csw::Mode mode, const csw::CompactRecovery* packed = nullptr,
+                    Offset raw_base = 0) {
     emu98::Machine machine(source, true, emu98::NorProfile{});
     const auto& order =
         mode == csw::Mode::stock ? csw::profile::install_order : csw::profile::uninstall_order;
@@ -191,8 +234,26 @@ unsigned transition(const Bytes& worker, Bytes& source, Bytes& target, Bytes& ar
     for (const auto offset : order) {
         const auto desired = std::span(target).subspan(offset, sector_size);
         const auto erase = erase_required(std::span(before).subspan(offset, sector_size), desired);
-        interrupted += cuts(worker, before, target, archive, offset, erase, stock, localized);
-        start(machine, worker, offset, static_cast<Offset>(erase), desired);
+        Pages source_pages{};
+        const Pages* pages = nullptr;
+        if (packed != nullptr) {
+            const auto target_mode =
+                mode == csw::Mode::stock ? csw::Mode::localized : csw::Mode::stock;
+            require(packed->sector_pages(offset, target_mode, raw_base, source_pages),
+                    "invalid compact page map");
+            // Prove every mapped byte belongs to the known target sector,
+            // and that prior writes cannot modify the source storage.
+            for (std::uint32_t i = 0; i < source_pages.size(); ++i) {
+                const auto expected = desired.subspan(i * csw::ram::page_size, csw::ram::page_size);
+                require(equal(std::span(before).subspan(source_pages[i], csw::ram::page_size),
+                              expected),
+                        "mapped source mismatch before transaction");
+            }
+            pages = &source_pages;
+        }
+        interrupted +=
+            cuts(worker, before, target, archive, offset, erase, stock, localized, pages);
+        start(machine, worker, offset, static_cast<Offset>(erase), desired, pages);
         finish(machine, worker, Status::ok);
         std::copy(desired.begin(), desired.end(), before.begin() + offset);
         require(equal(machine.flash_image(), before), "worker changed a non-target sector");
@@ -206,7 +267,8 @@ unsigned transition(const Bytes& worker, Bytes& source, Bytes& target, Bytes& ar
 }
 
 void owned_rom(const Bytes& worker, const std::filesystem::path& rom,
-               const std::filesystem::path& resources) {
+               const std::filesystem::path& resources,
+               const std::filesystem::path& compact_path = {}) {
     auto stock = load(rom, csw::profile::rom_size);
     auto language = load(resources / "ZH_CN.G1L", csw::profile::language_size);
     auto menu = load(resources / "ZH_MENU.G1N", csw::profile::menu_size);
@@ -219,8 +281,26 @@ void owned_rom(const Bytes& worker, const std::filesystem::path& rom,
     require(csw::create_recovery(view(stock), view(language), view(menu), view(patch), archive) ==
                 csw::Error::ok,
             "archive creation failed");
-    const auto forward = transition(worker, stock, localized, archive, csw::Mode::stock);
-    const auto reverse = transition(worker, localized, stock, archive, csw::Mode::localized);
+    Bytes packed;
+    csw::CompactRecovery decoded;
+    Offset raw_base{};
+    const csw::CompactRecovery* source = nullptr;
+    if (!compact_path.empty()) {
+        packed = load(compact_path, csw::compact_max_size);
+        require(decoded.open(view(packed)) == csw::Error::ok &&
+                    csw::verify_recovery(view(stock), decoded.reader()) == csw::Error::ok &&
+                    csw::locate_compact(view(stock), view(packed), raw_base) == csw::Error::ok,
+                "compact archive is not a unique verified copy in storage");
+        Bytes restored(csw::recovery_size);
+        require(decoded.reader().read(0, restored) && restored == archive,
+                "compact canonical archive differs");
+        source = &decoded;
+        std::cout << "Verified storage source: " << decoded.unique_pages() << " pages\n";
+    }
+    const auto forward =
+        transition(worker, stock, localized, archive, csw::Mode::stock, source, raw_base);
+    const auto reverse =
+        transition(worker, localized, stock, archive, csw::Mode::localized, source, raw_base);
     const auto count = forward + reverse;
     require(load(rom, csw::profile::rom_size) == stock, "original ROM changed");
     std::cout << count << " real guest-issued interruption cases, " << 2 * count
@@ -230,12 +310,13 @@ void owned_rom(const Bytes& worker, const std::filesystem::path& rom,
 
 int main(int argc, char** argv) {
     try {
-        require(argc == 2 || argc == 4, "usage: emu98-ram-tests WORKER [OWNED_ROM RESOURCES]");
+        require(argc == 2 || argc == 4 || argc == 5,
+                "usage: emu98-ram-tests WORKER [OWNED_ROM RESOURCES [COMPACT]]");
         const auto worker = load(argv[1], 0x6000);
         require(worker.size() % 2 == 0, "unaligned worker size");
         synthetic(worker);
-        if (argc == 4) {
-            owned_rom(worker, argv[2], argv[3]);
+        if (argc >= 4) {
+            owned_rom(worker, argv[2], argv[3], argc == 5 ? argv[4] : "");
         }
         return 0;
     } catch (const std::exception& error) {

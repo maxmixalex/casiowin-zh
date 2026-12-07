@@ -6,10 +6,8 @@
 
 namespace csw {
 namespace {
-constexpr std::array<std::uint8_t, recovery_header_size> header{
-    'C', 'S', 'W', 'R', 'E', 'C', '0', '1', 0, 1, 0, 0, 0, 0, 0, 5};
 static_assert(profile::sector_size == 65536 && profile::install_order.size() == 5);
-constexpr std::uint32_t chunk_size = 4096;
+constexpr std::uint32_t chunk_size = 1024;
 
 std::uint32_t archive_offset(std::size_t index, Mode mode) {
     const auto bank = mode == Mode::stock ? 0u : 1u;
@@ -68,7 +66,7 @@ Error create_recovery(Reader firmware, Reader language, Reader menu, Reader patc
     }
     const auto before = checked.plan.mode;
     const auto after = before == Mode::stock ? Mode::localized : Mode::stock;
-    std::copy(header.begin(), header.end(), archive.begin());
+    std::copy(recovery_header.begin(), recovery_header.end(), archive.begin());
     for (std::size_t i = 0; i < profile::install_order.size(); ++i) {
         const auto offset = profile::install_order[i];
         auto original = archive.subspan(archive_offset(i, before), profile::sector_size);
@@ -90,7 +88,7 @@ Error verify_recovery(Reader current, Reader archive) {
         return Error::packet;
     }
     std::array<std::uint8_t, recovery_header_size> actual{};
-    if (!archive.read(0, actual) || actual != header) {
+    if (!archive.read(0, actual) || actual != recovery_header) {
         return Error::packet;
     }
     const auto stock = project_hash(current, archive, Mode::stock);

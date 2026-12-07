@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+
+#include "csw/recovery.hpp"
+
+namespace csw {
+inline constexpr std::uint32_t page_size = 4096;
+inline constexpr std::uint32_t pages_per_sector = profile::sector_size / page_size;
+inline constexpr std::uint32_t logical_pages =
+    2 * pages_per_sector * static_cast<std::uint32_t>(profile::install_order.size());
+inline constexpr std::uint32_t compact_header_size = page_size;
+inline constexpr std::uint32_t compact_max_size = compact_header_size + logical_pages * page_size;
+
+// Bounded random-access view of a private, deduplicated recovery archive.
+// The decoded Reader is borrowed: keep this object and the input Reader's
+// backing storage alive. Opening checks structure, not firmware identity.
+class CompactRecovery {
+  public:
+    [[nodiscard]] Error open(Reader packed);
+    [[nodiscard]] Reader reader();
+    [[nodiscard]] std::uint32_t unique_pages() const {
+        return unique_;
+    }
+    // The caller must first verify_recovery() and verify the entire packed
+    // byte stream against the immutable raw storage mapping.
+    [[nodiscard]] bool sector_pages(std::uint32_t sector, Mode target, std::uint32_t raw_base,
+                                    std::span<std::uint32_t, pages_per_sector> result) const;
+
+  private:
+    static bool read(void*, std::uint32_t, std::span<std::uint8_t>);
+    Reader packed_{};
+    std::array<std::uint16_t, logical_pages> indices_{};
+    std::uint32_t unique_{};
+};
+
+// Host-side encoder. Input must be verified against both firmware endpoints.
+// Writes only to the caller's private buffer, never to Flash.
+[[nodiscard]] Error compact_recovery(std::span<const std::uint8_t> canonical,
+                                     std::span<std::uint8_t> output, std::uint32_t& size);
+
+// Locate a unique, exact, contiguous copy of the packed file in storage.
+// No filesystem metadata or inferred address is trusted. Noncontiguous or
+// ambiguous placement fails closed. Full byte comparison, not a marker match,
+// establishes equivalence. This is a read-only mapping rehearsal.
+[[nodiscard]] Error locate_compact(Reader raw_flash, Reader packed, std::uint32_t& offset);
+} // namespace csw

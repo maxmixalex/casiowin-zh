@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Freestanding SH4A worker for virtual NOR integration tests. Never linked
 // into a physical-device Add-in. No OS functions, heap, or flash-resident
-// constants are allowed here. All inputs and execution are in guest RAM.
+// constants are allowed here. Execution and control data remain in guest RAM.
 #include "csw/ram_worker.hpp"
 #include "csw/profile.hpp"
 
@@ -46,6 +46,31 @@ constexpr unsigned poll_limit = 2000000;
     }
     return false;
 }
+// The source table points into storage only. Its content is verified by the
+// harness before entry. Never use a source pointer during a busy operation.
+[[gnu::always_inline]] inline bool valid_source(const csw::ram::Job& job) {
+    if (job.storage_source > 1) {
+        return false;
+    }
+    if (job.storage_source == 1) {
+        for (auto page : job.pages) {
+            if (page < csw::profile::firmware_size || page % 2 != 0 ||
+                page > csw::profile::rom_size - csw::ram::page_size) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+[[gnu::always_inline]] inline Word target_word(const csw::ram::Job& job, Offset i) {
+    if (job.storage_source == 1) {
+        const auto byte = 2 * i;
+        return flash(job.pages[byte / csw::ram::page_size] + byte % csw::ram::page_size);
+    }
+    const auto* desired = reinterpret_cast<const volatile Word*>(csw::ram::sector_address);
+    return desired[i];
+}
 } // namespace
 
 extern "C" std::uint32_t csw_ram_worker(const csw::ram::Job*) asm("csw_ram_worker");
@@ -54,14 +79,13 @@ extern "C" [[gnu::section(".text.entry"), gnu::used]] std::uint32_t
 csw_ram_worker(const csw::ram::Job* job) {
     // Validate the one known virtual test layout. No dynamic address mapping.
     if (reinterpret_cast<std::uintptr_t>(job) != csw::ram::job_address || !permitted(job->offset) ||
-        job->erase > 1) {
+        job->erase > 1 || !valid_source(*job)) {
         return static_cast<std::uint32_t>(Status::invalid);
     }
     const Offset offset = job->offset;
-    const auto* desired = reinterpret_cast<const volatile Word*>(csw::ram::sector_address);
     if (job->erase == 0) {
         for (Offset i = 0; i < sector_words; ++i) {
-            const Word target = desired[i];
+            const Word target = target_word(*job, i);
             if ((flash(offset + 2 * i) & target) != target) {
                 return static_cast<std::uint32_t>(Status::source);
             }
@@ -78,7 +102,7 @@ csw_ram_worker(const csw::ram::Job* job) {
     }
     for (Offset i = 0; i < sector_words; ++i) {
         const Offset address = offset + 2 * i;
-        const Word target = desired[i];
+        const Word target = target_word(*job, i);
         if (flash(address) != target) {
             unlock();
             flash(0xaaa) = 0xa0;
@@ -90,7 +114,7 @@ csw_ram_worker(const csw::ram::Job* job) {
         }
     }
     for (Offset i = 0; i < sector_words; ++i) {
-        if (flash(offset + 2 * i) != desired[i]) {
+        if (flash(offset + 2 * i) != target_word(*job, i)) {
             return static_cast<std::uint32_t>(Status::verify);
         }
     }

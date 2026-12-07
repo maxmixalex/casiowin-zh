@@ -55,7 +55,9 @@ Use the separate virtual NOR recovery tests below to exercise simulated interrup
 
 The fxSDK Add-in `ZHCHK.G1A` is a read-only checker, compiled by SuperH GCC and
 packaged using the SDK's `GenerateG1A` / `fxgxa`. It calls BFile in the OS world.
-F3 also allocates a reusable 4 KiB buffer and streams every complete target sector, using the same planner as the host rehearsal. Allocation failure, changed source bytes, invalid ranges and I/O errors reject the plan. It contains no ROM-writing backend. Do not attempt physical flashing with an
+F3 also allocates a reusable 4 KiB buffer and streams every complete target sector, using the same planner as the host rehearsal. Allocation failure, changed source bytes, invalid ranges and I/O errors reject the plan. F4 verifies the compact recovery archive and its unique raw storage mapping without
+retaining a physical address after returning to the UI. Missing, fragmented or
+ambiguous sources are rejected. It contains no ROM-writing backend. Do not attempt physical flashing with an
 image created by this project.
 
 ```sh
@@ -132,3 +134,29 @@ Neither test starts a real device or uses physical hardware access. A guest RAM
 worker does not establish a usable physical RAM allocation, interrupt/cache
 configuration or recovery path after actual power loss. Public CI uses only
 synthetic data and the pinned external Emu98 source, never the original ROM.
+
+
+### Compact storage source
+
+`casiowin-installer compact ROM ARCHIVE NEW_DIRECTORY` verifies both projected
+firmware hashes and creates `ZH_PAGE.BIN`. The format uses a fixed 4 KiB header,
+160 logical 4 KiB page indices, and a bounded array of unique pages. The canonical
+recovery stream is reconstructed on demand without allocating the full archive.
+For the audited baseline, there are 83 distinct pages (344,064 bytes including the
+header). Keep both private and preserve the full archive off-device.
+
+The F4 checker opens the compact file via the original filesystem, verifies both
+firmware endpoints, then compares the entire file against a unique contiguous raw
+storage copy. It does not assume a fixed physical address, parse undocumented
+filesystem metadata, or persist addresses across calls. Fragmented, corrupt or
+ambiguous copies fail closed. A successful check is not authorization to program
+physical Flash.
+
+For virtual testing only, a guest RAM worker can use validated storage page
+offsets rather than a 64 KiB sector buffer. All control data is in RAM. A virtual
+NOR command must complete before the next source word is read. The optional
+`CSW_TEST_COMPACT` CMake input requires `CSW_TEST_ROM` to be an emulator Flash copy
+containing the matching compact archive staged through native file services.
+The test verifies every mapped source byte and both full firmware transitions,
+including interruption recovery and preservation of the current storage area.
+The worker remains excluded from the calculator Add-in.

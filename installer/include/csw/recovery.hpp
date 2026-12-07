@@ -7,6 +7,8 @@ namespace csw {
 // Local, firmware-specific archive. It stores complete stock and localized
 // sectors, not a complete ROM or the user's storage. Never distribute it.
 inline constexpr std::uint32_t recovery_header_size = 16;
+inline constexpr std::array<std::uint8_t, recovery_header_size> recovery_header{
+    'C', 'S', 'W', 'R', 'E', 'C', '0', '1', 0, 1, 0, 0, 0, 0, 0, 5};
 inline constexpr std::uint32_t recovery_size =
     recovery_header_size +
     2 * profile::sector_size * static_cast<std::uint32_t>(profile::install_order.size());

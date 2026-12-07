@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "csw/installer.hpp"
 #include "csw/sector.hpp"
+#include "csw/compact.hpp"
 
 #include <gint/bfile.h>
 #include <gint/display.h>
@@ -81,11 +82,10 @@ class File {
     std::uint32_t size_{};
 };
 
-bool read_firmware(void*, std::uint32_t offset, std::span<std::uint8_t> output) {
-    // Uncached read of the immutable Bootcode/OS area, after exact model check.
-    // No storage-memory address is read or changed by this preflight.
-    if (offset > csw::profile::firmware_size ||
-        output.size() > csw::profile::firmware_size - offset) {
+// This read-only adapter is used by the compact-archive mapping check. No
+// data from other user files is retained or exported.
+bool read_flash(void*, std::uint32_t offset, std::span<std::uint8_t> output) {
+    if (offset > csw::profile::rom_size || output.size() > csw::profile::rom_size - offset) {
         return false;
     }
     const auto* src = reinterpret_cast<volatile const std::uint8_t*>(0xa0000000u + offset);
@@ -93,6 +93,35 @@ bool read_firmware(void*, std::uint32_t offset, std::span<std::uint8_t> output) 
         byte = *src++;
     }
     return true;
+}
+
+bool read_firmware(void*, std::uint32_t offset, std::span<std::uint8_t> output) {
+    // Do not expose storage to the ordinary firmware check.
+    return offset <= csw::profile::firmware_size &&
+           output.size() <= csw::profile::firmware_size - offset &&
+           read_flash(nullptr, offset, output);
+}
+
+std::uint32_t mapped_pages{};
+int verify_backup_in_os_world() {
+    mapped_pages = 0;
+    File file("ZH_PAGE.BIN");
+    csw::CompactRecovery decoded;
+    const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
+    const csw::Reader raw{nullptr, csw::profile::rom_size, read_flash};
+    auto error = decoded.open(file.reader());
+    if (error == csw::Error::ok) {
+        error = csw::verify_recovery(firmware, decoded.reader());
+    }
+    std::uint32_t location{};
+    if (error == csw::Error::ok) {
+        error = csw::locate_compact(raw, file.reader(), location);
+    }
+    if (error == csw::Error::ok) {
+        // This is only an observation. No raw address survives the call.
+        mapped_pages = decoded.unique_pages();
+    }
+    return static_cast<int>(file.close() ? error : csw::Error::io);
 }
 
 csw::Mode last_mode = csw::Mode::unknown;
@@ -139,17 +168,31 @@ void screen(const char* line1, const char* line2, const char* line3) {
 } // namespace
 
 int main() {
-    screen("SDK preflight", "Read-only check", "No Flash writes");
+    screen("SDK preflight", "Read-only check", "F4:Check backup");
     for (;;) {
         const int key = getkey().key;
         if (key == KEY_EXIT) {
             return 0;
         }
-        if (key != KEY_F2 && key != KEY_F3) {
+        if (key != KEY_F2 && key != KEY_F3 && key != KEY_F4) {
             continue;
         }
         if (!supported_hardware()) {
             screen("Unsupported model", "SH4A OS 2.05 only", "No Flash writes");
+            continue;
+        }
+        if (key == KEY_F4) {
+            screen("Checking backup", "Both endpoints", "Please wait");
+            const auto error =
+                static_cast<csw::Error>(gint_world_switch(GINT_CALL(verify_backup_in_os_world)));
+            if (error == csw::Error::ok) {
+                char summary[32]{};
+                std::snprintf(summary, sizeof(summary), "%lu pages mapped",
+                              static_cast<unsigned long>(mapped_pages));
+                screen("Backup verified", summary, "No Flash writes");
+            } else {
+                screen(csw::message(error), "Backup rejected", "No Flash writes");
+            }
             continue;
         }
         const bool plan = key == KEY_F3;

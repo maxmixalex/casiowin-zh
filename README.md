@@ -42,6 +42,7 @@ Before experiments on a virtual flash, create a locally verified recovery archiv
 
 ```sh
 ./build/casiowin-installer backup /path/to/rom.bin local/zh-cn local/backup
+./build/casiowin-installer compact /path/to/rom.bin local/backup/recovery.bin local/compact
 ./build/casiowin-installer recover-stock local/interrupted/flash.bin local/backup/recovery.bin local/recovered
 ```
 
@@ -49,7 +50,10 @@ Before experiments on a virtual flash, create a locally verified recovery archiv
 both complete variants of the five affected sectors (640 KiB plus a 16-byte header).
 The host tool verifies both known firmware fingerprints, rejects damage outside
 those sectors, and preserves current storage bytes. Keep this archive private:
-it contains original firmware bytes. This is offline file recovery, not a physical
+it contains original firmware bytes. The optional `compact` command produces a
+random-access deduplicated `ZH_PAGE.BIN` (336 KiB for the audited baseline). Both
+archive formats can restore either endpoint. Keep the original backup off-device.
+This is offline file recovery, not a physical
 Bootcode recovery procedure or protection against actual hardware power loss.
 
 ## Build the calculator Add-in
@@ -64,7 +68,8 @@ fxsdk build-fx
 
 The result is `build-fx/ZHCHK.G1A`. The Add-in does not embed any ROM or locale
 payload; place the three locally generated `ZH_*.G1L/G1N/BIN` resource files in
-storage memory alongside it. F2 runs read-only checks. F3 additionally streams every target sector through a reusable 4 KiB RAM buffer and reports the number of required erases. EXIT quits. There is no
+storage memory alongside it. F2 runs read-only checks. F3 additionally streams every target sector through a reusable 4 KiB RAM buffer and reports the number of required erases. F4 verifies a locally generated `ZH_PAGE.BIN` against both firmware
+endpoints and requires a unique, exact contiguous copy in storage. EXIT quits. There is no
 Flash programming option. Hardware compatibility remains unverified.
 
 See [build and locale guide](docs/build.md) for more details.

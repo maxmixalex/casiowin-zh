@@ -40,10 +40,13 @@ cmake --build build --config Release
 
 ```sh
 ./build/casiowin-installer backup /path/to/rom.bin local/zh-cn local/backup
+./build/casiowin-installer compact /path/to/rom.bin local/backup/recovery.bin local/compact
 ./build/casiowin-installer recover-stock local/interrupted/flash.bin local/backup/recovery.bin local/recovered
 ```
 
-`recover-localized` 则恢复到已验证的汉化版。归档保存五个受影响扇区的完整原版与汉化版（640 KiB 加 16 字节头），恢复时校验两个完整固件指纹，拒绝其他固件区域损坏，并保留当前用户存储。归档含原厂固件字节，只在本地保存。此功能是离线镜像恢复，不代表实体机 Bootcode 恢复或断电安全已经验证。
+`recover-localized` 则恢复到已验证的汉化版。归档保存五个受影响扇区的完整原版与汉化版（640 KiB 加 16 字节头），恢复时校验两个完整固件指纹，拒绝其他固件区域损坏，并保留当前用户存储。归档含原厂固件字节，只在本地保存。`compact` 将重复的 4 KiB 页面去重，
+生成可随机访问的 `ZH_PAGE.BIN`（已验证基线为 336 KiB），两种归档均可供离线恢复。
+完整备份仍必须保存在设备之外。此功能是离线镜像恢复，不代表实体机 Bootcode 恢复或断电安全已经验证。
 
 ## 编译计算器端 Add-in
 
@@ -56,7 +59,8 @@ fxsdk build-fx
 ```
 
 输出 `build-fx/ZHCHK.G1A`。程序不内嵌原厂 ROM 或本地化数据；将本地生成的
-G1L、G1N 和 BIN 三个文件放入存储内存根目录。F2 执行只读预检，F3 额外使用一块 4 KiB RAM 分页构造每个目标扇区并统计所需擦除次数，EXIT 退出。
+G1L、G1N 和 BIN 三个文件放入存储内存根目录。F2 执行只读预检，F3 额外使用一块 4 KiB RAM 分页构造每个目标扇区并统计所需擦除次数。F4 验证本地生成的 `ZH_PAGE.BIN` 的双向固件指纹，
+并检查存储区中是否存在唯一、连续且逐字节一致的副本；EXIT 退出。
 该 Add-in 不提供 Flash 写入功能，实机兼容性尚未验证。
 
 译文编辑、预览、构建及验证方式见[构建及本地化指南](docs/build.md)。

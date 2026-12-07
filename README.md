@@ -10,10 +10,24 @@ The supported target is the verified Roadstar fx-9860GII SD SH4A, OS 02.05.0201.
 The locale includes 317 menu labels, 41 active system messages and 627 contextual
 translation rules. No input method, BASIC encoding extension or emulator is bundled.
 
-**SDK migration, not a hardware release.** `ZHCHK.G1A` is a read-only resource
-and firmware checker, not a device installer. The C++ host tool rehearses install
-and uninstall on a disposable ROM copy; the calculator-side NOR-writing backend
-is not enabled in the Add-in. The virtual RAM worker and harness-armed virtual Add-in are separate opt-in test targets. Do not flash generated images onto hardware.
+**SDK installer candidate, not a hardware release.** The optional `ZHINST.G1A` restores the Chinese install/removal workflow. The default `ZHCHK.G1A` remains read-only. Writing tests run only on disposable Emu98 flash images; emulator results do not establish physical-device safety. Never flash generated virtual images onto hardware.
+
+## Installer candidate and local package
+
+The optional SDK-built `ZHINST.G1A` restores the Chinese installation/removal
+workflow (F1 start, explicit confirmation, F2 check, EXIT cancel). It uses the
+previous narrow Macronix CFI/JEDEC, sector-protection and watchdog policy.
+Physical-device admission is still pending: this candidate is not a release.
+`ZHUI.G1A` is the harness-armed virtual UI variant, and the default `ZHCHK.G1A`
+remains read-only.
+
+After compiling audited resources, `casiowin-installer package ROM RESOURCES
+ADDIN NEW_DIRECTORY` prepares four device files and a separate private full ROM
+and sector backup. The product consumes `ZH_PAGE.BIN` directly, so it does not
+need `ZH_PATCH.BIN` on the device. Keep `backup/` on the computer. Do not deploy
+candidate builds to hardware until device-specific validation is completed.
+
+For emulator testing, import the four files in `device/` together. F1 detects whether to install or uninstall, then asks for confirmation; F2 only checks, and F6 or EXIT cancels. Cold-restart only after the verified success screen; keep power and backups on failure. The original SYSTEM → LANG menu still selects message language (Chinese-Z10) and menu language (Chinese); restore English before uninstalling. The F3–F5 developer checks are not part of the product workflow.
 
 ## Compile localization and rehearse the installation
 
@@ -88,21 +102,6 @@ cross-compiles the Add-in with a pinned fxSDK image. Set `CASIOWIN_TEST_ROM` to 
 the additional local ROM reproduction tests. Run the [opt-in Emu98 downstream
 regression](docs/build.md#opt-in-emu98-downstream-regression) with your own ROM
 and separately built Emu98 CLI. A separate opt-in [NOR recovery and guest RAM test](docs/build.md#virtual-nor-recovery-and-ram-execution) verifies virtual transactions; it is not packaged in `ZHCHK.G1A`.
-
-## Installer candidate and local package
-
-The optional SDK-built `ZHINST.G1A` restores the Chinese installation/removal
-workflow (F1 start, explicit confirmation, F2 check, EXIT cancel). It uses the
-previous narrow Macronix CFI/JEDEC, sector-protection and watchdog policy.
-Physical-device admission is still pending: this candidate is not a release.
-`ZHUI.G1A` is the harness-armed virtual UI variant, and the default `ZHCHK.G1A`
-remains read-only.
-
-After compiling audited resources, `casiowin-installer package ROM RESOURCES
-ADDIN NEW_DIRECTORY` prepares four device files and a separate private full ROM
-and sector backup. The product consumes `ZH_PAGE.BIN` directly, so it does not
-need `ZH_PATCH.BIN` on the device. Keep `backup/` on the computer. Do not deploy
-candidate builds to hardware until device-specific validation is completed.
 
 ## License
 

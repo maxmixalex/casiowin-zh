@@ -10,9 +10,21 @@
 包含 317 项菜单、41 项已启用的系统消息、627 条上下文翻译规则。
 不包含输入法、BASIC 编码扩展或内嵌仿真器。
 
-**SDK 迁移阶段，尚未发布实机安装版。** `ZHCHK.G1A` 是只读预检程序，
-不是设备安装器。C++ 主机程序在 ROM 副本上进行安装、卸载演练，
-设备端 Add-in 不启用 NOR 写入后端。独立的虚拟 RAM 执行单元和仿真器授权的测试 Add-in 仅用于虚拟机测试。不得将生成的仿真镜像刷入实体机。
+**SDK 安装器候选，尚未发布实机安装版。** `ZHINST.G1A` 是可选构建的中文安装／卸载程序；默认 `ZHCHK.G1A` 仍为只读检查器。所有写入验收均在独立的 Emu98 虚拟 Flash 中进行，尚不能作为实体设备安全证明。不得将仿真镜像刷入实体机。
+
+## 安装器候选与本地打包
+
+可选 SDK 构建 `ZHINST.G1A` 恢复中文安装／卸载流程：F1 开始、二次确认、F2 检查、EXIT 取消，按扇区显示进度。使用旧版的 Macronix CFI/JEDEC、扇区保护及看门狗检查条件。**此候选尚未完成实体设备准入，不是发行版。** `ZHUI.G1A` 为仿真器授权的界面测试版，默认 `ZHCHK.G1A` 仍为只读版。
+
+```sh
+fxsdk build-fx -c -DCSW_BUILD_INSTALLER_CANDIDATE=ON
+fxsdk build-fx
+./build/casiowin-installer package /path/to/rom.bin local/zh-cn build-fx/ZHINST.G1A local/package
+```
+
+打包命令仅生成本地文件。`device/` 有四个文件：Add-in、G1L、G1N 及 `ZH_PAGE.BIN`；不需要设备端 `ZH_PATCH.BIN`。`backup/` 保存完整原始 ROM 及恢复归档，必须留在电脑上。候选不得当作已验收的实机安装包使用。
+
+在虚拟机中，直接从 `device/` 一次导入四个文件即可。F1 会识别当前系统为安装或卸载，确认前不修改固件；F2 只检查，F6 或 EXIT 取消。完成界面出现且校验通过后才进行冷启动；失败时保留电源和备份，不要复位。安装后仍沿用原厂 SYSTEM → LANG 的消息语言（Chinese-Z10）和菜单语言（Chinese）设置，卸载前先恢复为 English。无需操作 F3–F5 等开发诊断项。
 
 ## 编译资源及离线安装演练
 
@@ -65,18 +77,6 @@ G1L、G1N 和 BIN 三个文件放入存储内存根目录。F2 执行只读预�
 该 Add-in 不提供 Flash 写入功能，实机兼容性尚未验证。
 
 译文编辑、预览、构建及验证方式见[构建及本地化指南](docs/build.md)。
-
-## 安装器候选与本地打包
-
-可选 SDK 构建 `ZHINST.G1A` 恢复中文安装／卸载流程：F1 开始、二次确认、F2 检查、EXIT 取消，按扇区显示进度。使用旧版的 Macronix CFI/JEDEC、扇区保护及看门狗检查条件。**此候选尚未完成实体设备准入，不是发行版。** `ZHUI.G1A` 为仿真器授权的界面测试版，默认 `ZHCHK.G1A` 仍为只读版。
-
-```sh
-fxsdk build-fx -c -DCSW_BUILD_INSTALLER_CANDIDATE=ON
-fxsdk build-fx
-./build/casiowin-installer package /path/to/rom.bin local/zh-cn build-fx/ZHINST.G1A local/package
-```
-
-打包命令仅生成本地文件。`device/` 有四个文件：Add-in、G1L、G1N 及 `ZH_PAGE.BIN`；不需要设备端 `ZH_PATCH.BIN`。`backup/` 保存完整原始 ROM 及恢复归档，必须留在电脑上。候选不得当作已验收的实机安装包使用。
 
 ## 代码检查
 

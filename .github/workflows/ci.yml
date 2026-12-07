@@ -123,3 +123,14 @@ jobs:
             build-fx/zhinst-ilram.txt
           if-no-files-found: error
           retention-days: 1
+      # Explicit QA-only build artifact, never a release or an approved device package.
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/sdk-cpp' || github.event_name == 'workflow_dispatch'
+        with:
+          name: zhinst-unreleased-qa-candidate
+          path: |
+            build-fx/ZHINST.G1A
+            build-fx/zhinst-symbols.txt
+            build-fx/zhinst-ilram.txt
+          if-no-files-found: error
+          retention-days: 1

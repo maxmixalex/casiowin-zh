@@ -21,19 +21,20 @@ bool valid_bounds(Reader raw, const RuntimePlan& plan) {
 }
 } // namespace
 
-Error prepare_runtime(Reader firmware, Reader raw, Reader language, Reader menu, Reader patch,
-                      Reader packed, std::span<std::uint8_t> workspace, RuntimePlan& plan) {
+Error prepare_compact_runtime(Reader firmware, Reader raw, Reader language, Reader menu,
+                              Reader packed, std::span<std::uint8_t> workspace, RuntimePlan& plan) {
     plan = {};
     if (workspace.size() != page_size) {
         return Error::io;
     }
-    const auto checked = preflight(firmware, language, menu, patch);
-    if (checked.error != Error::ok) {
-        return checked.error;
+    const auto mode = firmware_mode(firmware);
+    if (mode == Mode::unknown) {
+        return Error::firmware;
     }
-    const auto expected = prepare_all(firmware, patch, checked.plan, workspace);
-    if (expected.error != Error::ok) {
-        return expected.error;
+    if (mode == Mode::stock &&
+        (!verify(language, profile::language_size, profile::language_sha256) ||
+         !verify(menu, profile::menu_size, profile::menu_sha256))) {
+        return Error::resource;
     }
     CompactRecovery decoded;
     auto error = decoded.open(packed);
@@ -51,11 +52,9 @@ Error prepare_runtime(Reader firmware, Reader raw, Reader language, Reader menu,
     if (!valid_bounds(raw, candidate) || !hash(packed, packed.size, candidate.packed_digest)) {
         return Error::io;
     }
-    const auto& order =
-        checked.plan.mode == Mode::stock ? profile::install_order : profile::uninstall_order;
-    const auto target = checked.plan.mode == Mode::stock ? Mode::localized : Mode::stock;
+    const auto& order = mode == Mode::stock ? profile::install_order : profile::uninstall_order;
+    const auto target = mode == Mode::stock ? Mode::localized : Mode::stock;
     std::array<std::uint8_t, 256> current{};
-    std::uint32_t changed{}, erased{};
     for (std::size_t i = 0; i < order.size(); ++i) {
         auto& sector = candidate.sectors[i];
         sector.offset = order[i];
@@ -78,14 +77,41 @@ Error prepare_runtime(Reader firmware, Reader raw, Reader language, Reader menu,
                 }
             }
         }
+    }
+    candidate.source = mode;
+    plan = candidate;
+    return Error::ok;
+}
+
+Error prepare_runtime(Reader firmware, Reader raw, Reader language, Reader menu, Reader patch,
+                      Reader packed, std::span<std::uint8_t> workspace, RuntimePlan& plan) {
+    plan = {};
+    if (workspace.size() != page_size) {
+        return Error::io;
+    }
+    const auto checked = preflight(firmware, language, menu, patch);
+    if (checked.error != Error::ok) {
+        return checked.error;
+    }
+    const auto expected = prepare_all(firmware, patch, checked.plan, workspace);
+    if (expected.error != Error::ok) {
+        return expected.error;
+    }
+    RuntimePlan candidate;
+    const auto error =
+        prepare_compact_runtime(firmware, raw, language, menu, packed, workspace, candidate);
+    if (error != Error::ok) {
+        return error;
+    }
+    std::uint32_t changed{}, erased{};
+    for (const auto& sector : candidate.sectors) {
         changed += sector.changed;
         erased += static_cast<std::uint32_t>(sector.erase);
     }
-    if (changed != expected.changed_bytes || erased != expected.erased ||
-        expected.sectors != candidate.sectors.size()) {
+    if (candidate.source != checked.plan.mode || changed != expected.changed_bytes ||
+        erased != expected.erased || expected.sectors != candidate.sectors.size()) {
         return Error::target;
     }
-    candidate.source = checked.plan.mode;
     plan = candidate;
     return Error::ok;
 }

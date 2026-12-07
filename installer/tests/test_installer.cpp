@@ -91,6 +91,11 @@ void runtime_gate() {
                                  plan) == csw::Error::firmware &&
                 plan.source == csw::Mode::unknown && plan.base == 0,
             "failed preparation clears stale plan");
+    plan.source = csw::Mode::localized;
+    require(csw::prepare_compact_runtime(invalid.reader(), invalid.reader(), {}, {}, {}, workspace,
+                                         plan) == csw::Error::firmware &&
+                plan.source == csw::Mode::unknown && plan.base == 0,
+            "compact preparation clears stale plan on failure");
     require(csw::revalidate_runtime(invalid.reader(), invalid.reader(), plan) ==
                 csw::Error::firmware,
             "empty handoff rejected");

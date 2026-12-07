@@ -25,6 +25,11 @@ struct RuntimePlan {
 [[nodiscard]] Error prepare_runtime(Reader firmware, Reader raw, Reader language, Reader menu,
                                     Reader patch, Reader packed, std::span<std::uint8_t> workspace,
                                     RuntimePlan& plan);
+// Installer package uses the verified compact archive as its only firmware
+// payload. It does not require a second copy of the reversible patch.
+[[nodiscard]] Error prepare_compact_runtime(Reader firmware, Reader raw, Reader language,
+                                            Reader menu, Reader packed,
+                                            std::span<std::uint8_t> workspace, RuntimePlan& plan);
 // Check the identity of the live firmware and storage bytes again after the
 // file handles have been closed. The caller still owns the mapping lifetime.
 [[nodiscard]] Error revalidate_runtime(Reader firmware, Reader raw, const RuntimePlan& plan);

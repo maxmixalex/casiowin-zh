@@ -47,29 +47,90 @@ Buffer optional_resource(const fs::path& path, std::uint32_t size) {
     }
 }
 
+void save_verified(const fs::path& path, std::span<const std::uint8_t> image) {
+    std::ofstream out(path, std::ios::binary | std::ios::out);
+    out.write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size()));
+    out.close();
+    if (!out) {
+        throw std::runtime_error("Failed to save image");
+    }
+    const auto saved = load(path, static_cast<std::uint32_t>(image.size()));
+    if (!std::equal(saved.bytes.begin(), saved.bytes.end(), image.begin(), image.end())) {
+        throw std::runtime_error("Saved file readback mismatch");
+    }
+}
+
 void save_new(const fs::path& directory, const char* name, std::span<const std::uint8_t> image) {
     if (!fs::create_directory(directory)) {
         throw std::runtime_error("Output directory must not exist");
     }
-    const auto path = directory / name;
     try {
-        std::ofstream out(path, std::ios::binary | std::ios::out);
-        out.write(reinterpret_cast<const char*>(image.data()),
-                  static_cast<std::streamsize>(image.size()));
-        out.close();
-        if (!out) {
-            throw std::runtime_error("Failed to save image");
-        }
-        const auto saved = load(path, static_cast<std::uint32_t>(image.size()));
-        if (!std::equal(saved.bytes.begin(), saved.bytes.end(), image.begin(), image.end())) {
-            throw std::runtime_error("Saved file readback mismatch");
-        }
+        save_verified(directory / name, image);
     } catch (...) {
         std::error_code ignored;
-        fs::remove(path, ignored);
+        fs::remove(directory / name, ignored);
         fs::remove(directory, ignored);
         throw;
     }
+}
+
+void package(const fs::path& output, const fs::path& addin_path, Buffer& rom, Buffer& language,
+             Buffer& menu, Buffer& patch) {
+    const auto name = addin_path.filename().string();
+    if (name != "ZHINST.G1A" && name != "ZHUI.G1A") {
+        throw std::runtime_error("Package requires a locally built ZHINST.G1A or ZHUI.G1A");
+    }
+    const auto size = fs::file_size(addin_path);
+    if (size <= 512 || size > 128 * 1024) {
+        throw std::runtime_error("Invalid Add-in size");
+    }
+    const auto addin = load(addin_path, static_cast<std::uint32_t>(size));
+    const auto checked = csw::preflight(rom.view(), language.view(), menu.view(), patch.view());
+    if (checked.error != csw::Error::ok || checked.plan.mode != csw::Mode::stock) {
+        throw std::runtime_error("Package requires the audited stock ROM and complete resources");
+    }
+    std::vector<std::uint8_t> archive(csw::recovery_size);
+    if (csw::create_recovery(rom.view(), language.view(), menu.view(), patch.view(), archive) !=
+        csw::Error::ok) {
+        throw std::runtime_error("Recovery archive verification failed");
+    }
+    Buffer packed{std::vector<std::uint8_t>(csw::compact_max_size)};
+    std::uint32_t written{};
+    if (csw::compact_recovery(archive, packed.bytes, written) != csw::Error::ok) {
+        throw std::runtime_error("Compact archive generation failed");
+    }
+    packed.bytes.resize(written);
+    csw::CompactRecovery decoded;
+    if (decoded.open(packed.view()) != csw::Error::ok ||
+        csw::verify_recovery(rom.view(), decoded.reader()) != csw::Error::ok) {
+        throw std::runtime_error("Compact archive verification failed");
+    }
+    if (!fs::create_directory(output)) {
+        throw std::runtime_error("Output directory must not exist");
+    }
+    try {
+        fs::create_directory(output / "device");
+        fs::create_directory(output / "backup");
+        save_verified(output / "device" / name, addin.bytes);
+        save_verified(output / "device" / "ZH_CN.G1L", language.bytes);
+        save_verified(output / "device" / "ZH_MENU.G1N", menu.bytes);
+        save_verified(output / "device" / "ZH_PAGE.BIN", packed.bytes);
+        save_verified(output / "backup" / "stock.bin", rom.bytes);
+        save_verified(output / "backup" / "recovery.bin", archive);
+    } catch (...) {
+        std::error_code ignored;
+        for (const auto& file : {output / "device" / name, output / "device" / "ZH_CN.G1L",
+                                 output / "device" / "ZH_MENU.G1N", output / "device" / "ZH_PAGE.BIN",
+                                 output / "backup" / "stock.bin", output / "backup" / "recovery.bin"}) {
+            fs::remove(file, ignored);
+        }
+        fs::remove(output / "device", ignored);
+        fs::remove(output / "backup", ignored);
+        fs::remove(output, ignored);
+        throw;
+    }
+    std::cout << "Four device files, separate complete local backup. "
+              << "This is a private test package, not a physical-device release.\n";
 }
 
 const char* mode_name(csw::Mode mode) {
@@ -82,11 +143,12 @@ int run(int argc, char** argv) {
             "Usage: casiowin-installer check ROM RESOURCES\n"
             "       casiowin-installer apply|undo|backup ROM RESOURCES NEW_DIRECTORY\n"
             "       casiowin-installer recover-stock|recover-localized ROM ARCHIVE NEW_DIRECTORY\n"
-            "       casiowin-installer compact ROM ARCHIVE NEW_DIRECTORY");
+            "       casiowin-installer compact ROM ARCHIVE NEW_DIRECTORY\n"
+            "       casiowin-installer package ROM RESOURCES ADDIN NEW_DIRECTORY");
     }
     const std::string_view action = argv[1];
     const bool recover = action == "recover-stock" || action == "recover-localized";
-    if (!((action == "check" && argc == 4) ||
+    if (!((action == "package" && argc == 6) || (action == "check" && argc == 4) ||
           ((action == "apply" || action == "undo" || action == "backup" || action == "compact" ||
             recover) &&
            argc == 5))) {
@@ -156,6 +218,10 @@ int run(int argc, char** argv) {
     auto language = optional_resource(resources / "ZH_CN.G1L", csw::profile::language_size);
     auto menu = optional_resource(resources / "ZH_MENU.G1N", csw::profile::menu_size);
     auto patch = load(resources / "ZH_PATCH.BIN", csw::profile::patch_size);
+    if (action == "package") {
+        package(argv[5], argv[4], rom, language, menu, patch);
+        return 0;
+    }
     if (action == "check") {
         const auto result = csw::preflight(rom.view(), language.view(), menu.view(), patch.view());
         if (result.error != csw::Error::ok) {

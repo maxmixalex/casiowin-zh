@@ -56,10 +56,9 @@ Word word_at(const Bytes& bytes, Offset offset) {
 std::vector<Operation> operations(const Bytes& source, const Bytes& target, Offset sector) {
     const auto first = source.begin() + sector;
     const auto last = first + sector_size;
-    const bool erase = !std::equal(first, last, target.begin() + sector,
-                                   [](auto before, auto after) {
-                                       return !csw::needs_erase(before, after);
-                                   });
+    const bool erase =
+        !std::equal(first, last, target.begin() + sector,
+                    [](auto before, auto after) { return !csw::needs_erase(before, after); });
     std::vector<Operation> result;
     if (erase) {
         result.push_back({sector, 0xffff, true});
@@ -98,8 +97,8 @@ void finish(emu98::TimedNor& nor, Bytes& image, Cycle& now) {
 
 unsigned cut_matrix(Bytes& source, Bytes& target, Bytes& archive, csw::Mode mode) {
     auto live = source;
-    const auto& order = mode == csw::Mode::stock ? csw::profile::install_order
-                                                : csw::profile::uninstall_order;
+    const auto& order =
+        mode == csw::Mode::stock ? csw::profile::install_order : csw::profile::uninstall_order;
     emu98::TimedNor nor(emu98::NorProfile{});
     Cycle now = 0;
     unsigned cases = 0;
@@ -112,8 +111,7 @@ unsigned cut_matrix(Bytes& source, Bytes& target, Bytes& archive, csw::Mode mode
                                   i == first_program + (ops.size() - first_program) / 2 ||
                                   i + 1 == ops.size();
             if (cut_here) {
-                for (const auto outcome : {emu98::CutOutcome::unchanged,
-                                           emu98::CutOutcome::partial,
+                for (const auto outcome : {emu98::CutOutcome::unchanged, emu98::CutOutcome::partial,
                                            emu98::CutOutcome::complete}) {
                     auto damaged = live;
                     emu98::TimedNor interrupted(emu98::NorProfile{});
@@ -122,12 +120,14 @@ unsigned cut_matrix(Bytes& source, Bytes& target, Bytes& archive, csw::Mode mode
                     require(!interrupted.status(1).busy, "cut did not stop NOR");
                     Bytes output(source.size());
                     require(csw::recover_image(view(damaged), view(archive), mode, output) ==
-                                csw::Error::ok && output == source,
+                                    csw::Error::ok &&
+                                output == source,
                             "rollback after power cut failed");
-                    const auto other = mode == csw::Mode::stock ? csw::Mode::localized
-                                                                : csw::Mode::stock;
+                    const auto other =
+                        mode == csw::Mode::stock ? csw::Mode::localized : csw::Mode::stock;
                     require(csw::recover_image(view(damaged), view(archive), other, output) ==
-                                csw::Error::ok && output == target,
+                                    csw::Error::ok &&
+                                output == target,
                             "roll-forward after power cut failed");
                     ++cases;
                 }
@@ -153,7 +153,8 @@ void rejection_tests(Bytes& stock, Bytes& archive) {
     auto damaged = archive;
     damaged[csw::recovery_header_size + 1024] ^= 1;
     require(csw::recover_image(view(stock), view(damaged), csw::Mode::stock, output) !=
-                csw::Error::ok && output == sentinel,
+                    csw::Error::ok &&
+                output == sentinel,
             "corrupt archive accepted or output modified");
     damaged = archive;
     damaged[0] ^= 1;
@@ -162,7 +163,8 @@ void rejection_tests(Bytes& stock, Bytes& archive) {
     auto unrelated = stock;
     unrelated[0x1000] ^= 1;
     require(csw::recover_image(view(unrelated), view(archive), csw::Mode::localized, output) !=
-                csw::Error::ok && output == sentinel,
+                    csw::Error::ok &&
+                output == sentinel,
             "corrupt Bootcode accepted or output modified");
     unrelated = stock;
     unrelated[0x20000] ^= 1;
@@ -174,7 +176,8 @@ void rejection_tests(Bytes& stock, Bytes& archive) {
     unrelated = stock;
     unrelated[csw::profile::firmware_size + 3] ^= 1;
     require(csw::recover_image(view(unrelated), view(archive), csw::Mode::stock, output) ==
-                csw::Error::ok && output == unrelated,
+                    csw::Error::ok &&
+                output == unrelated,
             "current storage was not preserved");
 }
 } // namespace
@@ -189,20 +192,22 @@ int main(int argc, char** argv) {
         auto patch = load(resources / "ZH_PATCH.BIN", csw::profile::patch_size);
         Bytes localized(stock.size());
         require(csw::rehearse_image(view(stock), view(language), view(menu), view(patch),
-                                    csw::Mode::stock, localized).error == csw::Error::ok,
+                                    csw::Mode::stock, localized)
+                        .error == csw::Error::ok,
                 "initial localization failed");
         Bytes archive(csw::recovery_size), reverse(csw::recovery_size);
-        require(csw::create_recovery(view(stock), view(language), view(menu), view(patch), archive) ==
-                    csw::Error::ok &&
+        require(csw::create_recovery(view(stock), view(language), view(menu), view(patch),
+                                     archive) == csw::Error::ok &&
                     csw::create_recovery(view(localized), {}, {}, view(patch), reverse) ==
-                        csw::Error::ok && archive == reverse,
+                        csw::Error::ok &&
+                    archive == reverse,
                 "archive not canonical");
         rejection_tests(stock, archive);
         const auto forward = cut_matrix(stock, localized, archive, csw::Mode::stock);
         const auto backward = cut_matrix(localized, stock, archive, csw::Mode::localized);
         require(load(argv[1], csw::profile::rom_size) == stock, "input ROM changed");
-        std::cout << forward + backward << " interruption cases, "
-                  << 2 * (forward + backward) << " exact complete-image recoveries\n";
+        std::cout << forward + backward << " interruption cases, " << 2 * (forward + backward)
+                  << " exact complete-image recoveries\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

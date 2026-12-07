@@ -8,8 +8,8 @@ namespace csw {
 // sectors, not a complete ROM or the user's storage. Never distribute it.
 inline constexpr std::uint32_t recovery_header_size = 16;
 inline constexpr std::uint32_t recovery_size =
-    recovery_header_size + 2 * profile::sector_size *
-                               static_cast<std::uint32_t>(profile::install_order.size());
+    recovery_header_size +
+    2 * profile::sector_size * static_cast<std::uint32_t>(profile::install_order.size());
 
 // Create the canonical archive from either verified end state. The result
 // is independent of the direction of the next transaction.

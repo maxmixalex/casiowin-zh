@@ -88,10 +88,12 @@ void recovery_gate() {
     require(csw::verify_recovery(invalid.reader(), archive.reader()) == csw::Error::packet,
             "invalid archive header rejected");
     require(csw::recover_image(invalid.reader(), archive.reader(), csw::Mode::stock, output) ==
-                csw::Error::packet && output == sentinel,
+                    csw::Error::packet &&
+                output == sentinel,
             "invalid archive cannot mutate output");
     const auto original_archive = archive.data;
-    require(csw::create_recovery(invalid.reader(), {}, {}, {}, archive.data) == csw::Error::firmware &&
+    require(csw::create_recovery(invalid.reader(), {}, {}, {}, archive.data) ==
+                    csw::Error::firmware &&
                 archive.data == original_archive,
             "unknown ROM cannot generate recovery archive");
 }

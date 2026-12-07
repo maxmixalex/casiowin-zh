@@ -51,8 +51,8 @@ constexpr unsigned poll_limit = 2000000;
 extern "C" [[gnu::section(".text.entry"), gnu::used]] std::uint32_t
 csw_ram_worker(const csw::ram::Job* job) {
     // Validate the one known virtual test layout. No dynamic address mapping.
-    if (reinterpret_cast<std::uintptr_t>(job) != csw::ram::job_address ||
-        !permitted(job->offset) || job->erase > 1) {
+    if (reinterpret_cast<std::uintptr_t>(job) != csw::ram::job_address || !permitted(job->offset) ||
+        job->erase > 1) {
         return static_cast<std::uint32_t>(Status::invalid);
     }
     const Offset offset = job->offset;

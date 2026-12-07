@@ -85,7 +85,8 @@ int run(int argc, char** argv) {
     const std::string_view action = argv[1];
     const bool recover = action == "recover-stock" || action == "recover-localized";
     if (!((action == "check" && argc == 4) ||
-          ((action == "apply" || action == "undo" || action == "backup" || recover) && argc == 5))) {
+          ((action == "apply" || action == "undo" || action == "backup" || recover) &&
+           argc == 5))) {
         throw std::runtime_error("Unknown command or wrong argument count");
     }
     const fs::path rom_path = argv[2];
@@ -121,8 +122,8 @@ int run(int argc, char** argv) {
     }
     if (action == "backup") {
         std::vector<std::uint8_t> archive(csw::recovery_size);
-        const auto result = csw::create_recovery(rom.view(), language.view(), menu.view(),
-                                                 patch.view(), archive);
+        const auto result =
+            csw::create_recovery(rom.view(), language.view(), menu.view(), patch.view(), archive);
         if (result != csw::Error::ok) {
             throw std::runtime_error(csw::message(result));
         }
@@ -136,8 +137,8 @@ int run(int argc, char** argv) {
     }
     std::vector<std::uint8_t> image(csw::profile::rom_size);
     const auto expected = action == "apply" ? csw::Mode::stock : csw::Mode::localized;
-    const auto result =
-        csw::rehearse_image(rom.view(), language.view(), menu.view(), patch.view(), expected, image);
+    const auto result = csw::rehearse_image(rom.view(), language.view(), menu.view(), patch.view(),
+                                            expected, image);
     if (result.error != csw::Error::ok) {
         throw std::runtime_error(csw::message(result.error));
     }

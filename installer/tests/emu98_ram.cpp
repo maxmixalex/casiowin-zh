@@ -31,7 +31,8 @@ Bytes load(const std::filesystem::path& path, std::uint32_t maximum) {
     require(file && size > 0 && size <= static_cast<std::streamoff>(maximum), "invalid input size");
     Bytes bytes(static_cast<std::size_t>(size));
     file.seekg(0);
-    require(static_cast<bool>(file.read(reinterpret_cast<char*>(bytes.data()), size)), "read failed");
+    require(static_cast<bool>(file.read(reinterpret_cast<char*>(bytes.data()), size)),
+            "read failed");
     return bytes;
 }
 
@@ -125,7 +126,8 @@ void synthetic(const Bytes& worker) {
     finish(machine, worker, Status::ok);
     require(equal(machine.flash_image(), flash) && machine.nor_status()->erases == 1,
             "erase transaction mismatch");
-    std::cout << "Synthetic RAM execution: program, erase, source and protected-range checks passed\n";
+    std::cout
+        << "Synthetic RAM execution: program, erase, source and protected-range checks passed\n";
 }
 
 bool erase_required(std::span<const std::uint8_t> source, std::span<const std::uint8_t> target) {
@@ -156,7 +158,8 @@ unsigned cuts(const Bytes& worker, Bytes& before, Bytes& target, Bytes& archive,
                 }
             }
             const auto status = machine.nor_status();
-            require(status->busy && status->operation == operation, "missing requested NOR operation");
+            require(status->busy && status->operation == operation,
+                    "missing requested NOR operation");
             auto restarted = machine.cold_restart(outcome);
             require(!restarted->nor_status()->busy, "reset left NOR busy");
             Bytes damaged(restarted->flash_image().begin(), restarted->flash_image().end());
@@ -179,8 +182,8 @@ unsigned cuts(const Bytes& worker, Bytes& before, Bytes& target, Bytes& archive,
 unsigned transition(const Bytes& worker, Bytes& source, Bytes& target, Bytes& archive,
                     csw::Mode mode) {
     emu98::Machine machine(source, true, emu98::NorProfile{});
-    const auto& order = mode == csw::Mode::stock ? csw::profile::install_order
-                                                : csw::profile::uninstall_order;
+    const auto& order =
+        mode == csw::Mode::stock ? csw::profile::install_order : csw::profile::uninstall_order;
     unsigned interrupted = 0;
     const auto& stock = mode == csw::Mode::stock ? source : target;
     const auto& localized = mode == csw::Mode::localized ? source : target;
@@ -210,7 +213,8 @@ void owned_rom(const Bytes& worker, const std::filesystem::path& rom,
     auto patch = load(resources / "ZH_PATCH.BIN", csw::profile::patch_size);
     Bytes localized(stock.size()), archive(csw::recovery_size);
     require(csw::rehearse_image(view(stock), view(language), view(menu), view(patch),
-                               csw::Mode::stock, localized).error == csw::Error::ok,
+                                csw::Mode::stock, localized)
+                    .error == csw::Error::ok,
             "offline expected image failed");
     require(csw::create_recovery(view(stock), view(language), view(menu), view(patch), archive) ==
                 csw::Error::ok,

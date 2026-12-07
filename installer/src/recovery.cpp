@@ -13,8 +13,8 @@ constexpr std::uint32_t chunk_size = 4096;
 
 std::uint32_t archive_offset(std::size_t index, Mode mode) {
     const auto bank = mode == Mode::stock ? 0u : 1u;
-    return recovery_header_size + (2 * static_cast<std::uint32_t>(index) + bank) *
-                                      profile::sector_size;
+    return recovery_header_size +
+           (2 * static_cast<std::uint32_t>(index) + bank) * profile::sector_size;
 }
 
 // Never parse offsets from the archive. The immutable profile alone determines
@@ -26,15 +26,16 @@ Reader projected_sector(Reader current, Reader archive, std::uint32_t offset, Mo
         source_offset = offset;
         return current;
     }
-    source_offset = archive_offset(static_cast<std::size_t>(it - profile::install_order.begin()),
-                                   mode);
+    source_offset =
+        archive_offset(static_cast<std::size_t>(it - profile::install_order.begin()), mode);
     return archive;
 }
 
 Error project_hash(Reader current, Reader archive, Mode mode) {
     std::array<std::uint8_t, chunk_size> workspace{};
     Sha256 hash_state;
-    for (std::uint32_t offset = 0; offset < profile::firmware_size; offset += profile::sector_size) {
+    for (std::uint32_t offset = 0; offset < profile::firmware_size;
+         offset += profile::sector_size) {
         std::uint32_t source_offset{};
         const auto source = projected_sector(current, archive, offset, mode, source_offset);
         for (std::uint32_t done = 0; done < profile::sector_size; done += chunk_size) {
@@ -44,8 +45,8 @@ Error project_hash(Reader current, Reader archive, Mode mode) {
             hash_state.update(workspace);
         }
     }
-    const auto expected = mode == Mode::stock ? profile::stock_firmware_sha256
-                                              : profile::patched_firmware_sha256;
+    const auto expected =
+        mode == Mode::stock ? profile::stock_firmware_sha256 : profile::patched_firmware_sha256;
     return matches(hash_state.finish(), expected) ? Error::ok : Error::target;
 }
 
@@ -113,8 +114,8 @@ Error recover_image(Reader current, Reader archive, Mode target, std::span<std::
     }
     Sha256 hash_state;
     hash_state.update(output.first(profile::firmware_size));
-    const auto expected = target == Mode::stock ? profile::stock_firmware_sha256
-                                                : profile::patched_firmware_sha256;
+    const auto expected =
+        target == Mode::stock ? profile::stock_firmware_sha256 : profile::patched_firmware_sha256;
     return matches(hash_state.finish(), expected) ? Error::ok : Error::target;
 }
 } // namespace csw

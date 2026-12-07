@@ -48,6 +48,8 @@ constexpr unsigned poll_limit = 2000000;
 }
 } // namespace
 
+extern "C" std::uint32_t csw_ram_worker(const csw::ram::Job*) asm("csw_ram_worker");
+
 extern "C" [[gnu::section(".text.entry"), gnu::used]] std::uint32_t
 csw_ram_worker(const csw::ram::Job* job) {
     // Validate the one known virtual test layout. No dynamic address mapping.

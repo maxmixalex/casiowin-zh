@@ -66,9 +66,9 @@ void start(emu98::Machine& machine, const Bytes& worker, Offset offset, Offset e
     machine.write(csw::ram::job_address + 4, 4, erase);
     machine.cpu.pc = csw::ram::entry;
     machine.cpu.pr = csw::ram::return_address;
+    machine.set_sr(emu98::MD | emu98::IMASK | emu98::BL);
     machine.cpu.r[4] = csw::ram::job_address;
     machine.cpu.r[15] = csw::ram::stack_address;
-    machine.set_sr(emu98::MD | emu98::IMASK | emu98::BL);
 }
 
 // Require the next instruction and possible delay slot to be in RAM.

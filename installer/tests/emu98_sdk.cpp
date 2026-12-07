@@ -305,6 +305,11 @@ void product_transition(emu98::Machine& machine, const Symbols& syms, const Byte
                   << std::flush;
     }
     confirmation();
+    // The OS-world switch may replace the SDK XYRAM contents. Re-arm only
+    // this virtual instance after the read-only preparation has completed.
+    if (syms.arm != 0) {
+        machine.write(syms.arm, 4, token);
+    }
     std::cout << "PASS: Chinese product confirmation LCD " << emu98::sha256(machine.lcd) << "\n"
               << std::flush;
     machine.key("F1");

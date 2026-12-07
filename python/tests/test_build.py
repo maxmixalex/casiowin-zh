@@ -32,10 +32,17 @@ from casiowin_zh.native import sha256
 class BuildTest(unittest.TestCase):
     def test_menu_catalog(self) -> None:
         catalog = load_menus()
-        self.assertEqual(len(catalog), 317)
-        self.assertEqual(len({row.index for row in catalog}), 317)
+        self.assertEqual(len(catalog), 370)
+        self.assertEqual(len({row.index for row in catalog}), 370)
         glyphs = load_glyphs()
         self.assertTrue(all(c in glyphs for row in catalog for c in row.translation))
+        by_id = {row.index: row.translation for row in catalog}
+        self.assertEqual(by_id[755], "坐标")
+        self.assertEqual(by_id[757], "轴")
+        self.assertEqual(by_id[816], "期初")
+        self.assertEqual(by_id[817], "期末")
+        for first, second in ((8, 461), (9, 462), (21, 455), (22, 456), (26, 443), (30, 432)):
+            self.assertEqual(by_id[first], by_id[second])
 
     def test_message_inventory(self) -> None:
         glyphs = load_glyphs()
@@ -58,7 +65,7 @@ class BuildTest(unittest.TestCase):
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
         self.assertEqual(recipe["dynamic_rule_count"], 627)
-        self.assertEqual(recipe["menu_count"], 317)
+        self.assertEqual(recipe["menu_count"], 370)
         self.assertNotIn("xor_hex", TARGET.read_text(encoding="utf-8"))
 
     def test_source_label_changes_bitmap(self) -> None:

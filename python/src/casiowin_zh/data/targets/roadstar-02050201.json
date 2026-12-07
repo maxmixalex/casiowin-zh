@@ -167,7 +167,7 @@
   "context_menu": true,
   "version": "0.26",
   "base_version": "0.25",
-  "menu_count": 317,
-  "menu_sha256": "60b9d2cab70fb08c8abf40a4639e5782bde7c336f52701683f94fc7c7e1d0aa9",
+  "menu_count": 370,
+  "menu_sha256": "c40a60d3330780f5baee458d2f4789dc7660ac11ab0bde0aa68dc330d3b05b32",
   "firmware_sha256": "4cb24bb65565659a0b3a031b1ea0e5f15459f08e85f81bc1bc3b1aa33d06b1f4"
 }

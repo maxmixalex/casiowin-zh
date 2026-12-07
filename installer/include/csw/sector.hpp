@@ -21,6 +21,8 @@ struct PreparationSummary {
     std::uint32_t erased{};
     std::uint32_t changed_bytes{};
 };
+// Stream complete sector plans in reusable pages. Unlike prepare_sector(),
+// this reports aggregate statistics and does not retain the complete image.
 [[nodiscard]] PreparationSummary prepare_all(Reader source, Reader patch, const Plan& plan,
                                              std::span<std::uint8_t> workspace);
 } // namespace csw

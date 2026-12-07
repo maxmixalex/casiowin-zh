@@ -98,6 +98,7 @@ bool read_firmware(void*, std::uint32_t offset, std::span<std::uint8_t> output) 
 csw::Mode last_mode = csw::Mode::unknown;
 csw::PreparationSummary last_summary{};
 std::uint8_t* sector_workspace = nullptr;
+constexpr std::size_t workspace_size = 4096;
 
 int check_in_os_world() {
     File language("ZH_CN.G1L");
@@ -109,7 +110,7 @@ int check_in_os_world() {
     auto error = result.error;
     if (error == csw::Error::ok && sector_workspace != nullptr) {
         last_summary = csw::prepare_all(firmware, patch.reader(), result.plan,
-                                        {sector_workspace, csw::profile::sector_size});
+                                        {sector_workspace, workspace_size});
         error = last_summary.error;
     }
     const bool a = language.close();
@@ -153,9 +154,9 @@ int main() {
         }
         const bool plan = key == KEY_F3;
         if (plan) {
-            sector_workspace = static_cast<std::uint8_t*>(std::malloc(csw::profile::sector_size));
+            sector_workspace = static_cast<std::uint8_t*>(std::malloc(workspace_size));
             if (sector_workspace == nullptr) {
-                screen("RAM unavailable", "Need 64 KiB", "No Flash writes");
+                screen("RAM unavailable", "Need 4 KiB", "No Flash writes");
                 continue;
             }
         }

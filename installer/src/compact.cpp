@@ -101,7 +101,7 @@ bool CompactRecovery::read(void* context, std::uint32_t offset, std::span<std::u
         return false;
     }
     if (offset < recovery_header_size) {
-        const auto n = std::min(output.size(), static_cast<std::size_t>(recovery_header.size() - offset));
+        const auto n = std::min<std::size_t>(output.size(), recovery_header.size() - offset);
         std::copy_n(recovery_header.begin() + offset, n, output.begin());
         offset += static_cast<std::uint32_t>(n);
         output = output.subspan(n);

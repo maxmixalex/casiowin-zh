@@ -209,28 +209,47 @@ def text_width(text: str) -> int:
     return sum(6 if ord(char) < 128 else 8 for char in text)
 
 
+CONTEXT_RECORD = struct.Struct(">IHHBBBBHBB")
+CONTEXT_RECORD_LIMIT = 0x3C00
+CONTEXT_POOL_LIMIT = 0x5000  # ends at 0x230000, within the existing NOR sector
+GLYPH_RECORD_SIZE = 10
+GLYPH_TABLE_LIMIT = 0x1000
+
+
 def compile_context(rules: list[ContextRule], glyphs: dict[str, Glyph]) -> tuple[bytes, bytes]:
-    pool = bytearray()
-    rows = bytearray()
+    """V4: 16-byte records, 16-bit offsets, and deterministic shared text storage."""
+    # Offset zero means no secondary field. Pack longest strings first so that
+    # exact byte substrings can reuse storage without changing match order.
+    pool = bytearray(b"\0")
     cache: dict[bytes, int] = {}
-
-    def intern(value: bytes) -> int:
-        if value not in cache:
-            cache[value] = 0x8022B000 + len(pool)
+    values: set[bytes] = set()
+    for rule in rules:
+        values.add(rule.pattern)
+        values.add(encode_text(rule.translation, glyphs, context=True))
+        if rule.secondary_translation:
+            values.add(encode_text(rule.secondary_translation, glyphs, context=True))
+    for value in sorted(values, key=lambda item: (-len(item), item)):
+        offset = pool.find(value, 1)
+        if offset < 0:
+            offset = len(pool)
             pool.extend(value)
-        return cache[value]
+        cache[value] = offset
+    if len(pool) > CONTEXT_POOL_LIMIT:
+        raise ValueError("Context text pool exceeds its target allocation")
+    if (len(rules) + 1) * CONTEXT_RECORD.size > CONTEXT_RECORD_LIMIT:
+        raise ValueError("Context rule table exceeds its target allocation")
 
+    rows = bytearray()
     for rule in rules:
         dst = encode_text(rule.translation, glyphs, context=True)
         second = 0
         if rule.secondary_translation:
-            second = intern(encode_text(rule.secondary_translation, glyphs, context=True))
+            second = cache[encode_text(rule.secondary_translation, glyphs, context=True)]
         rows.extend(
-            struct.pack(
-                ">IIIBBBBIBBxx",
+            CONTEXT_RECORD.pack(
                 rule.caller,
-                intern(rule.pattern),
-                intern(dst),
+                cache[rule.pattern],
+                cache[dst],
                 rule.x,
                 rule.bound,
                 rule.start,
@@ -240,20 +259,20 @@ def compile_context(rules: list[ContextRule], glyphs: dict[str, Glyph]) -> tuple
                 rule.secondary_end,
             )
         )
-    rows.extend(bytes(24))
-    if len(rows) > 0x3C00 or len(pool) > 0x3000:
-        raise ValueError("Context table exceeds its target allocation")
+    rows.extend(bytes(CONTEXT_RECORD.size))
     return bytes(rows), bytes(pool)
 
 
 def compile_glyphs(glyphs: dict[str, Glyph]) -> bytes:
+    """V2: code, seven bitmap rows and a scope flag in the blank eighth row."""
     table = bytearray()
     for char in sorted(glyphs):
         glyph = glyphs[char]
         if glyph.code is not None:
-            table.extend(struct.pack(">HBB", glyph.code, int(glyph.scope == "context"), 0))
-            table.extend(glyph.rows)
-    table.extend(bytes(12))
-    if len(table) > 0x1000:
+            table.extend(struct.pack(">H", glyph.code))
+            table.extend(glyph.rows[:7])
+            table.append(int(glyph.scope == "context"))
+    table.extend(bytes(GLYPH_RECORD_SIZE))
+    if len(table) > GLYPH_TABLE_LIMIT:
         raise ValueError("Glyph table exceeds its target allocation")
     return bytes(table)

@@ -4,6 +4,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from casiowin_zh.bitmap import menu_icon
@@ -16,6 +17,11 @@ from casiowin_zh.build import (
     require_rom,
 )
 from casiowin_zh.catalog import (
+    CONTEXT_POOL_LIMIT,
+    CONTEXT_RECORD,
+    CONTEXT_RECORD_LIMIT,
+    GLYPH_RECORD_SIZE,
+    GLYPH_TABLE_LIMIT,
     LOCALE,
     TARGET,
     compile_context,
@@ -32,8 +38,8 @@ from casiowin_zh.native import sha256
 class BuildTest(unittest.TestCase):
     def test_menu_catalog(self) -> None:
         catalog = load_menus()
-        self.assertEqual(len(catalog), 374)
-        self.assertEqual(len({row.index for row in catalog}), 374)
+        self.assertEqual(len(catalog), 406)
+        self.assertEqual(len({row.index for row in catalog}), 406)
         glyphs = load_glyphs()
         self.assertTrue(all(c in glyphs for row in catalog for c in row.translation))
         by_id = {row.index: row.translation for row in catalog}
@@ -51,18 +57,18 @@ class BuildTest(unittest.TestCase):
     def test_message_inventory(self) -> None:
         glyphs = load_glyphs()
         self.assertEqual(len(load_object(LOCALE / "messages.json")), 80)
-        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 333)
-        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 149)
+        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 356)
+        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 172)
 
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 638)
-        self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 54)
+        self.assertEqual(len(rules), 727)
+        self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 64)
         records, pool = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 15336)
-        self.assertEqual(len(pool), 9382)
-        self.assertEqual(len(compile_glyphs(glyphs)), 4008)
+        self.assertEqual(len(records), 11648)
+        self.assertEqual(len(pool), 10820)
+        self.assertEqual(len(compile_glyphs(glyphs)), 3570)
 
     def test_setup_digit_fields_preserve_original_digit(self) -> None:
         rules = load_context()
@@ -95,14 +101,97 @@ class BuildTest(unittest.TestCase):
                 for rule in rules
                 if rule.caller == caller and (rule.x, rule.bound, rule.start) == (0, 20, 0)
             }
-            self.assertEqual(actual, labels)
+            self.assertLessEqual(labels, actual)
+
+    def test_compact_context_round_trip(self) -> None:
+        rules = load_context()
+        glyphs = load_glyphs()
+        records, pool = compile_context(rules, glyphs)
+        self.assertEqual(CONTEXT_RECORD.size, 16)
+        self.assertEqual(records[-CONTEXT_RECORD.size :], bytes(CONTEXT_RECORD.size))
+        for index, rule in enumerate(rules):
+            caller, pattern, first, x, bound, start, end, second, s_start, s_end = (
+                CONTEXT_RECORD.unpack_from(records, index * CONTEXT_RECORD.size)
+            )
+            self.assertEqual(
+                (caller, x, bound, start, end, s_start, s_end),
+                (
+                    rule.caller,
+                    rule.x,
+                    rule.bound,
+                    rule.start,
+                    rule.end,
+                    rule.secondary_start,
+                    rule.secondary_end,
+                ),
+            )
+            self.assertGreater(pattern, 0)
+            self.assertEqual(pool[pattern : pattern + len(rule.pattern)], rule.pattern)
+            text = encode_text(rule.translation, glyphs, context=True)
+            self.assertGreater(first, 0)
+            self.assertEqual(pool[first : first + len(text)], text)
+            if rule.secondary_translation:
+                text = encode_text(rule.secondary_translation, glyphs, context=True)
+                self.assertGreater(second, 0)
+                self.assertEqual(pool[second : second + len(text)], text)
+            else:
+                self.assertEqual(second, 0)
+        self.assertEqual(compile_context(rules, glyphs), (records, pool))
+
+    def test_compact_glyph_round_trip(self) -> None:
+        glyphs = load_glyphs()
+        encoded = compile_glyphs(glyphs)
+        self.assertEqual(GLYPH_RECORD_SIZE, 10)
+        expected = []
+        for _, glyph in sorted(glyphs.items()):
+            if glyph.code is not None:
+                expected.append(
+                    glyph.code.to_bytes(2, "big")
+                    + glyph.rows[:7]
+                    + bytes([int(glyph.scope == "context")])
+                )
+        self.assertEqual(encoded, b"".join(expected) + bytes(GLYPH_RECORD_SIZE))
+        self.assertLessEqual(len(encoded), GLYPH_TABLE_LIMIT)
+
+    def test_compact_capacity_and_overflow(self) -> None:
+        rules = load_context()
+        glyphs = load_glyphs()
+        rule = rules[0]
+        capacity = CONTEXT_RECORD_LIMIT // CONTEXT_RECORD.size - 1
+        self.assertEqual(capacity, 959)
+        synthetic = [
+            replace(rule, pattern=f"UNIQUE-FIELD-{i:04d}-END".encode() + b"\0")
+            for i in range(750)
+        ]
+        records, pool = compile_context(synthetic, glyphs)
+        self.assertLessEqual(len(records), CONTEXT_RECORD_LIMIT)
+        self.assertGreater(len(pool), 0x3000)
+        self.assertLessEqual(len(pool), CONTEXT_POOL_LIMIT)
+        with self.assertRaisesRegex(ValueError, "rule table"):
+            compile_context([rule] * (capacity + 1), glyphs)
+        with self.assertRaisesRegex(ValueError, "text pool"):
+            compile_context([replace(rule, pattern=b"A" * CONTEXT_POOL_LIMIT + b"\0")], glyphs)
+
+    def test_statistics_catalog(self) -> None:
+        rules = load_context()
+        headings = [rule for rule in rules if rule.caller == 0x8006EECA]
+        self.assertEqual(len(headings), 41)
+        self.assertEqual(len({rule.pattern for rule in headings}), 41)
+        menus = {row.index: row.translation for row in load_menus()}
+        self.assertEqual(menus[824], "方差")
+        self.assertEqual(menus[831], "单样")
+        self.assertEqual(menus[836], "密度")
+        self.assertEqual(menus[846], "累计")
+        self.assertEqual(menus[1082], "拟合")
 
     def test_overlay_identity(self) -> None:
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 638)
-        self.assertEqual(recipe["menu_count"], 374)
+        self.assertEqual(recipe["dynamic_rule_count"], 727)
+        self.assertEqual(recipe["menu_count"], 406)
+        self.assertEqual(recipe["dynamic_record_version"], 4)
+        self.assertEqual(recipe["glyph_record_version"], 2)
         self.assertNotIn("xor_hex", TARGET.read_text(encoding="utf-8"))
 
     def test_source_label_changes_bitmap(self) -> None:

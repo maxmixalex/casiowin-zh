@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Opt-in regression for localized setup screens, without any device Add-in."""
+"""Opt-in regression for localized setup and statistics screens, without any Add-in."""
 
 import argparse
 import tempfile
@@ -102,6 +102,55 @@ def scenarios() -> list[list[str]]:
     return [finance, graph, numeric, *statistics_scenarios()]
 
 
+def catalog_navigation() -> dict[str, tuple[str, ...]]:
+    groups = (
+        ("z", ("F3", "F1"), 4),
+        ("t", ("F3", "F2"), 3),
+        ("chi", ("F3", "F3"), 2),
+        ("zi", ("F4", "F1"), 4),
+        ("ti", ("F4", "F2"), 2),
+        ("normal", ("F5", "F1"), 3),
+        ("student", ("F5", "F2"), 3),
+        ("chi-dist", ("F5", "F3"), 3),
+        ("f-dist", ("F5", "F4"), 3),
+        ("binom", ("F5", "F5"), 3),
+        ("poisson", ("F5", "F6", "F1"), 3),
+        ("geom", ("F5", "F6", "F2"), 3),
+        ("hyper", ("F5", "F6", "F3"), 3),
+    )
+    result = {
+        f"{name}-{index}": (*prefix, f"F{index}")
+        for name, prefix, count in groups
+        for index in range(1, count + 1)
+    }
+    result.update(
+        {
+            "f-test": ("F3", "F4"),
+            "anova": ("F3", "F5"),
+            "anova2": ("F3", "F5", "F2"),
+            "var": ("F5", "F1", "F1", "F2"),
+            "dist-page2": ("F5", "F6"),
+            "dist-page1": ("F5",),
+            "test-sub": ("F3",),
+            "z-sub": ("F3", "F1"),
+            "t-sub": ("F3", "F2"),
+            "chi-sub": ("F3", "F3"),
+            "zi-sub": ("F4", "F1"),
+            "ti-sub": ("F4", "F2"),
+            "norm-sub": ("F5", "F1"),
+            "student-sub": ("F5", "F2"),
+            "chi-dist-sub": ("F5", "F3"),
+            "f-dist-sub": ("F5", "F4"),
+            "binom-sub": ("F5", "F5"),
+            "poisson-sub": ("F5", "F6", "F1"),
+            "geom-sub": ("F5", "F6", "F2"),
+            "hyper-sub": ("F5", "F6", "F3"),
+            "tail-right": ("F5", "F1", "F3", "DOWN", "F2"),
+        }
+    )
+    return result
+
+
 def run(emu: Path, installer: Path, rom: Path, work: Path) -> None:
     original = rom.read_bytes()
     boundary = integer(load_object(PROFILE)["firmware_size"])
@@ -124,6 +173,29 @@ def run(emu: Path, installer: Path, rom: Path, work: Path) -> None:
     require(localized.read_bytes()[boundary:] == staged_bytes[boundary:], "Storage modified")
     for commands in scenarios():
         replay(emu, localized, work, [*commands, "status"])
+    replay(
+        emu,
+        localized,
+        work,
+        [
+            *language_selection(),
+            *keys("UP", "UP", "UP", "LEFT", "LEFT", "EXE"),
+            "snapshot-save stats-menu.snap",
+            "status",
+        ],
+    )
+    for name, navigation in catalog_navigation().items():
+        replay(
+            emu,
+            localized,
+            work,
+            [
+                "snapshot-load stats-menu.snap",
+                *keys(*navigation),
+                f"shot catalog-{name}.pbm",
+                "status",
+            ],
+        )
     goldens = load_object(GOLDENS)
     frames = {path.name for path in work.glob("*.pbm")}
     require(frames == set(goldens), "Setup frame inventory mismatch")

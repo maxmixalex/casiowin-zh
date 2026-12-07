@@ -72,8 +72,9 @@ const char* mode_name(csw::Mode mode) {
 
 int run(int argc, char** argv) {
     if (argc < 4) {
-        throw std::runtime_error("Usage: casiowin-installer check ROM RESOURCES\n"
-                                 "       casiowin-installer apply|undo ROM RESOURCES NEW_DIRECTORY");
+        throw std::runtime_error(
+            "Usage: casiowin-installer check ROM RESOURCES\n"
+            "       casiowin-installer apply|undo ROM RESOURCES NEW_DIRECTORY");
     }
     const std::string_view action = argv[1];
     if (!((action == "check" && argc == 4) ||
@@ -96,8 +97,8 @@ int run(int argc, char** argv) {
     }
     std::vector<std::uint8_t> image(csw::profile::rom_size);
     const auto expected = action == "apply" ? csw::Mode::stock : csw::Mode::localized;
-    const auto result =
-        csw::rehearse_image(rom.view(), language.view(), menu.view(), patch.view(), expected, image);
+    const auto result = csw::rehearse_image(rom.view(), language.view(), menu.view(), patch.view(),
+                                            expected, image);
     if (result.error != csw::Error::ok) {
         throw std::runtime_error(csw::message(result.error));
     }

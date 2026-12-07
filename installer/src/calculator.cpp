@@ -44,8 +44,12 @@ class File {
     }
     File(const File&) = delete;
     File& operator=(const File&) = delete;
-    ~File() { close(); }
-    csw::Reader reader() { return {this, size_, read}; }
+    ~File() {
+        close();
+    }
+    csw::Reader reader() {
+        return {this, size_, read};
+    }
     bool close() {
         if (fd_ < 0) {
             return true;

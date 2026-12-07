@@ -26,7 +26,9 @@ struct Memory {
         std::copy_n(self.data.begin() + offset, out.size(), out.begin());
         return true;
     }
-    csw::Reader reader() { return {this, static_cast<std::uint32_t>(data.size()), read}; }
+    csw::Reader reader() {
+        return {this, static_cast<std::uint32_t>(data.size()), read};
+    }
 };
 
 void hash_vectors() {

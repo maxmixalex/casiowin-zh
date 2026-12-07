@@ -110,7 +110,7 @@ Error verify_transition(Reader firmware, Reader patch, const Plan& plan) {
         return Error::io;
     }
     const auto target = plan.mode == Mode::stock ? profile::patched_firmware_sha256
-                                                : profile::stock_firmware_sha256;
+                                                 : profile::stock_firmware_sha256;
     return matches(projected.finish(), target) ? Error::ok : Error::target;
 }
 } // namespace

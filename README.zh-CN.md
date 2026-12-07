@@ -45,7 +45,7 @@ fxsdk build-fx
 ```
 
 输出 `build-fx/ZHCHK.G1A`。程序不内嵌原厂 ROM 或本地化数据；将本地生成的
-G1L、G1N 和 BIN 三个文件放入存储内存根目录。F2 执行只读预检，EXIT 退出。
+G1L、G1N 和 BIN 三个文件放入存储内存根目录。F2 执行只读预检，F3 额外使用一块 64 KiB RAM 逐扇区构造目标数据并统计所需擦除次数，EXIT 退出。
 该 Add-in 不提供 Flash 写入功能，实机兼容性尚未验证。
 
 译文编辑、预览、构建及验证方式见[构建及本地化指南](docs/build.md)。

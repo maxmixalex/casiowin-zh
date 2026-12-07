@@ -48,7 +48,7 @@ fxsdk build-fx
 
 The result is `build-fx/ZHCHK.G1A`. The Add-in does not embed any ROM or locale
 payload; place the three locally generated `ZH_*.G1L/G1N/BIN` resource files in
-storage memory alongside it. F2 runs read-only checks. EXIT quits. There is no
+storage memory alongside it. F2 runs read-only checks. F3 additionally prepares every target sector in a reusable 64 KiB RAM buffer and reports the number of required erases. EXIT quits. There is no
 Flash programming option. Hardware compatibility remains unverified.
 
 See [build and locale guide](docs/build.md) for more details.

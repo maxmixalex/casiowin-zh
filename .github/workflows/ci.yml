@@ -62,7 +62,7 @@ jobs:
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++-18
       - name: Analyze host code
         if: '!cancelled()'
-        run: clang-tidy-18 -p build installer/src/{sha256,installer,image,host}.cpp installer/tests/test_installer.cpp
+        run: clang-tidy-18 -p build installer/src/{sha256,installer,sector,image,host}.cpp installer/tests/test_installer.cpp
   fxsdk:
     runs-on: ubuntu-24.04
     steps:

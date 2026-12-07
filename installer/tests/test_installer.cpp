@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "csw/image.hpp"
+#include "csw/sector.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -78,12 +79,54 @@ void firmware_gate() {
     require(std::all_of(out.begin(), out.end(), [](auto b) { return b == 0x5a; }),
             "no output mutation before preflight");
 }
+void sector_preparation() {
+    const auto offset = csw::profile::install_order[1];
+    Memory source{std::vector<std::uint8_t>(csw::profile::rom_size, 0xff)};
+    Memory patch;
+    csw::Plan plan;
+    plan.mode = csw::Mode::stock;
+    for (std::size_t i = 0; i < plan.ranges.size(); ++i) {
+        const auto start = offset + static_cast<std::uint32_t>(i * 4);
+        const auto at = static_cast<std::uint32_t>(patch.data.size());
+        plan.ranges[i] = {start, 2, at, at + 2};
+        patch.data.insert(patch.data.end(), {0xff, 0xff, 0x7f, 0x00});
+    }
+    std::vector<std::uint8_t> workspace(csw::profile::sector_size);
+    const auto forward = csw::prepare_sector(source.reader(), patch.reader(), plan, offset, workspace);
+    require(forward.error == csw::Error::ok && !forward.erase &&
+                forward.changed_bytes == plan.ranges.size() * 2,
+            "program-only sector preparation");
+    require(workspace[0] == 0x7f && workspace[1] == 0 && workspace[2] == 0xff &&
+                workspace[3] == 0xff && source.data[offset] == 0xff,
+            "sector image and source preservation");
+    std::copy(workspace.begin(), workspace.end(), source.data.begin() + offset);
+    plan.mode = csw::Mode::localized;
+    const auto reverse = csw::prepare_sector(source.reader(), patch.reader(), plan, offset, workspace);
+    require(reverse.error == csw::Error::ok && reverse.erase &&
+                std::all_of(workspace.begin(), workspace.end(), [](auto b) { return b == 0xff; }),
+            "reverse preparation requires erase");
+    source.data[offset] = 0;
+    require(csw::prepare_sector(source.reader(), patch.reader(), plan, offset, workspace).error ==
+                csw::Error::source,
+            "source changed after preflight");
+    require(csw::prepare_sector(source.reader(), patch.reader(), plan, 0, workspace).error ==
+                csw::Error::firmware,
+            "Bootcode sector rejected");
+    require(csw::prepare_sector(source.reader(), patch.reader(), plan, offset,
+                                std::span(workspace).first(1024)).error == csw::Error::firmware,
+            "undersized workspace rejected");
+    plan.ranges[0].length = csw::profile::sector_size + 1;
+    require(csw::prepare_sector(source.reader(), patch.reader(), plan, offset, workspace).error ==
+                csw::Error::packet,
+            "cross-sector patch rejected");
+}
 } // namespace
 
 int main() {
     hash_vectors();
     reader_bounds();
     firmware_gate();
+    sector_preparation();
     require(csw::needs_erase(0x00, 0x01) && !csw::needs_erase(0xff, 0x00), "NOR bit transition");
     for (unsigned before = 0; before < 256; ++before) {
         for (unsigned after = 0; after < 256; ++after) {

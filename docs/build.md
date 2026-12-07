@@ -18,7 +18,7 @@
 - `data/targets/roadstar-installer.json`: audited resource fingerprints and
   installer geometry. CMake generates the corresponding C++ constants from this file.
 - `packet.py`: locally builds a reversible, digest-checked patch.
-- `installer/`: C++20 shared validation, host-only image rehearsal and fxSDK Add-in.
+- `installer/`: C++20 shared validation and sector preparation, host-only image rehearsal and fxSDK Add-in.
 
 ## Editing translations
 
@@ -54,7 +54,7 @@ These commands never access a physical device and are not a power-loss simulatio
 
 The fxSDK Add-in `ZHCHK.G1A` is a read-only checker, compiled by SuperH GCC and
 packaged using the SDK's `GenerateG1A` / `fxgxa`. It calls BFile in the OS world.
-It contains no ROM-writing backend. Do not attempt physical flashing with an
+F3 also allocates a reusable 64 KiB buffer and prepares every complete target sector, using the same planner as the host rehearsal. Allocation failure, changed source bytes, invalid ranges and I/O errors reject the plan. It contains no ROM-writing backend. Do not attempt physical flashing with an
 image created by this project.
 
 ```sh

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "csw/installer.hpp"
+#include "csw/sector.hpp"
 
 #include <gint/bfile.h>
 #include <gint/display.h>
@@ -10,6 +11,8 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <span>
 
 namespace {
@@ -44,12 +47,8 @@ class File {
     }
     File(const File&) = delete;
     File& operator=(const File&) = delete;
-    ~File() {
-        close();
-    }
-    csw::Reader reader() {
-        return {this, size_, read};
-    }
+    ~File() { close(); }
+    csw::Reader reader() { return {this, size_, read}; }
     bool close() {
         if (fd_ < 0) {
             return true;
@@ -93,6 +92,8 @@ bool read_firmware(void*, std::uint32_t offset, std::span<std::uint8_t> output) 
 }
 
 csw::Mode last_mode = csw::Mode::unknown;
+csw::PreparationSummary last_summary{};
+std::uint8_t* sector_workspace = nullptr;
 
 int check_in_os_world() {
     File language("ZH_CN.G1L");
@@ -101,10 +102,16 @@ int check_in_os_world() {
     const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
     const auto result = csw::preflight(firmware, language.reader(), menu.reader(), patch.reader());
     last_mode = result.plan.mode;
+    auto error = result.error;
+    if (error == csw::Error::ok && sector_workspace != nullptr) {
+        last_summary = csw::prepare_all(firmware, patch.reader(), result.plan,
+                                        {sector_workspace, csw::profile::sector_size});
+        error = last_summary.error;
+    }
     const bool a = language.close();
     const bool b = menu.close();
     const bool c = patch.close();
-    return static_cast<int>(a && b && c ? result.error : csw::Error::io);
+    return static_cast<int>(a && b && c ? error : csw::Error::io);
 }
 
 bool supported_hardware() {
@@ -120,7 +127,8 @@ void screen(const char* line1, const char* line2, const char* line3) {
     dtext(2, 15, C_BLACK, line1);
     dtext(2, 26, C_BLACK, line2);
     dtext(2, 37, C_BLACK, line3);
-    dtext(2, 55, C_BLACK, "F2:Check EXIT:Quit");
+    dtext(2, 49, C_BLACK, "F2:Check F3:Plan");
+    dtext(2, 56, C_BLACK, "EXIT:Quit");
     dupdate();
 }
 } // namespace
@@ -132,18 +140,36 @@ int main() {
         if (key == KEY_EXIT) {
             return 0;
         }
-        if (key != KEY_F2) {
+        if (key != KEY_F2 && key != KEY_F3) {
             continue;
         }
         if (!supported_hardware()) {
             screen("Unsupported model", "SH4A OS 2.05 only", "No Flash writes");
             continue;
         }
+        const bool plan = key == KEY_F3;
+        if (plan) {
+            sector_workspace = static_cast<std::uint8_t*>(std::malloc(csw::profile::sector_size));
+            if (sector_workspace == nullptr) {
+                screen("RAM unavailable", "Need 64 KiB", "No Flash writes");
+                continue;
+            }
+        }
         screen("Checking firmware", "Checking files", "Please wait");
         const auto error = static_cast<csw::Error>(gint_world_switch(GINT_CALL(check_in_os_world)));
         const char* mode = last_mode == csw::Mode::stock       ? "Stock firmware"
                            : last_mode == csw::Mode::localized ? "Localized firmware"
                                                                : "Unknown firmware";
-        screen(csw::message(error), mode, "No Flash writes");
+        std::free(sector_workspace);
+        sector_workspace = nullptr;
+        if (plan && error == csw::Error::ok) {
+            char summary[32]{};
+            std::snprintf(summary, sizeof(summary), "%lu sectors, %lu erase",
+                          static_cast<unsigned long>(last_summary.sectors),
+                          static_cast<unsigned long>(last_summary.erased));
+            screen("RAM plan verified", summary, "No Flash writes");
+        } else {
+            screen(csw::message(error), mode, "No Flash writes");
+        }
     }
 }

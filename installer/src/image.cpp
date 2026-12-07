@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "csw/image.hpp"
+#include "csw/sector.hpp"
 
 #include <algorithm>
 
@@ -26,20 +27,11 @@ Rehearsal rehearse_image(Reader source, Reader language, Reader menu, Reader pat
     Rehearsal result{Error::ok};
     for (const auto offset : order) {
         auto sector = output.subspan(offset, profile::sector_size);
-        std::copy(sector.begin(), sector.end(), desired.begin());
-        for (const auto& range : checked.plan.ranges) {
-            if (range.offset >= offset && range.offset - offset < profile::sector_size) {
-                auto part = std::span(desired).subspan(range.offset - offset, range.length);
-                if (!patch.read(install ? range.after : range.before, part)) {
-                    return {Error::io};
-                }
-            }
+        const auto prepared = prepare_sector(source, patch, checked.plan, offset, desired);
+        if (prepared.error != Error::ok) {
+            return {prepared.error};
         }
-        bool erase = false;
-        for (std::size_t i = 0; i < sector.size(); ++i) {
-            erase |= needs_erase(sector[i], desired[i]);
-        }
-        if (erase) {
+        if (prepared.erase) {
             std::fill(sector.begin(), sector.end(), 0xff);
             ++result.erased;
         }

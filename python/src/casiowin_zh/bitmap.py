@@ -45,9 +45,18 @@ def menu_icon(original: bytes, label: str, glyphs: dict[str, Glyph]) -> bytes:
     image = Bitmap(24, 8, original)
     top = int.from_bytes(original[:3], "big")
     shape = int.from_bytes(original[-3:], "big") & 0xFFFFE0
+    # Some unfilled labels (e.g. PgUp/PgDn) use the last row for descenders.
+    # Recognize only the full-width open frame with a blank first content row.
+    descender = (
+        shape not in (0xFFFF00, 0xFFFFE0, 0xFFFF80, 0x800000, 0, 0x800040, 0x800080, 0x801000)
+        and top == 0xFFFFE0
+        and original[3:6] == b"\x80\0\0"
+        and all(original[y * 3] & 0x80 for y in range(1, 8))
+        and all(not original[y * 3 + 2] & 31 for y in range(1, 8))
+    )
     if shape in (0xFFFF00, 0xFFFFE0, 0xFFFF80):
         bg = True
-    elif shape in (0x800000, 0, 0x800040, 0x800080, 0x801000):
+    elif descender or shape in (0x800000, 0, 0x800040, 0x800080, 0x801000):
         bg = False
     else:
         raise ValueError("Unrecognized original icon style")
@@ -60,7 +69,7 @@ def menu_icon(original: bytes, label: str, glyphs: dict[str, Glyph]) -> bytes:
                 shape == 0xFFFF00 and x >= 19 - max(0, y - 4)
             )
             image.put(x, y, bg and not bevel)
-    image.fill(1, 7, 19 if shape in (0x800040, 0x800080, 0x801000) else 16, 8, bg)
+    image.fill(1, 7, 19 if descender or shape in (0x800040, 0x800080, 0x801000) else 16, 8, bg)
     image.paint(label, 1 + (15 - (8 * len(label) - 1)) // 2, 1, glyphs, bg)
     result = bytes(image.data)
     if (
@@ -69,7 +78,9 @@ def menu_icon(original: bytes, label: str, glyphs: dict[str, Glyph]) -> bytes:
         or result[-3] & 128 != original[-3] & 128
     ):
         raise ValueError("Menu rendering modifies protected padding")
-    if shape not in (0x800040, 0x800080, 0x801000) and result[-1] != original[-1]:
+    if descender and any(result[y * 3] & 0x80 != original[y * 3] & 0x80 for y in range(1, 8)):
+        raise ValueError("Menu rendering modifies the open frame")
+    if not descender and shape not in (0x800040, 0x800080, 0x801000) and result[-1] != original[-1]:
         raise ValueError("Menu rendering modifies the bottom bevel")
     return result
 

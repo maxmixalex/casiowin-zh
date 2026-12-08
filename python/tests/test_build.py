@@ -38,8 +38,8 @@ from casiowin_zh.native import sha256
 class BuildTest(unittest.TestCase):
     def test_menu_catalog(self) -> None:
         catalog = load_menus()
-        self.assertEqual(len(catalog), 406)
-        self.assertEqual(len({row.index for row in catalog}), 406)
+        self.assertEqual(len(catalog), 461)
+        self.assertEqual(len({row.index for row in catalog}), 461)
         glyphs = load_glyphs()
         self.assertTrue(all(c in glyphs for row in catalog for c in row.translation))
         by_id = {row.index: row.translation for row in catalog}
@@ -57,18 +57,18 @@ class BuildTest(unittest.TestCase):
     def test_message_inventory(self) -> None:
         glyphs = load_glyphs()
         self.assertEqual(len(load_object(LOCALE / "messages.json")), 80)
-        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 356)
-        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 172)
+        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 357)
+        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 173)
 
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 727)
-        self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 64)
+        self.assertEqual(len(rules), 729)
+        self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 66)
         records, pool = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 11648)
-        self.assertEqual(len(pool), 10820)
-        self.assertEqual(len(compile_glyphs(glyphs)), 3570)
+        self.assertEqual(len(records), 11680)
+        self.assertEqual(len(pool), 10842)
+        self.assertEqual(len(compile_glyphs(glyphs)), 3580)
 
     def test_setup_digit_fields_preserve_original_digit(self) -> None:
         rules = load_context()
@@ -102,6 +102,38 @@ class BuildTest(unittest.TestCase):
                 if rule.caller == caller and (rule.x, rule.bound, rule.start) == (0, 20, 0)
             }
             self.assertLessEqual(labels, actual)
+
+    def test_central_tail_precedes_generic_rule(self) -> None:
+        menus = {row.index: row.translation for row in load_menus()}
+        self.assertEqual(menus[91], "中心")
+        self.assertEqual(menus[566], "比例")
+        self.assertEqual(menus[1080], "上页")
+        self.assertEqual(menus[1081], "下页")
+        rules = load_context()
+        for caller in (0x8006F884, 0x8006F890):
+            matching = [
+                rule for rule in rules if rule.caller == caller and rule.pattern.startswith(b"Tail")
+            ]
+            exact = next(rule for rule in matching if rule.pattern == b"Tail    :Central\0")
+            generic = next(rule for rule in matching if rule.pattern == b"Tail    :\x02")
+            self.assertLess(matching.index(exact), matching.index(generic))
+            self.assertEqual(exact.secondary_translation, "中心")
+            self.assertEqual((exact.secondary_start, exact.secondary_end), (9, 20))
+
+    def test_open_frame_descenders(self) -> None:
+        glyphs = load_glyphs()
+        stock = bytes.fromhex("ffffe08000009f0000800000800000800000800000818080")
+        rendered = menu_icon(stock, "上页", glyphs)
+        self.assertEqual(rendered[:3], stock[:3])
+        self.assertEqual(rendered, menu_icon(stock[:-3] + bytes.fromhex("800000"), "上页", glyphs))
+        for y in range(1, 8):
+            self.assertEqual(rendered[3 * y] & 0x80, stock[3 * y] & 0x80)
+            self.assertEqual(rendered[3 * y + 2] & 31, stock[3 * y + 2] & 31)
+        # A graphic or an unknown frame must not be treated as a plain label.
+        graphic = bytearray(stock)
+        graphic[3] |= 0x40
+        with self.assertRaises(ValueError):
+            menu_icon(bytes(graphic), "上页", glyphs)
 
     def test_compact_context_round_trip(self) -> None:
         rules = load_context()
@@ -187,8 +219,8 @@ class BuildTest(unittest.TestCase):
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 727)
-        self.assertEqual(recipe["menu_count"], 406)
+        self.assertEqual(recipe["dynamic_rule_count"], 729)
+        self.assertEqual(recipe["menu_count"], 461)
         self.assertEqual(recipe["dynamic_record_version"], 4)
         self.assertEqual(recipe["glyph_record_version"], 2)
         self.assertNotIn("xor_hex", TARGET.read_text(encoding="utf-8"))

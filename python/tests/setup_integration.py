@@ -146,9 +146,28 @@ def catalog_navigation() -> dict[str, tuple[str, ...]]:
             "geom-sub": ("F5", "F6", "F2"),
             "hyper-sub": ("F5", "F6", "F3"),
             "tail-right": ("F5", "F1", "F3", "DOWN", "F2"),
+            "tail-left": ("F5", "F1", "F3", "DOWN", "F1"),
+            "tail-central": ("F5", "F1", "F3", "DOWN", "F3"),
+            "tail-central-unselected": ("F5", "F1", "F3", "DOWN", "F3", "DOWN"),
+            "normal-result": ("F5", "F1", "F1", "F2", "DOWN", "DOWN", "DOWN", "DOWN", "EXE"),
         }
     )
     return result
+
+
+def application_navigation() -> dict[str, tuple[str, ...]]:
+    return {
+        "run-history": ("UP", "UP", "UP", "LEFT", "LEFT", "LEFT", "EXE", "F1"),
+        "graph-zoom": ("UP", "UP", "LEFT", "LEFT", "LEFT", "EXE", "XTT", "SQUARE", "EXE", "F6", "F2"),
+        "spreadsheet-file": ("UP", "UP", "UP", "EXE", "F1"),
+        "spreadsheet-edit": ("UP", "UP", "UP", "EXE", "F2"),
+        "equation-siml": ("UP", "LEFT", "LEFT", "EXE", "F1", "F1"),
+        "equation-poly": ("UP", "LEFT", "LEFT", "EXE", "F2", "F1"),
+        "conic-main": ("UP", "LEFT", "LEFT", "LEFT", "EXE"),
+        "conic-solve": ("UP", "LEFT", "LEFT", "LEFT", "EXE", "EXE", "1", "EXE", "F6", "F5"),
+        "recur-settings": ("UP", "UP", "EXE", "F5"),
+        "matrix": ("UP", "UP", "UP", "LEFT", "LEFT", "LEFT", "EXE", "EXIT", "OPTN", "F2"),
+    }
 
 
 def run(emu: Path, installer: Path, rom: Path, work: Path) -> None:
@@ -179,6 +198,7 @@ def run(emu: Path, installer: Path, rom: Path, work: Path) -> None:
         work,
         [
             *language_selection(),
+            "snapshot-save main-menu.snap",
             *keys("UP", "UP", "UP", "LEFT", "LEFT", "EXE"),
             "snapshot-save stats-menu.snap",
             "status",
@@ -193,6 +213,18 @@ def run(emu: Path, installer: Path, rom: Path, work: Path) -> None:
                 "snapshot-load stats-menu.snap",
                 *keys(*navigation),
                 f"shot catalog-{name}.pbm",
+                "status",
+            ],
+        )
+    for name, navigation in application_navigation().items():
+        replay(
+            emu,
+            localized,
+            work,
+            [
+                "snapshot-load main-menu.snap",
+                *keys(*navigation),
+                f"shot apps-{name}.pbm",
                 "status",
             ],
         )

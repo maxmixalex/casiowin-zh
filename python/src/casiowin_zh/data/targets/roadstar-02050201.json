@@ -3,7 +3,7 @@
   "font_version": "2026.11.10",
   "font_sha256": "9c1b28c87533ec5628bde1a66ef776ab6cf3a3caa05dcf6012424dabed2d2ed7",
   "message_count": 41,
-  "glyph_count": 356,
+  "glyph_count": 357,
   "resource_sha256": "3c687cd5a4a0889b00d4b3b69343b0db0784435fc6370500d5de0fa9d376160f",
   "ranges": [
     {
@@ -58,13 +58,13 @@
     },
     {
       "offset": 2257920,
-      "length": 11648,
-      "before_sha256": "c39677eddb96e1684ec34ccee59da71e0e2712093b5c17afdf7944e94d2b747f"
+      "length": 11680,
+      "before_sha256": "c35051c013707a248b0c63a5dda4513021e67f3883a816116c98e5da2c04e292"
     },
     {
       "offset": 2273280,
-      "length": 10820,
-      "before_sha256": "4099ce19cb65e0ad124978c0bbb3c68f4156ccd92fd1a1eb79bf828c46de10ad"
+      "length": 10842,
+      "before_sha256": "4f7334cb6a26a438dc191d62dffc2b2e8dd6d9b6057173ca1c68adb03c542842"
     },
     {
       "offset": 2240512,
@@ -73,8 +73,8 @@
     },
     {
       "offset": 2241536,
-      "length": 3570,
-      "before_sha256": "d1ceb7372767ba01041562f67a500897ec54d9f09a68663d9fd85678844e3175"
+      "length": 3580,
+      "before_sha256": "c60d8e94ca20032ea42428b990660b41e739514e1c5783fbb8c843959228637c"
     },
     {
       "offset": 2245632,
@@ -159,16 +159,16 @@
     576
   ],
   "translation_database_count": 80,
-  "dynamic_rule_count": 727,
+  "dynamic_rule_count": 729,
   "dynamic_record_version": 4,
-  "scoped_glyph_count": 172,
-  "two_field_rules": 64,
+  "scoped_glyph_count": 173,
+  "two_field_rules": 66,
   "dynamic_grid": true,
   "context_menu": true,
   "version": "0.26",
   "base_version": "0.25",
-  "menu_count": 406,
-  "menu_sha256": "eca9dee7df657ad5f66175166bd6ce57c1c2bee4a89b1c55b6b34495595f3bdb",
-  "firmware_sha256": "acb9e2bcab2ab1245b76fb3345fdace3882f7b9f4030fea9260eda27f299325c",
+  "menu_count": 461,
+  "menu_sha256": "8105baa5632526f5aa693c870a3f211b24a0a0b80197aad9226032aa038b890e",
+  "firmware_sha256": "ad220f8dacd57cfb93987eea5b6b3b0fab9247a18e4432d1bdf1df9fa157e9e6",
   "glyph_record_version": 2
 }

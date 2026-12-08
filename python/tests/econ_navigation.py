@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Data acquisition settings, built-in sensor chooser, and bond-date regressions."""
+
+from emu98_integration import keys
+
+
+def econ_navigation() -> dict[str, tuple[str, ...]]:
+    econ = ("LEFT", "LEFT", "LEFT", "EXE")
+    adv = (*econ, "F1", "F2")
+    channel = (*adv, "EXE")
+    sample = (*adv, "DOWN", "EXE")
+    trigger = (*adv, "DOWN", "DOWN", "EXE")
+    graph = (*adv, "DOWN", "DOWN", "DOWN", "EXE")
+    probes = (*adv, *("DOWN",) * 4, "EXE")
+    converter = (*econ, "F3")
+    setup_list = (*econ, "F2")
+    wizard = (*econ, "F1", "F1")
+    bond = ("UP", "EXE", "F6", "F4")
+    result = {
+        "channel": channel,
+        "channel-next": (*channel, "DOWN"),
+        "channel-casio": (*channel, "F1"),
+        "channel-vernier": (*channel, "F2"),
+        "channel-cma": (*channel, "F3"),
+        "assign-probe": (*channel, "F4"),
+        "sample-normal": sample,
+        "sample-realtime": (*sample, "F1"),
+        "sample-fast": (*sample, "F2"),
+        "sample-extended": (*sample, "F4"),
+        "sample-sound": (*sample, "F6", "F1"),
+        "sample-clock": (*sample, "F6", "F2"),
+        "sample-period": (*sample, "F6", "F3"),
+        "sample-interval-selected": (*sample, "DOWN"),
+        "sample-number-selected": (*sample, "DOWN", "DOWN"),
+        "sample-warmup-selected": (*sample, "DOWN", "DOWN", "DOWN"),
+        "trigger-exe": trigger,
+        "trigger-countdown": (*trigger, "F2"),
+        "trigger-timer-selected": (*trigger, "F2", "DOWN"),
+        "trigger-channel": (*trigger, "F3"),
+        "trigger-start": (*trigger, "F5"),
+        "graph-setup": graph,
+        "graph-function-off": (*graph, "F2"),
+        "graph-coordinates-off": (*graph, "DOWN", "F2"),
+        "graph-axes-off": (*graph, "DOWN", "DOWN", "F2"),
+        "graph-scroll-off": (*graph, "DOWN", "DOWN", "DOWN", "F2"),
+        "probes-empty": probes,
+        "probe-new": (*probes, "F1"),
+        "probe-vernier": (*probes, "F4"),
+        "probe-cma": (*probes, "F5"),
+        "initialize-confirm": (*adv, *("DOWN",) * 5, "EXE"),
+        "initialize-cancel": (*adv, *("DOWN",) * 5, "EXE", "F6"),
+        "setup-name": (*setup_list, "F2"),
+        "setup-number": (*setup_list, "F2", "1", "EXE"),
+        "converter-empty-name": (*converter, "F4"),
+        "converter-complete": (*converter, "1", "EXE"),
+        "sample-data-empty": (*econ, "F5", "F2"),
+        "sampling-prompt": (*econ, "F4"),
+        "setting-logger": (*adv, "F2"),
+        "wizard-duration": (*wizard, "F1", "EXE"),
+        "wizard-acceleration": (*wizard, "F2", "EXE"),
+        "wizard-acceleration-next": (*wizard, "F2", "EXE", "DOWN"),
+        "bond-default": bond,
+    }
+    for day in range(7, 14):
+        entry = ("1", "2", "EXE", *str(day), "EXE", "2", "0", "2", "6", "EXE")
+        result[f"bond-d1-{day:02}"] = (*bond, *entry)
+        result[f"bond-d1-{day:02}-selected"] = (*bond, *entry, "UP")
+        result[f"bond-d2-{day:02}"] = (*bond, "DOWN", *entry)
+        result[f"bond-d2-{day:02}-selected"] = (*bond, "DOWN", *entry, "UP")
+    return result
+
+
+def sensor_scenarios() -> list[list[str]]:
+    """Visit each entry in all three native brand lists, not just the first page."""
+    wizard = ("LEFT", "LEFT", "LEFT", "EXE", "F1", "F1")
+    result: list[list[str]] = []
+    for brand, count in ((1, 6), (2, 21), (3, 35)):
+        commands = ["snapshot-load main-menu.snap", *keys(*wizard, f"F{brand}")]
+        for index in range(count):
+            commands.append(f"shot econ-sensor-{brand}-{index:02}.pbm")
+            if index + 1 < count:
+                commands.extend(keys("DOWN"))
+        result.append(commands)
+    return result

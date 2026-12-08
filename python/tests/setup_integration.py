@@ -11,6 +11,7 @@ from casiowin_zh.native import sha256
 from casiowin_zh.packet import PROFILE, integer, make_packet
 from coverage_navigation import coverage_navigation
 from deep_navigation import deep_navigation
+from econ_navigation import econ_navigation, sensor_scenarios
 from emu98_integration import execute, keys, replay, require
 from extended_navigation import extended_navigation
 from feedback_navigation import feedback_navigation
@@ -438,6 +439,20 @@ def run(emu: Path, installer: Path, rom: Path, work: Path) -> None:
                 "status",
             ],
         )
+    for name, navigation in econ_navigation().items():
+        replay(
+            emu,
+            localized,
+            work,
+            [
+                "snapshot-load main-menu.snap",
+                *keys(*navigation),
+                f"shot econ-{name}.pbm",
+                "status",
+            ],
+        )
+    for commands in sensor_scenarios():
+        replay(emu, localized, work, [*commands, "status"])
     for commands in variable_scenarios():
         replay(emu, localized, work, [*commands, "status"])
     goldens = load_object(GOLDENS)
@@ -474,6 +489,22 @@ def run(emu: Path, installer: Path, rom: Path, work: Path) -> None:
                 "mem-search-empty",
                 "prog-search-more",
                 "table-active-f2",
+            )
+        }
+    )
+    bank_routes.update(
+        {
+            f"econ-{name}": econ_navigation()[name]
+            for name in (
+                "channel-vernier",
+                "channel-cma",
+                "sample-sound",
+                "sample-clock",
+                "trigger-channel",
+                "graph-scroll-off",
+                "probe-new",
+                "wizard-duration",
+                "bond-d1-10-selected",
             )
         }
     )

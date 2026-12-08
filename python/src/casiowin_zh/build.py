@@ -9,6 +9,7 @@ from pathlib import Path
 from casiowin_zh.bitmap import main_menu, menu_icon
 from casiowin_zh.catalog import (
     CONTEXT_GROUP_LIMIT,
+    CONTEXT_RECORD,
     CONTEXT_POOL_LIMIT,
     GLYPH_EXTENSION_LIMIT,
     LOCALE,
@@ -61,11 +62,11 @@ OS_SHA256 = "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da"
 BOOT_SHA256 = "3d2d463ad7bd912e9a87b9303ad59f2ac610259273ae592996f0b288aa29a837"
 LANG_SHA256 = "3c687cd5a4a0889b00d4b3b69343b0db0784435fc6370500d5de0fa9d376160f"
 MENU_SHA256 = "bd20339749718bee515dc198d5480f4ec90688823c075db72f5d9e42cb071a52"
-PATCHED_FIRMWARE_SHA256 = "9937733b61e7b11bfd5735ded8fb4ed03654ebfe235fe7d112408333980cf574"
+PATCHED_FIRMWARE_SHA256 = "86e2fd6dea1eea6e990fdacb17b43e25af7b554c9e0ec4b5eaa24a50efca8e5a"
 ALLOWED_SECTORS = frozenset({0x60000, 0x80000, 0x140000, 0x220000, 0x240000})
 
 
-MANIFEST_SHA256 = "85fa9d90da8650d59b7bef82a13c84fe2e789af8576f439ab1c5f7132dfd3f4d"
+MANIFEST_SHA256 = "734c5f99e44bcbb7ce11070b3ef4129332ac5501827e083cdd769ed85aa7ed78"
 
 
 @dataclass(frozen=True)
@@ -284,6 +285,7 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         fixed_grid_entries=len(ids),
         translation_database_count=len(messages),
         dynamic_rule_count=len(rules),
+        context_record_count=len(records) // CONTEXT_RECORD.size - 1,
         dynamic_record_version=5,
         glyph_record_version=3,
         glyph_extension_count=len(extension_glyphs) // 10 - 1,

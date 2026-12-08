@@ -78,20 +78,20 @@ class BuildTest(unittest.TestCase):
     def test_message_inventory(self) -> None:
         glyphs = load_glyphs()
         self.assertEqual(len(load_object(LOCALE / "messages.json")), 80)
-        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 405)
-        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 221)
+        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 453)
+        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 269)
 
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 1101)
-        self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 102)
+        self.assertEqual(len(rules), 1346)
+        self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 150)
         records, pool, directory = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 13224)
-        self.assertEqual(len(directory), 2464)
-        self.assertEqual(len(pool), 15781)
+        self.assertEqual(len(records), 11184)
+        self.assertEqual(len(directory), 2672)
+        self.assertEqual(len(pool), 18563)
         primary, extension = compile_glyphs(glyphs)
-        self.assertEqual((len(primary), len(extension)), (4060, 10))
+        self.assertEqual((len(primary), len(extension)), (4090, 460))
 
     def test_setup_digit_fields_preserve_original_digit(self) -> None:
         rules = load_context()
@@ -227,13 +227,16 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(records[-CONTEXT_RECORD.size :], bytes(CONTEXT_RECORD.size))
         self.assertEqual(directory[-CONTEXT_GROUP.size :], bytes(CONTEXT_GROUP.size))
         callers = sorted({rule.caller for rule in rules})
-        previous_end = 0
+        referenced: set[int] = set()
         for group_index, expected_caller in enumerate(callers):
             caller, begin, end = CONTEXT_GROUP.unpack_from(
                 directory, group_index * CONTEXT_GROUP.size
             )
             self.assertEqual(caller, expected_caller)
-            self.assertEqual(begin, previous_end)
+            self.assertEqual(begin % CONTEXT_RECORD.size, 0)
+            self.assertLess(begin, end)
+            self.assertLessEqual(end, len(records) - CONTEXT_RECORD.size)
+            referenced.update(range(begin, end, CONTEXT_RECORD.size))
             expected = [rule for rule in rules if rule.caller == caller]
             self.assertEqual(end - begin, len(expected) * CONTEXT_RECORD.size)
             for index, rule in enumerate(expected):
@@ -262,8 +265,9 @@ class BuildTest(unittest.TestCase):
                     self.assertEqual(pool[second : second + len(text)], text)
                 else:
                     self.assertEqual(second, 0)
-            previous_end = end
-        self.assertEqual(previous_end, len(records) - CONTEXT_RECORD.size)
+        self.assertEqual(
+            referenced, set(range(0, len(records) - CONTEXT_RECORD.size, CONTEXT_RECORD.size))
+        )
         self.assertEqual(compile_context(rules, glyphs), (records, pool, directory))
 
     def test_context_directory_capacity_and_precedence(self) -> None:
@@ -286,6 +290,51 @@ class BuildTest(unittest.TestCase):
         for i, expected in enumerate((first, generic)):
             offset = CONTEXT_RECORD.unpack_from(records, i * CONTEXT_RECORD.size)[0]
             self.assertEqual(pool[offset : offset + len(expected.pattern)], expected.pattern)
+
+    def test_context_group_interning_and_subranges(self) -> None:
+        glyphs = load_glyphs()
+        rule = load_context()[0]
+        a = replace(rule, pattern=b"EXACT\0")
+        b = replace(rule, pattern=b"EX\x02")
+        c = replace(rule, pattern=b"OTHER\0")
+        callers = [0x80010000 + i * 2 for i in range(511)]
+        groups = [replace(row, caller=caller) for caller in callers for row in (a, b, c)]
+        # 1,533 logical records share three physical records, without widening
+        # any caller's scan range or changing its first-match precedence.
+        records, _, directory = compile_context(groups, glyphs)
+        self.assertEqual(len(records), 4 * CONTEXT_RECORD.size)
+        for i, caller in enumerate(callers):
+            self.assertEqual(
+                CONTEXT_GROUP.unpack_from(directory, i * CONTEXT_GROUP.size),
+                (caller, 0, 3 * CONTEXT_RECORD.size),
+            )
+        sub = [replace(row, caller=callers[1]) for row in (b, c)]
+        rev = [replace(row, caller=callers[2]) for row in (c, b)]
+        full = [replace(row, caller=callers[0]) for row in (a, b, c)]
+        records, _, directory = compile_context([*full, *sub, *rev], glyphs)
+        self.assertEqual(len(records), 6 * CONTEXT_RECORD.size)
+        self.assertEqual(
+            CONTEXT_GROUP.unpack_from(directory, CONTEXT_GROUP.size),
+            (callers[1], CONTEXT_RECORD.size, 3 * CONTEXT_RECORD.size),
+        )
+        self.assertEqual(
+            CONTEXT_GROUP.unpack_from(directory, 2 * CONTEXT_GROUP.size),
+            (callers[2], 3 * CONTEXT_RECORD.size, 5 * CONTEXT_RECORD.size),
+        )
+
+    def test_sensor_chooser_preserves_selection_geometry(self) -> None:
+        rules = load_context()
+        selected, unselected = (
+            [r for r in rules if r.caller == caller]
+            for caller in (0x801B36AE, 0x801B36CE)
+        )
+        self.assertEqual(len(selected), 47)
+        self.assertEqual([replace(r, caller=0x801B36CE) for r in selected], unselected)
+        for rule in selected:
+            self.assertEqual((rule.x, rule.bound, rule.start, rule.end), (2, 0, 3, 18))
+            self.assertFalse(rule.secondary_translation)
+        self.assertIn("二氧化碳", {r.translation for r in selected})
+        self.assertIn("热电偶", {r.translation for r in selected})
 
     def test_compact_glyph_round_trip(self) -> None:
         glyphs = load_glyphs()
@@ -520,6 +569,7 @@ class BuildTest(unittest.TestCase):
         weekdays = (b"MON", b"TUE", b"WED", b"THU", b"FRI", b"SAT", b"SUN")
         for caller, prefixes in (
             (0x800B540E, (b"d1 =", b"d2 =")),
+            (0x8019D378, (b"d1 =", b"d2 =")),
             (0x800B5F38, (b"d+D=", b"d-D=")),
         ):
             for prefix in prefixes:
@@ -542,12 +592,13 @@ class BuildTest(unittest.TestCase):
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 1101)
+        self.assertEqual(recipe["dynamic_rule_count"], 1346)
         self.assertEqual(recipe["menu_count"], 638)
         self.assertEqual(recipe["dynamic_record_version"], 5)
-        self.assertEqual(recipe["context_directory_count"], 307)
+        self.assertEqual(recipe["context_record_count"], 931)
+        self.assertEqual(recipe["context_directory_count"], 333)
         self.assertEqual(recipe["glyph_record_version"], 3)
-        self.assertEqual(recipe["glyph_extension_count"], 0)
+        self.assertEqual(recipe["glyph_extension_count"], 45)
         self.assertEqual(recipe["pixel_label_count"], 10)
         self.assertNotIn("xor_hex", TARGET.read_text(encoding="utf-8"))
 

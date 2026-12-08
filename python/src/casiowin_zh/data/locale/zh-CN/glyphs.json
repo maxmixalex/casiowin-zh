@@ -139,6 +139,11 @@
     "rows": "287ec45454487e00",
     "scope": "message"
   },
+  "低": {
+    "code": 59054,
+    "rows": "225cd45e545c5a00",
+    "scope": "context"
+  },
   "体": {
     "code": 59295,
     "rows": "287ec85c6a5c4800",
@@ -179,6 +184,11 @@
     "rows": "287ed47e5c545c00",
     "scope": "menu"
   },
+  "倒": {
+    "code": 59053,
+    "rows": "3a56e67e527a4600",
+    "scope": "context"
+  },
   "候": {
     "code": 59309,
     "rows": "2c64fe687e645a00",
@@ -197,6 +207,11 @@
   "停": {
     "code": 59102,
     "rows": "287ed47e5e485800",
+    "scope": "context"
+  },
+  "偶": {
+    "code": 59029,
+    "rows": "3c5cc87e6a6e7a00",
     "scope": "context"
   },
   "储": {
@@ -223,6 +238,11 @@
     "code": 59260,
     "rows": "105410fe282ace00",
     "scope": "message"
+  },
+  "克": {
+    "code": 59052,
+    "rows": "10fe7c447c2ace00",
+    "scope": "context"
   },
   "入": {
     "code": 59329,
@@ -273,6 +293,11 @@
     "code": null,
     "rows": "fea23e20fc041c00",
     "scope": "menu"
+  },
+  "决": {
+    "code": 59028,
+    "rows": "881c0c3e8888b600",
+    "scope": "context"
   },
   "净": {
     "code": null,
@@ -374,10 +399,15 @@
     "rows": "44fe7454fe22c600",
     "scope": "menu"
   },
+  "力": {
+    "code": 59027,
+    "rows": "10fe122222428600",
+    "scope": "context"
+  },
   "加": {
-    "code": null,
+    "code": 59051,
     "rows": "40fe5a5a5a5abe00",
-    "scope": "menu"
+    "scope": "context"
   },
   "动": {
     "code": 59304,
@@ -434,10 +464,15 @@
     "rows": "eeaaeaaaea98e800",
     "scope": "context"
   },
+  "压": {
+    "code": 59050,
+    "rows": "7e48485c484abe00",
+    "scope": "context"
+  },
   "原": {
-    "code": null,
+    "code": 59026,
     "rows": "7e485c5c486a9800",
-    "scope": "menu"
+    "scope": "context"
   },
   "参": {
     "code": 59019,
@@ -604,6 +639,11 @@
     "rows": "20fe285cc8487e00",
     "scope": "message"
   },
+  "场": {
+    "code": 59025,
+    "rows": "5c44c87e56ea1600",
+    "scope": "context"
+  },
   "均": {
     "code": 59300,
     "rows": "505ee24a66da0600",
@@ -613,6 +653,11 @@
     "code": 59133,
     "rows": "5454ba107c10fe00",
     "scope": "message"
+  },
+  "垂": {
+    "code": 59049,
+    "rows": "0c70fe54fe107c00",
+    "scope": "context"
   },
   "型": {
     "code": 59365,
@@ -644,6 +689,11 @@
     "rows": "547eea7e5cd41c00",
     "scope": "menu"
   },
+  "声": {
+    "code": 59048,
+    "rows": "10fe107c547c8000",
+    "scope": "context"
+  },
   "处": {
     "code": 59301,
     "rows": "447456d424508e00",
@@ -658,6 +708,11 @@
     "code": 58682,
     "rows": "407eb8386810ee00",
     "scope": "message"
+  },
+  "外": {
+    "code": 59024,
+    "rows": "487858bc1a28c800",
+    "scope": "context"
   },
   "多": {
     "code": 58684,
@@ -839,6 +894,11 @@
     "rows": "28fe38fe56bc3400",
     "scope": "message"
   },
+  "平": {
+    "code": 59047,
+    "rows": "fe105418fe101000",
+    "scope": "context"
+  },
   "年": {
     "code": 59344,
     "rows": "407e907c50fe1000",
@@ -975,9 +1035,9 @@
     "scope": "message"
   },
   "总": {
-    "code": null,
+    "code": 59046,
     "rows": "287c447c10caba00",
-    "scope": "menu"
+    "scope": "context"
   },
   "息": {
     "code": 58970,
@@ -1037,6 +1097,11 @@
   "扩": {
     "code": 59320,
     "rows": "44de5050d050e000",
+    "scope": "context"
+  },
+  "扬": {
+    "code": 59010,
+    "rows": "5cc4487ed66ad600",
     "scope": "context"
   },
   "找": {
@@ -1179,6 +1244,11 @@
     "rows": "10fe28281028c600",
     "scope": "message"
   },
+  "斜": {
+    "code": 59045,
+    "rows": "225af22af22eb200",
+    "scope": "context"
+  },
   "断": {
     "code": 58869,
     "rows": "d2acf8aeda8af200",
@@ -1307,6 +1377,11 @@
   "松": {
     "code": 59369,
     "rows": "54d462c8c8547a00",
+    "scope": "context"
+  },
+  "板": {
+    "code": 59009,
+    "rows": "46d850deda645a00",
     "scope": "context"
   },
   "极": {
@@ -1444,9 +1519,29 @@
     "rows": "0c701ef01ef01e00",
     "scope": "context"
   },
+  "气": {
+    "code": 59044,
+    "rows": "407eb87c04040200",
+    "scope": "context"
+  },
+  "氧": {
+    "code": 59008,
+    "rows": "7eb87c547cfc2200",
+    "scope": "context"
+  },
+  "水": {
+    "code": 59043,
+    "rows": "1012f43854923000",
+    "scope": "context"
+  },
   "求": {
     "code": 59205,
     "rows": "14fe105438d43200",
+    "scope": "context"
+  },
+  "沿": {
+    "code": 59042,
+    "rows": "9c1496209c949c00",
     "scope": "context"
   },
   "泊": {
@@ -1457,6 +1552,11 @@
   "法": {
     "code": 59206,
     "rows": "881c883e8894ba00",
+    "scope": "context"
+  },
+  "波": {
+    "code": 59041,
+    "rows": "883eaa3cb4c8b600",
     "scope": "context"
   },
   "注": {
@@ -1477,6 +1577,11 @@
   "浅": {
     "code": 59089,
     "rows": "8a3e883c8a84ba00",
+    "scope": "context"
+  },
+  "浊": {
+    "code": 59006,
+    "rows": "883eaa3e888abe00",
     "scope": "context"
   },
   "测": {
@@ -1515,9 +1620,14 @@
     "scope": "menu"
   },
   "温": {
-    "code": null,
+    "code": 59040,
     "rows": "bc24bc00bcacfe00",
-    "scope": "menu"
+    "scope": "context"
+  },
+  "湿": {
+    "code": 59005,
+    "rows": "be22be14b694be00",
+    "scope": "context"
   },
   "源": {
     "code": 59108,
@@ -1527,6 +1637,16 @@
   "溢": {
     "code": 59210,
     "rows": "943e94229c9cbe00",
+    "scope": "context"
+  },
+  "溶": {
+    "code": 59004,
+    "rows": "883eb60894ae8c00",
+    "scope": "context"
+  },
+  "滚": {
+    "code": 59039,
+    "rows": "887e942a9cb49a00",
     "scope": "context"
   },
   "满": {
@@ -1539,10 +1659,20 @@
     "rows": "101c107c7c00aa00",
     "scope": "context"
   },
+  "热": {
+    "code": 59038,
+    "rows": "48fc54dc6600aa00",
+    "scope": "context"
+  },
   "焦": {
     "code": null,
     "rows": "283e7ca83e00aa00",
     "scope": "menu"
+  },
+  "照": {
+    "code": 59003,
+    "rows": "feaaf2aeee00aa00",
+    "scope": "context"
   },
   "片": {
     "code": null,
@@ -1619,6 +1749,11 @@
     "rows": "44fe44827c54fe00",
     "scope": "menu"
   },
+  "盐": {
+    "code": 59002,
+    "rows": "48ec4ae87c54fe00",
+    "scope": "context"
+  },
   "目": {
     "code": 59069,
     "rows": "7e427e427e427e00",
@@ -1627,6 +1762,11 @@
   "直": {
     "code": 59218,
     "rows": "10fe107c447cfe00",
+    "scope": "context"
+  },
+  "相": {
+    "code": 59001,
+    "rows": "2efa2e7a6eaa2e00",
     "scope": "context"
   },
   "知": {
@@ -1647,6 +1787,16 @@
   "确": {
     "code": 59081,
     "rows": "ec545e9a7e7a0a00",
+    "scope": "context"
+  },
+  "碳": {
+    "code": 59000,
+    "rows": "ea7e50be5e542a00",
+    "scope": "context"
+  },
+  "磁": {
+    "code": 58999,
+    "rows": "ea5e4a946a741e00",
     "scope": "context"
   },
   "示": {
@@ -1774,6 +1924,11 @@
     "rows": "107cfe24fa54b200",
     "scope": "menu"
   },
+  "紫": {
+    "code": 58998,
+    "rows": "24b6a4f67a10b200",
+    "scope": "context"
+  },
   "累": {
     "code": 59376,
     "rows": "7c547c24fa10b200",
@@ -1869,6 +2024,11 @@
     "rows": "ea606e646ee43a00",
     "scope": "context"
   },
+  "肺": {
+    "code": 58997,
+    "rows": "e4bee4bef6b6a400",
+    "scope": "context"
+  },
   "背": {
     "code": 59134,
     "rows": "28ee28fe447c4400",
@@ -1889,6 +2049,11 @@
     "rows": "1028fe10fe447c00",
     "scope": "menu"
   },
+  "色": {
+    "code": 58996,
+    "rows": "38c87c547c423e00",
+    "scope": "context"
+  },
   "节": {
     "code": 59242,
     "rows": "28fe28fe12161000",
@@ -1907,6 +2072,11 @@
   "草": {
     "code": 59349,
     "rows": "28fe7c447cfe1000",
+    "scope": "context"
+  },
+  "荷": {
+    "code": 58995,
+    "rows": "28fe285ec25a5a00",
     "scope": "context"
   },
   "菜": {
@@ -1932,6 +2102,11 @@
   "融": {
     "code": 59244,
     "rows": "f46e6afe94f6be00",
+    "scope": "context"
+  },
+  "血": {
+    "code": 59037,
+    "rows": "207c54545454fe00",
     "scope": "context"
   },
   "行": {
@@ -2119,9 +2294,19 @@
     "rows": "48f48ee05afa5a00",
     "scope": "context"
   },
+  "边": {
+    "code": 59036,
+    "rows": "885e0ad26640be00",
+    "scope": "context"
+  },
   "过": {
     "code": 59267,
     "rows": "845e04d4444cbe00",
+    "scope": "context"
+  },
+  "运": {
+    "code": 59035,
+    "rows": "9c003ed47a40be00",
     "scope": "context"
   },
   "近": {
@@ -2279,6 +2464,11 @@
     "rows": "445840fe50486600",
     "scope": "context"
   },
+  "门": {
+    "code": 58994,
+    "rows": "be02828282828600",
+    "scope": "context"
+  },
   "闭": {
     "code": null,
     "rows": "be028abe9aaada00",
@@ -2288,6 +2478,11 @@
     "code": 58757,
     "rows": "be02baaabaaaba00",
     "scope": "message"
+  },
+  "阈": {
+    "code": 59034,
+    "rows": "be0afeaaea8ae600",
+    "scope": "context"
   },
   "阵": {
     "code": 59285,
@@ -2329,6 +2524,11 @@
     "rows": "d8e89cc4dcb2ae00",
     "scope": "menu"
   },
+  "隔": {
+    "code": 59033,
+    "rows": "feacccbeb2de9600",
+    "scope": "context"
+  },
   "集": {
     "code": 59287,
     "rows": "287ca83cfe38d600",
@@ -2349,6 +2549,11 @@
     "rows": "fe10feaabaaafe00",
     "scope": "menu"
   },
+  "音": {
+    "code": 58993,
+    "rows": "107c28fe7c447c00",
+    "scope": "context"
+  },
   "页": {
     "code": 58759,
     "rows": "fe107c445410e600",
@@ -2364,6 +2569,11 @@
     "rows": "1ee85e527ac81200",
     "scope": "context"
   },
+  "预": {
+    "code": 59032,
+    "rows": "ee244eea6e44da00",
+    "scope": "context"
+  },
   "频": {
     "code": 59290,
     "rows": "2eb4aefabe24ca00",
@@ -2373,6 +2583,11 @@
     "code": null,
     "rows": "2ef4be5a2ed47a00",
     "scope": "menu"
+  },
+  "风": {
+    "code": 59031,
+    "rows": "7c446c546c448600",
+    "scope": "context"
   },
   "饼": {
     "code": 59291,
@@ -2397,6 +2612,11 @@
   "高": {
     "code": 59292,
     "rows": "10fe2838feaaba00",
+    "scope": "context"
+  },
+  "麦": {
+    "code": 59030,
+    "rows": "107c10fe2850ae00",
     "scope": "context"
   }
 }

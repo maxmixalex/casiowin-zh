@@ -509,6 +509,12 @@ def run(emu: Path, installer: Path, rom: Path, work: Path) -> None:
             )
         }
     )
+    bank_routes.update(
+        {
+            f"coverage-{name}": coverage_navigation()[name]
+            for name in ("picture-store-number", "picture-bg-number")
+        }
+    )
     verify_viewports(emu, localized, work, original)
     verify_glyph_banks(emu, localized, work, language_selection(), bank_routes)
     execute([str(installer), "undo", str(localized), str(work), "restored"], work)

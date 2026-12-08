@@ -3,7 +3,14 @@
 
 from pathlib import Path
 
-from casiowin_zh.catalog import LOCALE, load_glyphs, load_object, object_dict, text_value, text_width
+from casiowin_zh.catalog import (
+    LOCALE,
+    load_glyphs,
+    load_object,
+    object_dict,
+    text_value,
+    text_width,
+)
 from casiowin_zh.mini import native_help_lines
 from econ_navigation import econ_navigation
 from emu98_integration import keys, replay, require

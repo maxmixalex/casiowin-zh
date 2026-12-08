@@ -3,7 +3,7 @@
   "font_version": "2026.11.10",
   "font_sha256": "9c1b28c87533ec5628bde1a66ef776ab6cf3a3caa05dcf6012424dabed2d2ed7",
   "message_count": 41,
-  "glyph_count": 453,
+  "glyph_count": 454,
   "resource_sha256": "aa764a293f7f8d72a3ddf392ab9e5a3bd830f95aac74bf078c1e14eee8e9af60",
   "ranges": [
     {
@@ -58,13 +58,13 @@
     },
     {
       "offset": 2257920,
-      "length": 11592,
-      "before_sha256": "0e82f1528a920ab444795077b03a514a218b61b6035e41257e319c0631819541"
+      "length": 11676,
+      "before_sha256": "44e966ad9279a1dd009ca90926b08450269281ea9a55772b158301d7dbe527b9"
     },
     {
       "offset": 2273280,
-      "length": 19036,
-      "before_sha256": "da4a855d21b4b89fe1f40525ddb0d51aab986140c370e3daac527309f0b65872"
+      "length": 19170,
+      "before_sha256": "3c03dc3547fe7febb4ec8f6a12f1f3d8b9193bb934263bd01c09fcf7cb20f490"
     },
     {
       "offset": 2240512,
@@ -118,13 +118,13 @@
     },
     {
       "offset": 2252800,
-      "length": 2744,
-      "before_sha256": "76bc9ce828cde2609d88964b3d7e0e460a0acc5189321a71280990d03919a2fc"
+      "length": 2808,
+      "before_sha256": "b0b30ca92e8491207843dc42d59e3a4ca9a433767faa2acb752ca417fa765f76"
     },
     {
       "offset": 2247168,
-      "length": 460,
-      "before_sha256": "9b8f255bfb88d522281dfdea402175e353e460a09edba88f7d8123d6ee6cb8e6"
+      "length": 470,
+      "before_sha256": "5246e7f4dbf03bf0e262a897bdfa15f95cfe32ded1ad0225882909417eaf9310"
     },
     {
       "offset": 2241024,
@@ -204,9 +204,9 @@
     576
   ],
   "translation_database_count": 80,
-  "dynamic_rule_count": 1387,
+  "dynamic_rule_count": 1397,
   "dynamic_record_version": 5,
-  "scoped_glyph_count": 269,
+  "scoped_glyph_count": 270,
   "two_field_rules": 176,
   "dynamic_grid": true,
   "context_menu": true,
@@ -214,12 +214,12 @@
   "base_version": "0.25",
   "menu_count": 638,
   "menu_sha256": "bd20339749718bee515dc198d5480f4ec90688823c075db72f5d9e42cb071a52",
-  "firmware_sha256": "9c29ae0d00689656a8b2213f67d3f71e714ca08e8eb969c4326986996d74ca1a",
+  "firmware_sha256": "bd95990b157d089cda2594f401c443541bf10ab195ef4d02fc343b17e61ccce8",
   "glyph_record_version": 3,
   "pixel_label_count": 10,
-  "context_directory_count": 342,
-  "glyph_extension_count": 45,
-  "context_record_count": 965,
+  "context_directory_count": 350,
+  "glyph_extension_count": 46,
+  "context_record_count": 972,
   "raw_menu_count": 34,
   "mini_label_count": 4,
   "mini_trailer_size": 9235,

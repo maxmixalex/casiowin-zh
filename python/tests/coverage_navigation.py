@@ -22,7 +22,43 @@ def coverage_navigation() -> dict[str, tuple[str, ...]]:
     reset_next = (*reset, "F6")
     recur = ("UP", "UP", "EXE")
     recur_formula = (*recur, "1", "EXE", "UP")
+    graph_app = ("UP", "UP", "LEFT", "LEFT", "LEFT", "EXE")
+    picture = (*graph_app, "XTT", "SQUARE", "EXE", "F6", "OPTN", "F1")
+    picture_store = (*picture, "F1")
+    picture_recall = (*picture, "F2")
+    picture_other_graph = (
+        *picture_store,
+        "1",
+        "EXE",
+        "EXIT",
+        "UP",
+        "F1",
+        "DOWN",
+        "1",
+        "EXE",
+        "F6",
+    )
+    background = ("UP", "EXE", "F2", "SHIFT", "MENU", "DOWN", "DOWN", "DOWN", "F2")
+    program_delete_all = (*program_created, "F5")
+    memory_copy_name = ("LEFT", "EXE", "F1", "DOWN", "F1", "F2", "1", "EXE")
     return {
+        "picture-store": picture_store,
+        "picture-store-number": (*picture_store, "1"),
+        "picture-store-save": (*picture_store, "1", "EXE"),
+        "picture-recall": picture_recall,
+        "picture-recall-empty": (*picture_recall, "1", "EXE"),
+        "picture-other-graph": picture_other_graph,
+        "picture-overlay": (*picture_other_graph, "OPTN", "F1", "F2", "1", "EXE"),
+        "picture-bg": background,
+        "picture-bg-number": (*background, "2"),
+        "picture-bg-apply": (*background, "1", "EXE"),
+        "picture-bg-invalid": (*background, "2", "1", "EXE"),
+        "picture-bg-cancel": (*background, "EXIT"),
+        "program-delete-all": program_delete_all,
+        "program-delete-all-cancel": (*program_delete_all, "F6"),
+        "program-delete-all-confirm": (*program_delete_all, "F1"),
+        "memory-copy-name": memory_copy_name,
+        "memory-copy-name-cancel": (*memory_copy_name, "EXIT"),
         "recur-delete-empty": (*recur, "F2"),
         "recur-delete-formula": (*recur_formula, "F2"),
         "recur-delete-cancel": (*recur_formula, "F2", "F6"),

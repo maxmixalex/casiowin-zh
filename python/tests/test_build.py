@@ -115,22 +115,22 @@ class BuildTest(unittest.TestCase):
         glyphs = load_glyphs()
         self.assertEqual(len(load_object(LOCALE / "messages.json")), 80)
         self.assertEqual(
-            sum(g.code is not None and g.scope != "help" for g in glyphs.values()), 453
+            sum(g.code is not None and g.scope != "help" for g in glyphs.values()), 454
         )
-        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 269)
+        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 270)
         self.assertEqual(sum(g.scope == "help" for g in glyphs.values()), 106)
 
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 1387)
+        self.assertEqual(len(rules), 1397)
         self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 176)
         records, pool, directory = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 11592)
-        self.assertEqual(len(directory), 2744)
-        self.assertEqual(len(pool), 18968)
+        self.assertEqual(len(records), 11676)
+        self.assertEqual(len(directory), 2808)
+        self.assertEqual(len(pool), 19102)
         primary, extension = compile_glyphs(glyphs)
-        self.assertEqual((len(primary), len(extension)), (4090, 460))
+        self.assertEqual((len(primary), len(extension)), (4090, 470))
 
     def test_eactivity_capacity_preserves_numeric_fields(self) -> None:
         rules = {rule.caller: rule for rule in load_context()}
@@ -142,6 +142,18 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(rules[0x800D71C6].translation, "数据总量")
         self.assertEqual(rules[0x800D721A].translation, "可用空间")
         self.assertEqual(rules[0x800D6BC4].translation, "删除行?")
+
+    def test_picture_dialog_preserves_native_input_field(self) -> None:
+        rules = load_context()
+        for caller in (0x80136DCC, 0x80169C3A):
+            rule = next(r for r in rules if r.caller == caller and b"Pict[" in r.pattern)
+            self.assertEqual(rule.pattern, b"  Pict[1~20]:    \0")
+            self.assertEqual((rule.x, rule.bound, rule.start, rule.end), (2, 0, 4, 15))
+            self.assertEqual(rule.translation, " 图片[1~20]:")
+            self.assertLessEqual(text_width(rule.translation), (rule.end - rule.start) * 6)
+        glyphs = load_glyphs()
+        self.assertEqual(glyphs["片"].scope, "context")
+        self.assertEqual(glyphs["片"].rows, bytes.fromhex("48487e407c448400"))
 
     def test_setup_digit_fields_preserve_original_digit(self) -> None:
         rules = load_context()
@@ -643,13 +655,13 @@ class BuildTest(unittest.TestCase):
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 1387)
+        self.assertEqual(recipe["dynamic_rule_count"], 1397)
         self.assertEqual(recipe["menu_count"], 638)
         self.assertEqual(recipe["dynamic_record_version"], 5)
-        self.assertEqual(recipe["context_record_count"], 965)
-        self.assertEqual(recipe["context_directory_count"], 342)
+        self.assertEqual(recipe["context_record_count"], 972)
+        self.assertEqual(recipe["context_directory_count"], 350)
         self.assertEqual(recipe["glyph_record_version"], 3)
-        self.assertEqual(recipe["glyph_extension_count"], 45)
+        self.assertEqual(recipe["glyph_extension_count"], 46)
         self.assertEqual(recipe["pixel_label_count"], 10)
         self.assertEqual(recipe["raw_menu_count"], 34)
         self.assertEqual(recipe["help_document_count"], 14)

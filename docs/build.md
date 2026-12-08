@@ -497,3 +497,26 @@ The combined locale contains 1,387 logical context rules, 965 physical
 records and 342 caller groups. The combined context text allocation uses
 19,036 of 20,480 bytes. The 717 font-unified LCD baseline frames remain
 pixel-identical, and nine new frames bring the setup regression to 726.
+
+
+### Picture memory and file-operation audit
+
+Seven exact rules translate the picture-memory store, recall, and background
+selection dialogs. Both native numeric prompts retain their original input
+field and 1–20 range; Pict1 and other native object identifiers are unchanged.
+The existing menu-only Fusion Pixel glyph for 片 is promoted to a context-only
+code (E670), without changing its bitmap or either language resource. Two rules
+translate the program delete-all confirmation; another translates the filename
+prompt for a main-memory-to-storage copy. Actual user names remain untouched.
+
+Seventeen new LCD goldens cover picture selection, entry, invalid input,
+cancellation, storage and recall, program deletion confirmation/cancellation,
+and filename entry/cancellation. Saving a parabola, drawing a different line,
+and recalling the saved image verifies actual graph overlay behavior. The
+preceding and updated localization overlay results are pixel-identical. The complete
+743-frame inventory includes 724 unchanged prior frames and two expected
+translations of the background chooser. The eleven reachable help documents
+retain all 318 scroll transitions. Combined context text uses 19,170 of
+20,480 bytes, with 1,397 logical rules in 972 records and 350 caller groups.
+The existing five-sector erase scope and complete virtual image restoration
+remain verified. These are emulator tests, not hardware installation tests.

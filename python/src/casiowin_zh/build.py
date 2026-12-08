@@ -10,6 +10,7 @@ from casiowin_zh.bitmap import main_menu, menu_icon
 from casiowin_zh.catalog import (
     CONTEXT_GROUP_LIMIT,
     CONTEXT_POOL_LIMIT,
+    GLYPH_EXTENSION_LIMIT,
     LOCALE,
     TARGET,
     Glyph,
@@ -41,6 +42,7 @@ from casiowin_zh.renderer import (
     BASE,
     CONTEXT_DIRECTORY,
     CONTEXT_TEXT,
+    GLYPH_EXTENSION,
     PIXEL_LABEL_CODE,
     context_code,
     grid_wrapper,
@@ -58,12 +60,12 @@ CHECKSUM = 0x24FFF8
 OS_SHA256 = "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da"
 BOOT_SHA256 = "3d2d463ad7bd912e9a87b9303ad59f2ac610259273ae592996f0b288aa29a837"
 LANG_SHA256 = "3c687cd5a4a0889b00d4b3b69343b0db0784435fc6370500d5de0fa9d376160f"
-MENU_SHA256 = "21880a6c7cf1bd8a69f386b6b17d30d061aacdf452d703c17bc25708bc453242"
-PATCHED_FIRMWARE_SHA256 = "ac0ae506e1af020f3dbdfecfde97d831df52b1af30e18c88b2d4a6849ec31fab"
+MENU_SHA256 = "ea8e7f50c54da17d1d2cdd397468cbb23a0874343a3f0edb722c531c0961ac5b"
+PATCHED_FIRMWARE_SHA256 = "d1c655152f8e96b19ed3b59aa62a60518ac6dd324779b0916d960aa1a2c4ae65"
 ALLOWED_SECTORS = frozenset({0x60000, 0x80000, 0x140000, 0x220000, 0x240000})
 
 
-MANIFEST_SHA256 = "5d8d61af29f1a1f5c24d73c00119c54ac92f030d5f949f3117d5569450a1717e"
+MANIFEST_SHA256 = "b8030236e2152ec1d63324d881e1d21992dea2445c25f21745c57f47a63489c8"
 
 
 @dataclass(frozen=True)
@@ -155,6 +157,7 @@ SLOTS = {
     0x224400: 0x400,
     0x224800: 0x100,
     0x224900: 2,
+    GLYPH_EXTENSION: GLYPH_EXTENSION_LIMIT,
     0x880FC: 4,
     0x225900: 0x100,
     0x225A00: 48,
@@ -242,6 +245,7 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
     select = stock_menu[56]
     if select is None:
         raise ValueError("Missing native selection bitmap")
+    primary_glyphs, extension_glyphs = compile_glyphs(glyphs)
     patches = {
         0x6BD64: bytes.fromhex("d001402b00090009") + struct.pack(">I", 0x80225000),
         0x6BE5A: bytes.fromhex("d001402b0009") + struct.pack(">I", 0x80225100),
@@ -261,7 +265,8 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         0x227400: records,
         0x22B000: pool,
         0x223000: pixel_painter(table_len, len(pool)),
-        0x223400: compile_glyphs(glyphs),
+        0x223400: primary_glyphs,
+        GLYPH_EXTENSION: extension_glyphs,
         0x224400: grid_wrapper(table_len, len(ids)),
         0x224800: matches,
         0x224900: b" \0",
@@ -280,6 +285,8 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         translation_database_count=len(messages),
         dynamic_rule_count=len(rules),
         dynamic_record_version=5,
+        glyph_record_version=3,
+        glyph_extension_count=len(extension_glyphs) // 10 - 1,
         context_directory_count=len({rule.caller for rule in rules}),
         pixel_label_count=len(pixel_labels),
         scoped_glyph_count=sum(g.scope == "context" for g in glyphs.values()),

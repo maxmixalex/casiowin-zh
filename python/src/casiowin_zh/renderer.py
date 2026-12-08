@@ -19,6 +19,7 @@ GLYPH = 0x223400
 WRAPPER = 0x224400
 MATCHES = 0x224800
 SPACE = 0x224900
+GLYPH_EXTENSION = 0x224A00
 PRINT_GRID = 0x14BE42
 BODY = 14 + 2 * 1050
 NAME = b"Chinese-Z10\0"
@@ -102,10 +103,17 @@ def pixel_painter(table_len: int, dynamic_text_len: int = 0) -> bytes:
     emit(0x6311)
     emit(0x633D)
     emit(0x2338)
-    branch("bt", "fallback")
+    branch("bt", "next_bank")
     emit(0x3320)
     branch("bt", "scope")
     emit(0x710A)  # 10-byte glyph record
+    branch("bra", "lookup")
+    emit(0x9)
+    label("next_bank")
+    literal(0, BASE + GLYPH_EXTENSION)
+    emit(0x3102)  # cmp/hs r0,r1: second-bank terminator means no glyph
+    branch("bt", "fallback")
+    emit(0x6103)
     branch("bra", "lookup")
     emit(0x9)
     label("scope")

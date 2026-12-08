@@ -299,6 +299,9 @@ CONTEXT_RECORD_LIMIT = 0x3C00
 CONTEXT_POOL_LIMIT = 0x5000  # ends at 0x230000, within the existing NOR sector
 GLYPH_RECORD_SIZE = 10
 GLYPH_TABLE_LIMIT = 0x1000
+GLYPH_EXTENSION_LIMIT = 0x600
+GLYPH_PRIMARY_CAPACITY = GLYPH_TABLE_LIMIT // GLYPH_RECORD_SIZE - 1
+GLYPH_EXTENSION_CAPACITY = GLYPH_EXTENSION_LIMIT // GLYPH_RECORD_SIZE - 1
 
 
 def compile_context(
@@ -364,8 +367,8 @@ def compile_context(
     return bytes(rows), bytes(pool), bytes(directory)
 
 
-def compile_glyphs(glyphs: dict[str, Glyph]) -> bytes:
-    """V2: code, seven bitmap rows and a scope flag in the blank eighth row."""
+def compile_glyphs(glyphs: dict[str, Glyph]) -> tuple[bytes, bytes]:
+    """V3: split the existing ten-byte glyph format into two terminated banks."""
     table = bytearray()
     for char in sorted(glyphs):
         glyph = glyphs[char]
@@ -373,7 +376,9 @@ def compile_glyphs(glyphs: dict[str, Glyph]) -> bytes:
             table.extend(struct.pack(">H", glyph.code))
             table.extend(glyph.rows[:7])
             table.append(int(glyph.scope == "context"))
-    table.extend(bytes(GLYPH_RECORD_SIZE))
-    if len(table) > GLYPH_TABLE_LIMIT:
+    split = GLYPH_PRIMARY_CAPACITY * GLYPH_RECORD_SIZE
+    primary = bytes(table[:split]) + bytes(GLYPH_RECORD_SIZE)
+    extension = bytes(table[split:]) + bytes(GLYPH_RECORD_SIZE)
+    if len(extension) > GLYPH_EXTENSION_LIMIT:
         raise ValueError("Glyph table exceeds its target allocation")
-    return bytes(table)
+    return primary, extension

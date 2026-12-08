@@ -12,6 +12,8 @@ from casiowin_zh.packet import PROFILE, integer, make_packet
 from coverage_navigation import coverage_navigation
 from deep_navigation import deep_navigation
 from emu98_integration import execute, keys, replay, require
+from extended_navigation import extended_navigation
+from glyph_bank_integration import verify_glyph_banks
 
 GOLDENS = Path(__file__).with_name("setup_goldens.json")
 
@@ -411,6 +413,18 @@ def run(emu: Path, installer: Path, rom: Path, work: Path) -> None:
                 "status",
             ],
         )
+    for name, navigation in extended_navigation().items():
+        replay(
+            emu,
+            localized,
+            work,
+            [
+                "snapshot-load main-menu.snap",
+                *keys(*navigation),
+                f"shot extended-{name}.pbm",
+                "status",
+            ],
+        )
     for commands in variable_scenarios():
         replay(emu, localized, work, [*commands, "status"])
     goldens = load_object(GOLDENS)
@@ -418,6 +432,39 @@ def run(emu: Path, installer: Path, rom: Path, work: Path) -> None:
     require(frames == set(goldens), "Setup frame inventory mismatch")
     for name, expected in goldens.items():
         require(sha256((work / name).read_bytes()) == text_value(expected), f"LCD mismatch: {name}")
+    bank_routes = {
+        f"apps-{name}": application_navigation()[name]
+        for name in (
+            "math-error",
+            "syntax-error",
+            "system-contrast",
+            "solver-bounds",
+            "matrix-delete-all",
+            "memory-save-to",
+            "dynamic-setup",
+            "sheet-setup",
+            "stat-setup",
+            "recur-settings",
+        )
+    }
+    bank_routes.update(
+        {
+            f"extended-{name}": extended_navigation()[name]
+            for name in (
+                "fin-date-enter",
+                "date-day",
+                "date-year",
+                "dyn-param3",
+                "dyn-param6",
+                "mem-delete-confirm",
+                "mem-copy-folder",
+                "mem-search-empty",
+                "prog-search-more",
+                "table-active-f2",
+            )
+        }
+    )
+    verify_glyph_banks(emu, localized, work, language_selection(), bank_routes)
     execute([str(installer), "undo", str(localized), str(work), "restored"], work)
     require((work / "restored" / "flash.bin").read_bytes() == staged_bytes, "Undo mismatch")
     require(rom.read_bytes() == original, "Input ROM modified")

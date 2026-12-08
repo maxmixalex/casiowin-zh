@@ -22,6 +22,9 @@ from casiowin_zh.catalog import (
     CONTEXT_POOL_LIMIT,
     CONTEXT_RECORD,
     CONTEXT_RECORD_LIMIT,
+    GLYPH_EXTENSION_CAPACITY,
+    GLYPH_EXTENSION_LIMIT,
+    GLYPH_PRIMARY_CAPACITY,
     GLYPH_RECORD_SIZE,
     GLYPH_TABLE_LIMIT,
     LOCALE,
@@ -44,8 +47,8 @@ from casiowin_zh.native import COUNTS, OFFSETS, read_native, sha256
 class BuildTest(unittest.TestCase):
     def test_menu_catalog(self) -> None:
         catalog = load_menus()
-        self.assertEqual(len(catalog), 601)
-        self.assertEqual(len({row.index for row in catalog}), 601)
+        self.assertEqual(len(catalog), 666)
+        self.assertEqual(len({row.index for row in catalog}), 666)
         glyphs = load_glyphs()
         self.assertTrue(all(c in glyphs for row in catalog for c in row.translation))
         by_id = {row.index: row.translation for row in catalog}
@@ -74,19 +77,20 @@ class BuildTest(unittest.TestCase):
     def test_message_inventory(self) -> None:
         glyphs = load_glyphs()
         self.assertEqual(len(load_object(LOCALE / "messages.json")), 80)
-        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 396)
-        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 212)
+        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 403)
+        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 219)
 
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 1037)
+        self.assertEqual(len(rules), 1072)
         self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 102)
         records, pool, directory = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 12456)
-        self.assertEqual(len(directory), 2224)
-        self.assertEqual(len(pool), 14534)
-        self.assertEqual(len(compile_glyphs(glyphs)), 3970)
+        self.assertEqual(len(records), 12876)
+        self.assertEqual(len(directory), 2448)
+        self.assertEqual(len(pool), 15124)
+        primary, extension = compile_glyphs(glyphs)
+        self.assertEqual((len(primary), len(extension)), (4040, 10))
 
     def test_setup_digit_fields_preserve_original_digit(self) -> None:
         rules = load_context()
@@ -224,7 +228,9 @@ class BuildTest(unittest.TestCase):
         callers = sorted({rule.caller for rule in rules})
         previous_end = 0
         for group_index, expected_caller in enumerate(callers):
-            caller, begin, end = CONTEXT_GROUP.unpack_from(directory, group_index * CONTEXT_GROUP.size)
+            caller, begin, end = CONTEXT_GROUP.unpack_from(
+                directory, group_index * CONTEXT_GROUP.size
+            )
             self.assertEqual(caller, expected_caller)
             self.assertEqual(begin, previous_end)
             expected = [rule for rule in rules if rule.caller == caller]
@@ -235,7 +241,14 @@ class BuildTest(unittest.TestCase):
                 )
                 self.assertEqual(
                     (x, bound, start, stop, s_start, s_end),
-                    (rule.x, rule.bound, rule.start, rule.end, rule.secondary_start, rule.secondary_end),
+                    (
+                        rule.x,
+                        rule.bound,
+                        rule.start,
+                        rule.end,
+                        rule.secondary_start,
+                        rule.secondary_end,
+                    ),
                 )
                 self.assertGreater(pattern, 0)
                 self.assertEqual(pool[pattern : pattern + len(rule.pattern)], rule.pattern)
@@ -275,7 +288,8 @@ class BuildTest(unittest.TestCase):
 
     def test_compact_glyph_round_trip(self) -> None:
         glyphs = load_glyphs()
-        encoded = compile_glyphs(glyphs)
+        primary, extension = compile_glyphs(glyphs)
+        encoded = primary[:-GLYPH_RECORD_SIZE] + extension
         self.assertEqual(GLYPH_RECORD_SIZE, 10)
         expected = []
         for _, glyph in sorted(glyphs.items()):
@@ -286,7 +300,24 @@ class BuildTest(unittest.TestCase):
                     + bytes([int(glyph.scope == "context")])
                 )
         self.assertEqual(encoded, b"".join(expected) + bytes(GLYPH_RECORD_SIZE))
-        self.assertLessEqual(len(encoded), GLYPH_TABLE_LIMIT)
+        self.assertLessEqual(len(primary), GLYPH_TABLE_LIMIT)
+        self.assertLessEqual(len(extension), GLYPH_EXTENSION_LIMIT)
+
+    def test_glyph_bank_capacity_and_termination(self) -> None:
+        glyph = next(g for g in load_glyphs().values() if g.code is not None)
+        capacity = GLYPH_PRIMARY_CAPACITY + GLYPH_EXTENSION_CAPACITY
+        self.assertEqual(capacity, 560)
+        synthetic = {
+            chr(0x4E00 + i): replace(glyph, code=0xE521 + i) for i in range(capacity)
+        }
+        primary, extension = compile_glyphs(synthetic)
+        self.assertEqual(len(primary), (GLYPH_PRIMARY_CAPACITY + 1) * GLYPH_RECORD_SIZE)
+        self.assertEqual(len(extension), (GLYPH_EXTENSION_CAPACITY + 1) * GLYPH_RECORD_SIZE)
+        for bank in (primary, extension):
+            self.assertEqual(bank[-GLYPH_RECORD_SIZE:], bytes(GLYPH_RECORD_SIZE))
+        synthetic[chr(0x4E00 + capacity)] = replace(glyph, code=0xE521 + capacity)
+        with self.assertRaisesRegex(ValueError, "Glyph table"):
+            compile_glyphs(synthetic)
 
     def test_compact_capacity_and_overflow(self) -> None:
         rules = load_context()
@@ -476,11 +507,12 @@ class BuildTest(unittest.TestCase):
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 1037)
-        self.assertEqual(recipe["menu_count"], 601)
+        self.assertEqual(recipe["dynamic_rule_count"], 1072)
+        self.assertEqual(recipe["menu_count"], 666)
         self.assertEqual(recipe["dynamic_record_version"], 5)
-        self.assertEqual(recipe["context_directory_count"], 277)
-        self.assertEqual(recipe["glyph_record_version"], 2)
+        self.assertEqual(recipe["context_directory_count"], 305)
+        self.assertEqual(recipe["glyph_record_version"], 3)
+        self.assertEqual(recipe["glyph_extension_count"], 0)
         self.assertEqual(recipe["pixel_label_count"], 10)
         self.assertNotIn("xor_hex", TARGET.read_text(encoding="utf-8"))
 

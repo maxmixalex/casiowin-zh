@@ -3,7 +3,7 @@
   "font_version": "2026.11.10",
   "font_sha256": "9c1b28c87533ec5628bde1a66ef776ab6cf3a3caa05dcf6012424dabed2d2ed7",
   "message_count": 41,
-  "glyph_count": 372,
+  "glyph_count": 379,
   "resource_sha256": "3c687cd5a4a0889b00d4b3b69343b0db0784435fc6370500d5de0fa9d376160f",
   "ranges": [
     {
@@ -58,13 +58,13 @@
     },
     {
       "offset": 2257920,
-      "length": 12288,
-      "before_sha256": "2a32d9a94209e87b46358ff2151efee07dea13d3171a3dfb4331dede6e060479"
+      "length": 15136,
+      "before_sha256": "cc825129569aa262e42cfc8773b47915bae8e27e61afd7051181fc0e478a5a76"
     },
     {
       "offset": 2273280,
-      "length": 11473,
-      "before_sha256": "17213eafd090af2017e9c1f0caef86c141ddeca941c449a165b6cd61de351162"
+      "length": 13267,
+      "before_sha256": "a68f8cada34b748e8b5aa6a216bd4f8918e59769559cf8a0e5adb6a51193c01b"
     },
     {
       "offset": 2240512,
@@ -73,8 +73,8 @@
     },
     {
       "offset": 2241536,
-      "length": 3730,
-      "before_sha256": "c1e9f621f1c7206586374f3e15c6930e2e42c059a81cf50447c82d419a836460"
+      "length": 3800,
+      "before_sha256": "672fbb5e4f5dd8cf0ece381fda3b71367cc56d3ada57cac75d3ec3dd6117935a"
     },
     {
       "offset": 2245632,
@@ -169,17 +169,17 @@
     576
   ],
   "translation_database_count": 80,
-  "dynamic_rule_count": 767,
+  "dynamic_rule_count": 945,
   "dynamic_record_version": 4,
-  "scoped_glyph_count": 188,
-  "two_field_rules": 68,
+  "scoped_glyph_count": 195,
+  "two_field_rules": 102,
   "dynamic_grid": true,
   "context_menu": true,
   "version": "0.26",
   "base_version": "0.25",
-  "menu_count": 593,
-  "menu_sha256": "f2f051e3351d708e6afeb40fddc0448a9cfb30750eb89fca9a974f2dc548f6f6",
-  "firmware_sha256": "f14d60e5879aee3c841b3d5a0a7eb9e28cc2f5fb072eab6d47550096d338aab1",
+  "menu_count": 599,
+  "menu_sha256": "382697f960b9a9892503880e27901ecf67b3ff65c1f333110bfc25547ca12f4c",
+  "firmware_sha256": "a2efbaf4b98c6d2c118474c7c00b5b1272997b5707ec1f7abda22cf56c027724",
   "glyph_record_version": 2,
   "pixel_label_count": 6
 }

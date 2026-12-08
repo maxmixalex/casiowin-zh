@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Audited application dialog and spreadsheet coverage scenarios."""
+
+
+def coverage_navigation() -> dict[str, tuple[str, ...]]:
+    sheet = ("UP", "UP", "UP", "EXE")
+    eact = ("UP", "UP", "UP", "LEFT", "EXE")
+    program = ("UP", "LEFT", "EXE")
+    link = ("LEFT", "LEFT", "EXE")
+    reset = ("EXE", "F5")
+    sequence = (*sheet, "F2", "F5")
+    graph = (*sheet, "F6", "F1", "F6")
+    graph_type = (*graph, "DOWN")
+    statistics = (*sheet, "F6", "F2", "F6")
+    store = (*sheet, "F6", "F3")
+    recall = (*sheet, "F6", "F4")
+    jump = (*sheet, "F2", "F4")
+    sheet_list = (*sheet, "F1", "F2")
+    program_created = (*program, "F3", "1", "EXE", "2", "+", "3", "EXIT")
+    link_select = (*link, "F1", "F1", "F1")
+    reset_next = (*reset, "F6")
+    return {
+        "eact-f1": (*eact, "F1"),
+        "eact-road": (*eact, "DOWN", "F1"),
+        "eact-data-save": (*eact, "F1", "F2", "1", "EXE", "2", "+", "3", "EXIT", "F1"),
+        "program-rename-prompt": (*program_created, "F6", "F2"),
+        "program-search-prompt": (*program_created, "F6", "F1"),
+        "program-edit": (*program, "F3", "1", "EXE"),
+        "program-delete": (*program_created, "F4"),
+        "link-send-main": (*link, "F1", "F1"),
+        "link-send-storage": (*link, "F1", "F2"),
+        "link-send-main-exe": (*link_select, "F6"),
+        "link-send-cancel": (*link_select, "F6", "F6"),
+        "link-receive-cancel": (*link, "F2", "AC/ON"),
+        "link-send-storagelist": (*link, "F1", "F2", "F1"),
+        "sheet-sequence": sequence,
+        "sheet-seq-next": (*sequence, "DOWN"),
+        "sheet-seq-end": (*sequence, "DOWN", "DOWN", "DOWN"),
+        "sheet-seq-first": (*sequence, "DOWN", "DOWN", "DOWN", "DOWN", "DOWN"),
+        "sheet-seq-data": (*sequence, "XTT", "EXE", "DOWN", "1", "EXE", "DOWN", "4", "EXE"),
+        "sheet-seq-var-entry": (*sequence, "DOWN", "XTT"),
+        "sheet-seq-start-entry": (*sequence, "DOWN", "DOWN", "1"),
+        "sheet-seq-calc": (
+            *sequence,
+            "XTT",
+            "EXE",
+            "XTT",
+            "EXE",
+            "1",
+            "EXE",
+            "3",
+            "EXE",
+            "1",
+            "EXE",
+            "DOWN",
+            "F6",
+        ),
+        "sheet-file-open": sheet_list,
+        "sheet-list-delete": (*sheet_list, "F1"),
+        "sheet-list-delete-cancel": (*sheet_list, "F1", "F6"),
+        "sheet-goto": (*jump, "F1"),
+        "sheet-jump": jump,
+        "sheet-top": (*jump, "F2"),
+        "sheet-left": (*jump, "F3"),
+        "sheet-bottom": (*jump, "F4"),
+        "sheet-right": (*jump, "F5"),
+        "sheet-graph-setup": graph,
+        "sheet-graph-type": graph_type,
+        "sheet-graph-type-alt": (*graph_type, "F2"),
+        "sheet-graph-probability": (*graph_type, "F3"),
+        "sheet-graph-pie": (*graph_type, "F4"),
+        "sheet-graph-histogram": (*graph_type, "F6", "F1"),
+        "sheet-graph-box": (*graph_type, "F6", "F2"),
+        "sheet-graph-bar": (*graph_type, "F6", "F3"),
+        "sheet-graph-normal": (*graph_type, "F6", "F4"),
+        "sheet-graph-broken": (*graph_type, "F6", "F5"),
+        "sheet-graph-xcell": (*graph_type, "DOWN"),
+        "sheet-graph-ycell": (*graph_type, "DOWN", "DOWN"),
+        "sheet-graph-freq": (*graph_type, "DOWN", "DOWN", "DOWN"),
+        "sheet-graph-mark": (*graph_type, "DOWN", "DOWN", "DOWN", "DOWN"),
+        "sheet-graph-pie-data": (*graph_type, "F4", "DOWN", "DOWN"),
+        "sheet-graph-pie-display": (*graph_type, "F4", "DOWN", "DOWN", "DOWN"),
+        "sheet-graph-pie-store": (*graph_type, "F4", "DOWN", "DOWN", "DOWN", "DOWN"),
+        "sheet-graph-bar-d1": (*graph_type, "F6", "F3", "DOWN", "DOWN"),
+        "sheet-graph-bar-d2": (*graph_type, "F6", "F3", "DOWN", "DOWN", "DOWN"),
+        "sheet-graph-bar-d3": (*graph_type, "F6", "F3", "DOWN", "DOWN", "DOWN", "DOWN"),
+        "sheet-graph-bar-style": (*graph_type, "F6", "F3", "DOWN", "DOWN", "DOWN", "DOWN", "DOWN"),
+        "sheet-graph-box-outliers": (*graph_type, "F6", "F2", "DOWN", "DOWN", "DOWN"),
+        "sheet-calc-setup": statistics,
+        "sheet-stat-freq": (*statistics, "DOWN"),
+        "sheet-stat-x2": (*statistics, "DOWN", "DOWN"),
+        "sheet-stat-y2": (*statistics, "DOWN", "DOWN", "DOWN"),
+        "sheet-stat-freq2": (*statistics, "DOWN", "DOWN", "DOWN", "DOWN"),
+        "sheet-store-variable": (*store, "F1"),
+        "sheet-store-list": (*store, "F2"),
+        "sheet-store-file": (*store, "F3"),
+        "sheet-store-variable2": (*store, "F1", "DOWN"),
+        "sheet-store-list2": (*store, "F2", "DOWN"),
+        "sheet-store-file2": (*store, "F3", "DOWN"),
+        "sheet-store-matrix": (*store, "F4"),
+        "sheet-store-matrix3": (*store, "F4", "DOWN"),
+        "sheet-recall-list": (*recall, "F1"),
+        "sheet-recall-list2": (*recall, "F1", "DOWN"),
+        "sheet-recall-file": (*recall, "F2"),
+        "sheet-recall-file2": (*recall, "F2", "DOWN"),
+        "sheet-recall-matrix": (*recall, "F3"),
+        "sheet-recall-matrix2": (*recall, "F3", "DOWN"),
+        "sheet-recall-vector": (*recall, "F4"),
+        "sheet-recall-vector2": (*recall, "F4", "DOWN"),
+        "sys-reset-setup": (*reset, "F1"),
+        "sys-reset-main": (*reset, "F2"),
+        "sys-reset-app": (*reset, "F3"),
+        "sys-reset-store": (*reset, "F4"),
+        "sys-reset-allapp": (*reset, "F5"),
+        "sys-reset-next": reset_next,
+        "sys-reset-all": (*reset_next, "F1"),
+        "sys-reset-init": (*reset_next, "F2"),
+        "sys-reset-sd": (*reset_next, "F3"),
+        "sys-reset-cancel": (*reset, "F1", "F6"),
+    }

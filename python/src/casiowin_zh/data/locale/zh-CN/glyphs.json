@@ -190,9 +190,9 @@
     "scope": "context"
   },
   "充": {
-    "code": null,
+    "code": 59087,
     "rows": "10fe2874282ace00",
-    "scope": "menu"
+    "scope": "context"
   },
   "光": {
     "code": 59260,
@@ -315,9 +315,9 @@
     "scope": "message"
   },
   "前": {
-    "code": null,
+    "code": 59086,
     "rows": "44fe00eaaae2a600",
-    "scope": "menu"
+    "scope": "context"
   },
   "剪": {
     "code": null,
@@ -570,9 +570,9 @@
     "scope": "message"
   },
   "填": {
-    "code": null,
+    "code": 59085,
     "rows": "487edc5c7ec02200",
-    "scope": "menu"
+    "scope": "context"
   },
   "增": {
     "code": null,
@@ -854,6 +854,11 @@
     "rows": "2ea2a2aea2224e00",
     "scope": "message"
   },
+  "当": {
+    "code": 59084,
+    "rows": "105428fc047cfc00",
+    "scope": "context"
+  },
   "形": {
     "code": 58848,
     "rows": "fa5452fc50529400",
@@ -1050,9 +1055,9 @@
     "scope": "message"
   },
   "改": {
-    "code": null,
+    "code": 59083,
     "rows": "e82efa8aaac41a00",
-    "scope": "menu"
+    "scope": "context"
   },
   "放": {
     "code": null,
@@ -1225,9 +1230,9 @@
     "scope": "context"
   },
   "查": {
-    "code": null,
+    "code": 59082,
     "rows": "10fe38d67c7cfe00",
-    "scope": "menu"
+    "scope": "context"
   },
   "柱": {
     "code": 59173,
@@ -1535,9 +1540,9 @@
     "scope": "context"
   },
   "确": {
-    "code": null,
+    "code": 59081,
     "rows": "ec545e9a7e7a0a00",
-    "scope": "menu"
+    "scope": "context"
   },
   "示": {
     "code": 59221,
@@ -2213,6 +2218,11 @@
     "code": 59291,
     "rows": "5460be547e546400",
     "scope": "context"
+  },
+  "首": {
+    "code": null,
+    "rows": "44fe103e223e3e00",
+    "scope": "menu"
   },
   "验": {
     "code": 59380,

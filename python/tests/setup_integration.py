@@ -9,6 +9,7 @@ from casiowin_zh.build import build_localization
 from casiowin_zh.catalog import load_object, text_value
 from casiowin_zh.native import sha256
 from casiowin_zh.packet import PROFILE, integer, make_packet
+from coverage_navigation import coverage_navigation
 from emu98_integration import execute, keys, replay, require
 
 GOLDENS = Path(__file__).with_name("setup_goldens.json")
@@ -382,6 +383,18 @@ def run(emu: Path, installer: Path, rom: Path, work: Path) -> None:
                 "snapshot-load main-menu.snap",
                 *keys(*navigation),
                 f"shot apps-{name}.pbm",
+                "status",
+            ],
+        )
+    for name, navigation in coverage_navigation().items():
+        replay(
+            emu,
+            localized,
+            work,
+            [
+                "snapshot-load main-menu.snap",
+                *keys(*navigation),
+                f"shot coverage-{name}.pbm",
                 "status",
             ],
         )

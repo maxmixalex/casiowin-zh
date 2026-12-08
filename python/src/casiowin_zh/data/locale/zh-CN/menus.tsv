@@ -100,6 +100,7 @@ id	source	translation
 139	G-CON	连线
 140	G-PLT	描点
 141	ADD	添加
+142	TRAN	发送
 143	HYP	双曲
 144	PROB	概率
 145	NUM	数值
@@ -506,6 +507,10 @@ id	source	translation
 962	COL	列
 964	CELL	单元
 965	GO	跳转
+966	TOP↑	列首
+967	TOP←	行首
+968	BOT↓	列尾
+969	BOT→	行尾
 970	PASTE	粘贴
 971	GUIDE	向导
 972	GRPH	图形
@@ -522,6 +527,7 @@ id	source	translation
 997	STUP	设置
 998	ADD	应用
 999	A&S	应存
+1000	M&S	主储
 1001	SMEM	存储
 1003	CABL	线缆
 1004	WAKE	唤醒

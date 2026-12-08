@@ -11,6 +11,7 @@ from casiowin_zh.catalog import (
     load_object,
     object_dict,
     text_value,
+    text_width,
 )
 from casiowin_zh.native import sha256
 from casiowin_zh.renderer import ACTIVE, BASE, PRINT, guard
@@ -18,8 +19,7 @@ from casiowin_zh.renderer import ACTIVE, BASE, PRINT, guard
 MINI_PRINT = 0x14C438
 MINI_CODE = 0x224600
 MINI_LIMIT = 0x300
-MINI_MAGIC = b"ZHM2"
-MINI_ADVANCE = 6
+MINI_MAGIC = b"ZHM3"
 MINI_TRAILER_LIMIT = 0x3000
 MINI_LABEL = struct.Struct(">IIBBBBH2x")
 HELP_GROUP = struct.Struct(">IHH")
@@ -245,7 +245,7 @@ def mini_renderer(
     label("line_found")
     emit(0x8521)
     emit(0x600D)
-    emit(0x75FF)  # nine 7-pixel rows at y=0,7,...56
+    emit(0x75FF)  # eight 8-pixel rows at y=0,8,...56
     label("draw")
     literal(2, table_len - text_base)
     emit(0x3022)
@@ -292,23 +292,6 @@ def mini_renderer(
     return code
 
 
-def load_mini_glyphs(path: Path) -> dict[str, bytes]:
-    """Load native 5x7 CJK rasters in six-by-eight cells, without scaling."""
-    result: dict[str, bytes] = {}
-    for char, value in load_object(path).items():
-        rows = bytes.fromhex(text_value(value))
-        if len(char) != 1 or ord(char) < 128 or len(rows) != 8:
-            raise ValueError("Invalid mini glyph")
-        if rows[-1] or any(row & 7 for row in rows) or not any(rows):
-            raise ValueError("Mini glyph exceeds its 5x7 raster")
-        result[char] = rows
-    return result
-
-
-def mini_text_width(text: str) -> int:
-    return len(text) * MINI_ADVANCE
-
-
 def compile_mini(
     rom: bytes,
     path: Path,
@@ -317,7 +300,6 @@ def compile_mini(
 ) -> tuple[bytes, bytes, int, int, int, int, int]:
     """Compile pointer-bound labels and help line offsets from verified stock text."""
     catalog = load_object(path)
-    mini_glyphs = load_mini_glyphs(path.with_name("mini-glyphs.json"))
     labels, documents = catalog["labels"], catalog["documents"]
     if not isinstance(labels, list) or not isinstance(documents, list):
         raise ValueError("Invalid mini text catalog")
@@ -363,7 +345,7 @@ def compile_mini(
             or not 0 <= y < 64
             or not 0 <= dx < 128
             or not 0 <= dy <= 56
-            or dx + mini_text_width(translation) > 128
+            or dx + text_width(translation) > 128
             or not translation
         ):
             raise ValueError("Invalid mini label")
@@ -394,7 +376,7 @@ def compile_mini(
                 continue
             translation = text_value(value) if logical != last else ""
             last = logical
-            if mini_text_width(translation) > 128:
+            if text_width(translation) > 128:
                 raise ValueError("Help line exceeds LCD width")
             if native or translation:
                 line_table.extend(
@@ -410,14 +392,12 @@ def compile_mini(
     line_base = group_base + len(group_table)
     glyph_base = line_base + len(line_table)
     compact = bytearray()
-    if used_glyphs - mini_glyphs.keys():
-        raise ValueError("Missing mini font raster")
     for char in sorted(used_glyphs):
         glyph = glyphs[char]
         if glyph.code is None:
             raise ValueError("Missing coded mini glyph")
         compact.extend(struct.pack(">H", glyph.code))
-        compact.extend(mini_glyphs[char])
+        compact.extend(glyph.rows)  # exact shared Fusion Pixel 7x7 raster
     compact.extend(bytes(10))
     text_base = glyph_base + len(compact)
     data = label_table + group_table + line_table + compact + pool

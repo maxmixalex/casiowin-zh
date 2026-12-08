@@ -10,9 +10,8 @@
 - `glyphs.json`: character, assigned native code (or null for menu-only), scope and
   eight rows of MSB-first source glyph bits. Each glyph has a 7x7 visible raster.
   Context-only codes are never used in the general message resource.
-- `mini-glyphs.json`: independent native 5x7 CJK rasters for help and audited
-  mini labels; eight MSB-first rows including the final blank row. See
-  `licenses/README.md` for the pinned source and license.
+- `help-text.json`: audited E-CON3 label and scrolling-help translations. The
+  compiler derives their 7x7 rasters directly from `glyphs.json`.
 - `main-menu.json`: main menu header, sixteen application labels and selection labels.
 - `data/targets/roadstar-02050201.json`: audited ROM identity, target ranges and
   active native message IDs. Renderer address constants and slot limits are tied to this target.
@@ -421,81 +420,47 @@ physical-device safety or verify real external sensors.
 
 ### E-CON3 scrolling help and auxiliary language resources
 
-The original native message offset table and all its entries remain unchanged.
-`ZH_CN.G1L` now appends an aligned `ZHM1` auxiliary trailer (9,235 bytes including
-alignment padding). The full file is 30,753 bytes. The compiler explicitly
-verifies the native table round trip and the exact trailer; the normal reader
-continues to reject unexpected trailing bytes. The installer binds the new
-resource length and digest. No extra erase sector is required.
+The native message offset table is preserved. `ZH_CN.G1L` appends an aligned
+`ZHM3` auxiliary trailer (9,235 bytes including alignment padding). The full
+file is 30,753 bytes. The compiler verifies the native table round trip and
+exact trailer; the normal reader rejects unexpected trailing bytes. The
+installer binds the resource length and digest.
 
 `help-text.json` specifies the four audited mini-print call sites and fourteen
-native help documents by offset and source SHA-256. The original viewer splits
-on pipes or every 30 source bytes. The compiler preserves its line boundaries,
-line order and navigation, mapping each source end index to a translated line.
-The final padded-row drawing call uses a separate terminal record (0xffff),
-since the stock viewer reuses its byte-index register for padding at that call.
-Sixteen native model-name lines are intentionally left untouched. The runtime
-requires the Chinese locale, trailer header and exact native caller/document
-pair, bounded line and text offsets and NUL termination. Unmatched calls use
-the native mini-print wrapper with original coordinates. It does not replace
-the small-font renderer globally or alter the viewer's paging/key logic.
+native help documents by offset and source SHA-256. The native viewer splits
+on pipes or every 30 source bytes; the compiler preserves the source line
+boundaries, order and navigation. The final padded-row call matches a terminal
+record (0xffff), since the native viewer reuses its byte-index register for
+padding. Sixteen model-name lines remain native. The shim validates the active
+locale, trailer header, native caller/document pair, bounded line and text
+offsets and NUL termination. Other native mini-print calls use the original
+path. Old ZHM1/ZHM2 resources do not activate the new translation path.
 
-The compact six-row variants are scoped to auxiliary help text pointers. The
-350 variants include 106 help-only glyphs that cannot be encoded into ordinary
-messages or context strings; none consumes a body glyph record. The seven-row
-body and inverse-menu fonts remain unchanged. The firmware code is in the
-existing localization sector. There are still 453 body glyphs, 107 available
-body glyph slots, and 18,852 of 20,480 bytes used in the firmware context pool.
-The auxiliary resource saves body pool growth for lengthy help translations;
-it uses 9,235 additional bytes of user storage. The new G1L and installer
-profile must be built together. These checks do not prove hardware safety.
+All translated help and checklist text uses unscaled 7x7 Fusion Pixel glyphs
+from the shared catalog, with the same eight-pixel CJK advance and native
+six-pixel ASCII advance as normal body text. The independently maintained
+small-font catalog and six-pixel CJK drawing branch have been removed. The
+350 auxiliary glyph records are generated directly from the shared source,
+including 106 help-only glyphs that cannot be encoded into ordinary messages
+or context strings. Their separate compiled bank preserves pointer scope and
+does not consume body glyph slots. The compiler checks each mixed-width line
+and label against the 128-pixel LCD. The expert-mode label is right-aligned.
 
-The opt-in replay suite now has 712 LCD goldens, including entry, scroll, exit
-and last-page checks for the eleven help documents reachable without external
-hardware in the tested configuration. The three other help documents were
-validated by isolated native calls using their audited viewer context. In the
-673-frame baseline comparison, 658 frames were identical; five changed the
-expert/checklist labels and ten changed only the reported storage accounting
-(including the new G1L file length). The 359 translated line records, four
-labels, inactive-language and unknown-caller fallbacks were compared in 395
-isolated native calls. A disposable fixture with the preceding G1L (without
-ZHM1) retained the native mini/help rendering for all three checked screens.
+The help viewer retains eight rows of eight pixels with a one-pixel separator.
+On the ninth content row, the shim returns to the key loop before the native
+end-of-document flag is set, so DOWN still reaches the final line. Native
+padding retains its EOF state. Original model-name lines use the new row
+coordinates without changing their text. All ranges remain in the existing
+five NOR erase sectors. The body glyph tables, G1N menu resource, context
+pool and G1L file length are unchanged by the font unification.
 
-### Mini font revision: native 5x7 glyphs and eight-row help viewport
-
-`ZHM2` replaces the former derived six-row help font. The 350 CJK glyphs
-are an exact 5x7 subset extracted from the pinned XiuZhenXiangSuTi BDF,
-with no merging, truncation, or resampling. Each occupies a six-pixel advance
-and an eight-pixel line cell. The renderer selects the advance only for
-verified mini-text pointers; ordinary Fusion Pixel body text and every menu
-bitmap are unchanged. Missing or invalid mini rasters fail compilation rather
-than falling back to scaled body glyphs. ASCII uses the native print raster.
-The font subset is distributed under OFL 1.1 with the upstream copyright notice.
-To add characters, read the upstream BDF's ENCODING, DWIDTH, BBX and BITMAP
-records; for a six-pixel advance place each set bit at x=BBX.x+column,
-y=7-BBX.y-BBX.height+row, and reject any ink outside x=0..4, y=0..6.
-Store eight MSB-first rows per character, with a blank eighth row.
-
-The audited native help calls now map the positive visible row index to an
-8-pixel row pitch (eight visible rows instead of nine). On the ninth content
-row, the shim returns to the viewer's key loop before it marks EOF, so the
-final row remains reachable by DOWN. Native padding retains its EOF state;
-original model-name lines retain native text but use the new row coordinates.
-Other callers, inactive locales and old ZHM1 resources use the native path.
-The mini code slot grows from 512 to 768 bytes; the existing fixed-message
-match table moves to the checked blank range 0x224904..0x224A00. All modified
-ranges remain inside the same five NOR erase sectors. The body glyph tables,
-G1N menu bytes, context pool and language resource size are unchanged.
-
-The 712-frame baseline comparison changes only 28 help viewports and five
-mini-label screens (679 frames identical). The complete scroll test traverses
-all eleven help documents reachable in the emulator, checks 318 individual
-DOWN transitions and verifies exact native mini glyph pixels, blank separator
-rows, terminal-page stability, and return to the top. The three remaining
-hardware-dependent help documents are covered by the compiler's full 350-glyph
-resource check, not by a new interactive traversal. Old-resource fallback is
-verified separately using disposable emulator images. No hardware installation
-or sensor collection has been verified by these tests.
+The 717-frame baseline comparison changes only 28 help viewports and five
+expert/checklist frames (684 identical). The full scroll check traverses all
+11 help documents reachable in the emulator, checks 318 DOWN transitions and
+592,088 exact CJK raster pixels, row gaps, stable EOF and return to the top.
+The remaining three hardware-dependent documents are compiler-validated, not
+interactively traversed. No real-device installation or sensor collection has
+been verified.
 
 ### eActivity editor dialogs
 
@@ -509,4 +474,26 @@ Five new opt-in LCD goldens cover deletion confirmation and cancellation,
 capacity with and without content, and return from the capacity dialog. All
 five were replayed against the preceding and updated build; only the three
 translated dialog frames changed. Eleven existing targeted LCD goldens also
-matched. The entire 717-frame suite has not yet been rerun for this revision.
+matched. All 717 baseline frames were subsequently replayed during font unification.
+
+
+### Recurrence and sensor chooser audit
+
+The recurrence editor uses different callers from the TABLE formula deletion
+confirmation. Three exact rules reuse the existing TABLE translations and
+preserve F1 confirmation and F6 cancellation. Four new LCD goldens cover the
+empty editor, confirmation with a populated formula, cancellation retaining
+that formula, and deletion of the formula.
+
+Six further exact rules translate the E-CON3 temperature and barometer
+sub-dialog titles and the pressure-unit names in both selection states.
+Standard unit symbols (atm, mbar, in.Hg, mm.Hg) and sensor model identifiers
+remain recognizable; no data values or sensor-selection behavior are changed.
+Five new LCD goldens cover the CASIO/CMA temperature-unit choosers and the
+Vernier pressure chooser in three selection states. These are emulator
+navigation tests, not external sensor communication tests.
+
+The combined locale contains 1,387 logical context rules, 965 physical
+records and 342 caller groups. The combined context text allocation uses
+19,036 of 20,480 bytes. The 717 font-unified LCD baseline frames remain
+pixel-identical, and nine new frames bring the setup regression to 726.

@@ -7,8 +7,9 @@ Simplified Chinese localization for CASIOWIN on monochrome SH4A graphing calcula
 ## Compatibility
 
 The supported target is the verified Roadstar fx-9860GII SD SH4A, OS 02.05.0201.
-The locale includes 638 G1N menu labels, 34 native E-CON3 bitmap labels, 41 active system messages, 1378 contextual
+The locale includes 638 G1N menu labels, 34 native E-CON3 bitmap labels, 41 active system messages, 1387 contextual
 translation rules, ten exact pixel-print label rules, four mini-print labels, and 14 E-CON3 help documents.
+Body and help use the same unscaled 7x7 Fusion Pixel glyphs; help retains an eight-row scrolling viewport.
 No input method, BASIC encoding extension or emulator is bundled.
 
 **SDK installer candidate, not a hardware release.** The optional `ZHINST.G1A` restores the Chinese install/removal workflow. The default `ZHCHK.G1A` remains read-only. Writing tests run only on disposable Emu98 flash images; emulator results do not establish physical-device safety. Never flash generated virtual images onto hardware.
@@ -106,6 +107,6 @@ and separately built Emu98 CLI. A separate opt-in [NOR recovery and guest RAM te
 
 ## License
 
-Project code: [GPL-3.0-only](LICENSE). The Fusion Pixel Font and XiuZhenXiangSuTi-derived glyph bitmaps
+Project code: [GPL-3.0-only](LICENSE). The Fusion Pixel Font glyph bitmaps
 retain SIL OFL 1.1; see [third-party notices](licenses/README.md). CASIO firmware,
 ROMs and trademarks are not licensed by this project.

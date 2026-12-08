@@ -3,8 +3,8 @@
 
 from pathlib import Path
 
-from casiowin_zh.catalog import LOCALE, load_object, object_dict, text_value
-from casiowin_zh.mini import MINI_ADVANCE, load_mini_glyphs, native_help_lines
+from casiowin_zh.catalog import LOCALE, load_glyphs, load_object, object_dict, text_value, text_width
+from casiowin_zh.mini import native_help_lines
 from econ_navigation import econ_navigation
 from emu98_integration import keys, replay, require
 
@@ -37,7 +37,7 @@ def verify_viewports(emu: Path, localized: Path, work: Path, stock: bytes) -> No
     if not isinstance(docs, list):
         raise ValueError("Invalid help document catalog")
     documents = {int(text_value(d["offset"]), 16): d for d in map(object_dict, docs)}
-    glyphs = load_mini_glyphs(LOCALE / "mini-glyphs.json")
+    glyphs = load_glyphs()
     navigation = econ_navigation()
     base = work / "mini-viewports"
     base.mkdir()
@@ -84,10 +84,10 @@ def verify_viewports(emu: Path, localized: Path, work: Path, stock: bytes) -> No
                     if char not in glyphs:
                         continue  # native ASCII retains its native raster
                     for y in range(7):
-                        for x in range(MINI_ADVANCE):
-                            xx = index * MINI_ADVANCE + x
+                        for x in range(8):
+                            xx = text_width(text[:index]) + x
                             actual = bool(frame[(row * 8 + y) * 16 + xx // 8] & (128 >> (xx % 8)))
-                            expected = bool(glyphs[char][y] & (128 >> x))
+                            expected = bool(glyphs[char].rows[y] & (128 >> x))
                             require(actual == expected, f"Mini raster mismatch: {name} {i} {char}")
                             checks += 1
     print(f"PASS: {len(HELP_ROUTES)} complete help documents, {shifts} scrolls, {checks} pixels")

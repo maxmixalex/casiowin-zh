@@ -7,15 +7,16 @@ import unittest
 from pathlib import Path
 
 from casiowin_zh.build import build_localization
-from casiowin_zh.catalog import LOCALE, encode_text, load_glyphs
-from casiowin_zh.mini import (
-    MINI_LIMIT,
-    MINI_MAGIC,
-    compile_mini,
-    load_mini_glyphs,
-    mini_text_width,
-    native_help_lines,
+from casiowin_zh.catalog import (
+    LOCALE,
+    encode_text,
+    load_glyphs,
+    load_object,
+    object_dict,
+    text_value,
+    text_width,
 )
+from casiowin_zh.mini import MINI_LIMIT, MINI_MAGIC, compile_mini, native_help_lines
 from casiowin_zh.native import COUNTS, HEADER_SIZE, read_native, unpack_resource
 
 
@@ -27,16 +28,21 @@ class MiniTest(unittest.TestCase):
         )
         self.assertEqual(native_help_lines(b"X" * 31), [(0, 29, b"X" * 30), (0, 31, b"X")])
 
-    def test_mini_font_is_native_five_by_seven(self) -> None:
-        glyphs = load_mini_glyphs(LOCALE / "mini-glyphs.json")
-        self.assertEqual(len(glyphs), 350)
-        self.assertEqual(glyphs["传"], bytes.fromhex("5078d0f850485800"))
-        self.assertEqual(glyphs["采"], bytes.fromhex("18e0a810f870a800"))
-        self.assertEqual(mini_text_width("采样(EA)"), 36)
-        for rows in glyphs.values():
-            self.assertEqual(len(rows), 8)
-            self.assertEqual(rows[-1], 0)
-            self.assertTrue(all(not row & 7 for row in rows))
+    def test_help_uses_full_size_shared_glyphs(self) -> None:
+        self.assertEqual(text_width("采样(EA)"), 40)
+        catalog = load_object(LOCALE / "help-text.json")
+        labels, documents = catalog["labels"], catalog["documents"]
+        assert isinstance(labels, list) and isinstance(documents, list)
+        for label in map(object_dict, labels):
+            x = label["draw_x"]
+            assert type(x) is int
+            self.assertLessEqual(x + text_width(text_value(label["translation"])), 128)
+        for document in map(object_dict, documents):
+            lines = document["lines"]
+            assert isinstance(lines, list)
+            for line in lines:
+                if line is not None:
+                    self.assertLessEqual(text_width(text_value(line)), 128)
 
     def test_help_only_glyphs_rejected_in_body(self) -> None:
         glyphs = load_glyphs()
@@ -63,12 +69,21 @@ class MiniTest(unittest.TestCase):
         self.assertEqual((count, documents, lines), (350, 14, 359))
         self.assertEqual(text - glyphs, 3510)
         source = load_glyphs()
-        mini = load_mini_glyphs(LOCALE / "mini-glyphs.json")
+        catalog = load_object(LOCALE / "help-text.json")
+        labels, documents_catalog = catalog["labels"], catalog["documents"]
+        assert isinstance(labels, list) and isinstance(documents_catalog, list)
+        strings = [text_value(object_dict(label)["translation"]) for label in labels]
+        for document in map(object_dict, documents_catalog):
+            translated_lines = document["lines"]
+            assert isinstance(translated_lines, list)
+            strings.extend(text_value(line) for line in translated_lines if line is not None)
+        used = {char for value in strings for char in value if ord(char) >= 128}
+        self.assertEqual(len(used), 350)
         expected = bytearray()
-        for char, rows in sorted(mini.items()):
+        for char in sorted(used):
             code_value = source[char].code
             assert code_value is not None
-            expected.extend(struct.pack(">H", code_value) + rows)
+            expected.extend(struct.pack(">H", code_value) + source[char].rows)
         expected.extend(bytes(10))
         self.assertEqual(language[HEADER_SIZE + glyphs : HEADER_SIZE + text], bytes(expected))
         line_base = glyphs - 359 * 4

@@ -20,7 +20,13 @@ def coverage_navigation() -> dict[str, tuple[str, ...]]:
     program_created = (*program, "F3", "1", "EXE", "2", "+", "3", "EXIT")
     link_select = (*link, "F1", "F1", "F1")
     reset_next = (*reset, "F6")
+    recur = ("UP", "UP", "EXE")
+    recur_formula = (*recur, "1", "EXE", "UP")
     return {
+        "recur-delete-empty": (*recur, "F2"),
+        "recur-delete-formula": (*recur_formula, "F2"),
+        "recur-delete-cancel": (*recur_formula, "F2", "F6"),
+        "recur-delete-confirm": (*recur_formula, "F2", "F1"),
         "eact-f1": (*eact, "F1"),
         "eact-road": (*eact, "DOWN", "F1"),
         "eact-delete-line": (*eact_editor, "F6", "F2"),

@@ -292,15 +292,23 @@ def text_width(text: str) -> int:
     return sum(6 if ord(char) < 128 else 8 for char in text)
 
 
-CONTEXT_RECORD = struct.Struct(">IHHBBBBHBB")
+CONTEXT_RECORD = struct.Struct(">HHBBBBHBB")
+CONTEXT_GROUP = struct.Struct(">IHH")
+CONTEXT_GROUP_LIMIT = 0x1000
 CONTEXT_RECORD_LIMIT = 0x3C00
 CONTEXT_POOL_LIMIT = 0x5000  # ends at 0x230000, within the existing NOR sector
 GLYPH_RECORD_SIZE = 10
 GLYPH_TABLE_LIMIT = 0x1000
 
 
-def compile_context(rules: list[ContextRule], glyphs: dict[str, Glyph]) -> tuple[bytes, bytes]:
-    """V4: 16-byte records, 16-bit offsets, and deterministic shared text storage."""
+def compile_context(
+    rules: list[ContextRule], glyphs: dict[str, Glyph]
+) -> tuple[bytes, bytes, bytes]:
+    """V5: 12-byte records with a caller directory and shared text storage.
+
+    Sort by caller only: rules for a single caller retain their source order.
+    A directory entry bounds the record scan to exactly that caller.
+    """
     # Offset zero means no secondary field. Pack longest strings first so that
     # exact byte substrings can reuse storage without changing match order.
     pool = bytearray(b"\0")
@@ -322,28 +330,38 @@ def compile_context(rules: list[ContextRule], glyphs: dict[str, Glyph]) -> tuple
     if (len(rules) + 1) * CONTEXT_RECORD.size > CONTEXT_RECORD_LIMIT:
         raise ValueError("Context rule table exceeds its target allocation")
 
-    rows = bytearray()
+    groups: dict[int, list[ContextRule]] = {}
     for rule in rules:
-        dst = encode_text(rule.translation, glyphs, context=True)
-        second = 0
-        if rule.secondary_translation:
-            second = cache[encode_text(rule.secondary_translation, glyphs, context=True)]
-        rows.extend(
-            CONTEXT_RECORD.pack(
-                rule.caller,
-                cache[rule.pattern],
-                cache[dst],
-                rule.x,
-                rule.bound,
-                rule.start,
-                rule.end,
-                second,
-                rule.secondary_start,
-                rule.secondary_end,
+        groups.setdefault(rule.caller, []).append(rule)
+    if (len(groups) + 1) * CONTEXT_GROUP.size > CONTEXT_GROUP_LIMIT:
+        raise ValueError("Context caller directory exceeds its target allocation")
+
+    rows = bytearray()
+    directory = bytearray()
+    for caller, group in sorted(groups.items()):
+        begin = len(rows)
+        for rule in group:
+            dst = encode_text(rule.translation, glyphs, context=True)
+            second = 0
+            if rule.secondary_translation:
+                second = cache[encode_text(rule.secondary_translation, glyphs, context=True)]
+            rows.extend(
+                CONTEXT_RECORD.pack(
+                    cache[rule.pattern],
+                    cache[dst],
+                    rule.x,
+                    rule.bound,
+                    rule.start,
+                    rule.end,
+                    second,
+                    rule.secondary_start,
+                    rule.secondary_end,
+                )
             )
-        )
+        directory.extend(CONTEXT_GROUP.pack(caller, begin, len(rows)))
+    directory.extend(bytes(CONTEXT_GROUP.size))
     rows.extend(bytes(CONTEXT_RECORD.size))
-    return bytes(rows), bytes(pool)
+    return bytes(rows), bytes(pool), bytes(directory)
 
 
 def compile_glyphs(glyphs: dict[str, Glyph]) -> bytes:

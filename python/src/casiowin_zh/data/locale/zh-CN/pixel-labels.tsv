@@ -5,3 +5,7 @@ caller	x	y	source_hex	translation	align
 800EF1F0	0	24	2055707065723d00	上限=	right
 800EF1F0	0	16	4c66743d00	左式=	right
 800EF1F0	0	24	5267743d00	右式=	right
+800EF1F0	0	4	45713a00	式:	right
+800EFEB4	0	4	45713a00	式:	right
+800EF1F0	0	20	204c6f7765723d00	下限=	right
+800EF1F0	0	28	2055707065723d00	上限=	right

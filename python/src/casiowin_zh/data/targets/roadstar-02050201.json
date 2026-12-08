@@ -3,7 +3,7 @@
   "font_version": "2026.11.10",
   "font_sha256": "9c1b28c87533ec5628bde1a66ef776ab6cf3a3caa05dcf6012424dabed2d2ed7",
   "message_count": 41,
-  "glyph_count": 379,
+  "glyph_count": 396,
   "resource_sha256": "3c687cd5a4a0889b00d4b3b69343b0db0784435fc6370500d5de0fa9d376160f",
   "ranges": [
     {
@@ -53,18 +53,18 @@
     },
     {
       "offset": 2256896,
-      "length": 536,
-      "before_sha256": "d07e7009e4ad6a198a90f56468f8c96e2fd6bc7f6abf21d5ef20582ad7aae82b"
+      "length": 564,
+      "before_sha256": "b4fb93deed88c91fdf6f1d79e1b9753166308c9fb91131c68dba4315e5e88387"
     },
     {
       "offset": 2257920,
-      "length": 15136,
-      "before_sha256": "cc825129569aa262e42cfc8773b47915bae8e27e61afd7051181fc0e478a5a76"
+      "length": 12456,
+      "before_sha256": "a26aaa888c7d881972b35dd15966041dc3861e0b0c71d9506f26b0bfcb229f48"
     },
     {
       "offset": 2273280,
-      "length": 13267,
-      "before_sha256": "a68f8cada34b748e8b5aa6a216bd4f8918e59769559cf8a0e5adb6a51193c01b"
+      "length": 14592,
+      "before_sha256": "2c70fbe83c512fca3b332e3101f5c24679a40e667190c86f1b8d4c47ffe5591d"
     },
     {
       "offset": 2240512,
@@ -73,8 +73,8 @@
     },
     {
       "offset": 2241536,
-      "length": 3800,
-      "before_sha256": "672fbb5e4f5dd8cf0ece381fda3b71367cc56d3ada57cac75d3ec3dd6117935a"
+      "length": 3970,
+      "before_sha256": "8c046aeb2fbafd4cb8b7387e621b89b98d91b4bb765234a939e89d9f0dff1594"
     },
     {
       "offset": 2245632,
@@ -113,8 +113,13 @@
     },
     {
       "offset": 2251520,
-      "length": 624,
-      "before_sha256": "a4564ed5148060186d107ec763ec916fcf7b7f011e34e909e556bf1a847e8919"
+      "length": 688,
+      "before_sha256": "631146c1eaa9f8d53fc3dbe16218a4217a429d5dc294e39c4aa18e1734744ac6"
+    },
+    {
+      "offset": 2252800,
+      "length": 2224,
+      "before_sha256": "77e0ce7c06d7c022166c73da24ec2aebc4a608e373ceead258b5a6ff2a55f881"
     },
     {
       "offset": 2424824,
@@ -169,17 +174,18 @@
     576
   ],
   "translation_database_count": 80,
-  "dynamic_rule_count": 945,
-  "dynamic_record_version": 4,
-  "scoped_glyph_count": 195,
+  "dynamic_rule_count": 1037,
+  "dynamic_record_version": 5,
+  "scoped_glyph_count": 212,
   "two_field_rules": 102,
   "dynamic_grid": true,
   "context_menu": true,
   "version": "0.26",
   "base_version": "0.25",
-  "menu_count": 599,
-  "menu_sha256": "382697f960b9a9892503880e27901ecf67b3ff65c1f333110bfc25547ca12f4c",
-  "firmware_sha256": "a2efbaf4b98c6d2c118474c7c00b5b1272997b5707ec1f7abda22cf56c027724",
+  "menu_count": 601,
+  "menu_sha256": "21880a6c7cf1bd8a69f386b6b17d30d061aacdf452d703c17bc25708bc453242",
+  "firmware_sha256": "ac0ae506e1af020f3dbdfecfde97d831df52b1af30e18c88b2d4a6849ec31fab",
   "glyph_record_version": 2,
-  "pixel_label_count": 6
+  "pixel_label_count": 10,
+  "context_directory_count": 277
 }

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from casiowin_zh.bitmap import main_menu, menu_icon
 from casiowin_zh.catalog import (
+    CONTEXT_GROUP_LIMIT,
     CONTEXT_POOL_LIMIT,
     LOCALE,
     TARGET,
@@ -38,6 +39,7 @@ from casiowin_zh.native import (
 )
 from casiowin_zh.renderer import (
     BASE,
+    CONTEXT_DIRECTORY,
     CONTEXT_TEXT,
     PIXEL_LABEL_CODE,
     context_code,
@@ -56,12 +58,12 @@ CHECKSUM = 0x24FFF8
 OS_SHA256 = "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da"
 BOOT_SHA256 = "3d2d463ad7bd912e9a87b9303ad59f2ac610259273ae592996f0b288aa29a837"
 LANG_SHA256 = "3c687cd5a4a0889b00d4b3b69343b0db0784435fc6370500d5de0fa9d376160f"
-MENU_SHA256 = "382697f960b9a9892503880e27901ecf67b3ff65c1f333110bfc25547ca12f4c"
-PATCHED_FIRMWARE_SHA256 = "a2efbaf4b98c6d2c118474c7c00b5b1272997b5707ec1f7abda22cf56c027724"
+MENU_SHA256 = "21880a6c7cf1bd8a69f386b6b17d30d061aacdf452d703c17bc25708bc453242"
+PATCHED_FIRMWARE_SHA256 = "ac0ae506e1af020f3dbdfecfde97d831df52b1af30e18c88b2d4a6849ec31fab"
 ALLOWED_SECTORS = frozenset({0x60000, 0x80000, 0x140000, 0x220000, 0x240000})
 
 
-MANIFEST_SHA256 = "ab00da0a28b562476d4d3242148e62e4d4f5a5a25b024b6a6ea5573382b5af87"
+MANIFEST_SHA256 = "5d8d61af29f1a1f5c24d73c00119c54ac92f030d5f949f3117d5569450a1717e"
 
 
 @dataclass(frozen=True)
@@ -144,6 +146,7 @@ SLOTS = {
     0x14BF30: 12,
     PIXEL_LABEL_CODE: 0x500,
     0x14BE42: 10,
+    CONTEXT_DIRECTORY: CONTEXT_GROUP_LIMIT,
     0x227000: 0x400,
     0x227400: 0x3C00,
     0x22B000: CONTEXT_POOL_LIMIT,
@@ -227,7 +230,7 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
     language, matches, table_len = build_language(rom, ids, messages, glyphs)
     menu = build_menu(rom, locale, glyphs)
     header, table, icons = main_menu(rom, main, glyphs)
-    records, pool = compile_context(rules, glyphs)
+    records, pool, directory = compile_context(rules, glyphs)
     pixel_labels = load_pixel_labels(locale / "pixel-labels.tsv")
     pixel_table, pixel_pool = compile_pixel_labels(
         pixel_labels, glyphs, BASE + CONTEXT_TEXT + len(pool)
@@ -253,6 +256,7 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
             table_len, tuple(sorted({label.caller for label in pixel_labels})), pixel_table
         ),
         0x14BE42: bytes.fromhex("d001402b0009") + struct.pack(">I", 0x80227000),
+        CONTEXT_DIRECTORY: directory,
         0x227000: context_code(table_len),
         0x227400: records,
         0x22B000: pool,
@@ -275,6 +279,8 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         fixed_grid_entries=len(ids),
         translation_database_count=len(messages),
         dynamic_rule_count=len(rules),
+        dynamic_record_version=5,
+        context_directory_count=len({rule.caller for rule in rules}),
         pixel_label_count=len(pixel_labels),
         scoped_glyph_count=sum(g.scope == "context" for g in glyphs.values()),
         two_field_rules=sum(bool(r.secondary_translation) for r in rules),

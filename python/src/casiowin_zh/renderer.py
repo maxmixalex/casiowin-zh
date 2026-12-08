@@ -31,6 +31,7 @@ MENU_TABLE = 0x225300
 MENU_BITMAPS = 0x225400
 SEL_CODE = 0x225900
 SEL_BITS = 0x225A00
+CONTEXT_DIRECTORY = 0x226000
 CONTEXT_CODE = 0x227000
 CONTEXT_RECORDS = 0x227400
 CONTEXT_TEXT = 0x22B000
@@ -443,25 +444,39 @@ def context_code(table_len: int) -> bytes:
     emit(0x6953)
     emit(0x6A63)
     emit(0xB2A)
-    literal(12, BASE + CONTEXT_RECORDS)
-    label("record")
-    emit(0x60C2)
+    literal(12, BASE + CONTEXT_DIRECTORY)
+    label("group")
+    emit(0x60C2)  # caller address
     emit(0x2008)
     branch("bt", "notfound")
     emit(0x30B0)
-    branch("bf", "next")
-    emit(0x84C8)
+    branch("bt", "group_found")
+    emit(0x7C08)
+    branch("bra", "group")
+    emit(0x9)
+    label("group_found")
+    emit(0x85C2)  # begin byte offset
+    emit(0x610D)
+    emit(0x85C3)  # exclusive end byte offset
+    emit(0x6B0D)
+    literal(12, BASE + CONTEXT_RECORDS)
+    emit(0x3BCC)  # r11 = exclusive end pointer
+    emit(0x3C1C)  # r12 = first record
+    label("record")
+    emit(0x3CB2)  # cmp/hs r11,r12
+    branch("bt", "notfound")
+    emit(0x84C4)  # x
     emit(0x600C)
     literal(1, CURSOR)
     emit(0x6210)
     emit(0x622C)
     emit(0x3020)
     branch("bf", "next")
-    emit(0x84C9)
+    emit(0x84C5)  # bound
     emit(0x600C)
     emit(0x30A0)
     branch("bf", "next")
-    emit(0x85C2)  # pattern offset at +4, unsigned halfword
+    emit(0x85C0)  # pattern offset at +0, unsigned halfword
     emit(0x610D)
     literal(0, BASE + CONTEXT_TEXT)
     emit(0x310C)
@@ -509,7 +524,7 @@ def context_code(table_len: int) -> bytes:
     branch("bra", "compare")
     emit(0x9)
     label("next")
-    emit(0x7C10)  # 16-byte context record
+    emit(0x7C0C)  # 12-byte context record
     branch("bra", "record")
     emit(0x9)
     label("notfound")
@@ -531,7 +546,7 @@ def context_code(table_len: int) -> bytes:
     emit(0x6DDD)
 
     def draw_field(first: bool = True) -> None:
-        st, en = (0x84CA, 0x84CB) if first else (0x84CE, 0x84CF)
+        st, en = (0x84C6, 0x84C7) if first else (0x84CA, 0x84CB)
         tag = "normal1" if first else "normal2"
         literal(1, CURSOR)
         emit(st)
@@ -558,7 +573,7 @@ def context_code(table_len: int) -> bytes:
         emit(0x655C)
         emit(0x4508)
         emit(0x4500)
-        emit(0x85C3 if first else 0x85C6)  # translated string offset
+        emit(0x85C1 if first else 0x85C4)  # translated string offset
         emit(0x660D)
         literal(0, BASE + CONTEXT_TEXT)
         emit(0x360C)
@@ -573,7 +588,7 @@ def context_code(table_len: int) -> bytes:
         emit(0x9)
 
     draw_field()
-    emit(0x85C6)
+    emit(0x85C4)
     emit(0x2008)
     branch("bt", "done")
     draw_field(False)

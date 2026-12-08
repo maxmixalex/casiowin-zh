@@ -17,6 +17,8 @@ from casiowin_zh.build import (
     require_rom,
 )
 from casiowin_zh.catalog import (
+    CONTEXT_GROUP,
+    CONTEXT_GROUP_LIMIT,
     CONTEXT_POOL_LIMIT,
     CONTEXT_RECORD,
     CONTEXT_RECORD_LIMIT,
@@ -42,8 +44,8 @@ from casiowin_zh.native import COUNTS, OFFSETS, read_native, sha256
 class BuildTest(unittest.TestCase):
     def test_menu_catalog(self) -> None:
         catalog = load_menus()
-        self.assertEqual(len(catalog), 599)
-        self.assertEqual(len({row.index for row in catalog}), 599)
+        self.assertEqual(len(catalog), 601)
+        self.assertEqual(len({row.index for row in catalog}), 601)
         glyphs = load_glyphs()
         self.assertTrue(all(c in glyphs for row in catalog for c in row.translation))
         by_id = {row.index: row.translation for row in catalog}
@@ -64,24 +66,27 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(by_id[968], "列尾")
         self.assertEqual(by_id[969], "行尾")
         self.assertEqual(by_id[1000], "主储")
+        self.assertEqual(by_id[309], "符号")
+        self.assertEqual(by_id[1042], "类别")
         for first, second in ((8, 461), (9, 462), (21, 455), (22, 456), (26, 443), (30, 432)):
             self.assertEqual(by_id[first], by_id[second])
 
     def test_message_inventory(self) -> None:
         glyphs = load_glyphs()
         self.assertEqual(len(load_object(LOCALE / "messages.json")), 80)
-        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 379)
-        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 195)
+        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 396)
+        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 212)
 
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 945)
+        self.assertEqual(len(rules), 1037)
         self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 102)
-        records, pool = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 15136)
-        self.assertEqual(len(pool), 13209)
-        self.assertEqual(len(compile_glyphs(glyphs)), 3800)
+        records, pool, directory = compile_context(rules, glyphs)
+        self.assertEqual(len(records), 12456)
+        self.assertEqual(len(directory), 2224)
+        self.assertEqual(len(pool), 14534)
+        self.assertEqual(len(compile_glyphs(glyphs)), 3970)
 
     def test_setup_digit_fields_preserve_original_digit(self) -> None:
         rules = load_context()
@@ -211,37 +216,62 @@ class BuildTest(unittest.TestCase):
     def test_compact_context_round_trip(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        records, pool = compile_context(rules, glyphs)
-        self.assertEqual(CONTEXT_RECORD.size, 16)
+        records, pool, directory = compile_context(rules, glyphs)
+        self.assertEqual(CONTEXT_RECORD.size, 12)
+        self.assertEqual(CONTEXT_GROUP.size, 8)
         self.assertEqual(records[-CONTEXT_RECORD.size :], bytes(CONTEXT_RECORD.size))
-        for index, rule in enumerate(rules):
-            caller, pattern, first, x, bound, start, end, second, s_start, s_end = (
-                CONTEXT_RECORD.unpack_from(records, index * CONTEXT_RECORD.size)
-            )
-            self.assertEqual(
-                (caller, x, bound, start, end, s_start, s_end),
-                (
-                    rule.caller,
-                    rule.x,
-                    rule.bound,
-                    rule.start,
-                    rule.end,
-                    rule.secondary_start,
-                    rule.secondary_end,
-                ),
-            )
-            self.assertGreater(pattern, 0)
-            self.assertEqual(pool[pattern : pattern + len(rule.pattern)], rule.pattern)
-            text = encode_text(rule.translation, glyphs, context=True)
-            self.assertGreater(first, 0)
-            self.assertEqual(pool[first : first + len(text)], text)
-            if rule.secondary_translation:
-                text = encode_text(rule.secondary_translation, glyphs, context=True)
-                self.assertGreater(second, 0)
-                self.assertEqual(pool[second : second + len(text)], text)
-            else:
-                self.assertEqual(second, 0)
-        self.assertEqual(compile_context(rules, glyphs), (records, pool))
+        self.assertEqual(directory[-CONTEXT_GROUP.size :], bytes(CONTEXT_GROUP.size))
+        callers = sorted({rule.caller for rule in rules})
+        previous_end = 0
+        for group_index, expected_caller in enumerate(callers):
+            caller, begin, end = CONTEXT_GROUP.unpack_from(directory, group_index * CONTEXT_GROUP.size)
+            self.assertEqual(caller, expected_caller)
+            self.assertEqual(begin, previous_end)
+            expected = [rule for rule in rules if rule.caller == caller]
+            self.assertEqual(end - begin, len(expected) * CONTEXT_RECORD.size)
+            for index, rule in enumerate(expected):
+                pattern, first, x, bound, start, stop, second, s_start, s_end = (
+                    CONTEXT_RECORD.unpack_from(records, begin + index * CONTEXT_RECORD.size)
+                )
+                self.assertEqual(
+                    (x, bound, start, stop, s_start, s_end),
+                    (rule.x, rule.bound, rule.start, rule.end, rule.secondary_start, rule.secondary_end),
+                )
+                self.assertGreater(pattern, 0)
+                self.assertEqual(pool[pattern : pattern + len(rule.pattern)], rule.pattern)
+                text = encode_text(rule.translation, glyphs, context=True)
+                self.assertGreater(first, 0)
+                self.assertEqual(pool[first : first + len(text)], text)
+                if rule.secondary_translation:
+                    text = encode_text(rule.secondary_translation, glyphs, context=True)
+                    self.assertGreater(second, 0)
+                    self.assertEqual(pool[second : second + len(text)], text)
+                else:
+                    self.assertEqual(second, 0)
+            previous_end = end
+        self.assertEqual(previous_end, len(records) - CONTEXT_RECORD.size)
+        self.assertEqual(compile_context(rules, glyphs), (records, pool, directory))
+
+    def test_context_directory_capacity_and_precedence(self) -> None:
+        glyphs = load_glyphs()
+        rule = load_context()[0]
+        capacity = CONTEXT_GROUP_LIMIT // CONTEXT_GROUP.size - 1
+        self.assertEqual(capacity, 511)
+        groups = [replace(rule, caller=0x80010000 + i * 2) for i in range(capacity)]
+        _, _, directory = compile_context(groups, glyphs)
+        self.assertEqual(len(directory), CONTEXT_GROUP_LIMIT)
+        with self.assertRaisesRegex(ValueError, "caller directory"):
+            compile_context([*groups, replace(rule, caller=0x80020000)], glyphs)
+        # Interleaving other callers must not change same-caller match precedence.
+        first = replace(rule, caller=0x80010000, pattern=b"Tail:Central\0")
+        generic = replace(first, pattern=b"Tail:\x02")
+        other = replace(first, caller=0x80020000)
+        records, pool, directory = compile_context([first, other, generic], glyphs)
+        caller, begin, end = CONTEXT_GROUP.unpack_from(directory)
+        self.assertEqual((caller, begin, end), (first.caller, 0, 2 * CONTEXT_RECORD.size))
+        for i, expected in enumerate((first, generic)):
+            offset = CONTEXT_RECORD.unpack_from(records, i * CONTEXT_RECORD.size)[0]
+            self.assertEqual(pool[offset : offset + len(expected.pattern)], expected.pattern)
 
     def test_compact_glyph_round_trip(self) -> None:
         glyphs = load_glyphs()
@@ -263,11 +293,12 @@ class BuildTest(unittest.TestCase):
         glyphs = load_glyphs()
         rule = rules[0]
         capacity = CONTEXT_RECORD_LIMIT // CONTEXT_RECORD.size - 1
-        self.assertEqual(capacity, 959)
+        self.assertEqual(capacity, 1279)
         synthetic = [
             replace(rule, pattern=f"UNIQUE-FIELD-{i:04d}-END".encode() + b"\0") for i in range(750)
         ]
-        records, pool = compile_context(synthetic, glyphs)
+        records, pool, directory = compile_context(synthetic, glyphs)
+        self.assertLessEqual(len(directory), CONTEXT_GROUP_LIMIT)
         self.assertLessEqual(len(records), CONTEXT_RECORD_LIMIT)
         self.assertGreater(len(pool), 0x3000)
         self.assertLessEqual(len(pool), CONTEXT_POOL_LIMIT)
@@ -323,7 +354,7 @@ class BuildTest(unittest.TestCase):
             for glyph in glyphs.values()
             if glyph.code is not None and 0xE6C0 <= glyph.code <= 0xE6DE
         ]
-        self.assertEqual(len(extra), 22)
+        self.assertEqual(len(extra), 31)
         self.assertTrue(all(glyph.scope == "context" for glyph in extra))
 
     def test_matrix_and_vector_wildcards(self) -> None:
@@ -346,7 +377,7 @@ class BuildTest(unittest.TestCase):
         glyphs = load_glyphs()
         base = 0x8022B000
         table, pool = compile_pixel_labels(rules, glyphs, base)
-        self.assertEqual(len(rules), 6)
+        self.assertEqual(len(rules), 10)
         self.assertEqual(len(table), (len(rules) + 1) * PIXEL_RECORD.size)
         self.assertEqual(table[-PIXEL_RECORD.size :], bytes(PIXEL_RECORD.size))
         for index, rule in enumerate(rules):
@@ -378,6 +409,22 @@ class BuildTest(unittest.TestCase):
             path.write_text(header + entry.replace("式:", "方程求解"), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "pixel label"):
                 load_pixel_labels(path)
+
+    def test_catalog_category_fields(self) -> None:
+        rules = load_context()
+        for caller in (0x80092A54, 0x80092A60):
+            categories = [rule for rule in rules if rule.caller == caller]
+            self.assertEqual(len(categories), 13)
+            for digit, rule in enumerate(categories, 1):
+                self.assertTrue(rule.pattern.startswith(f"{digit:2}:".encode()))
+                self.assertEqual((rule.x, rule.bound, rule.start, rule.end), (0, 21, 3, 21))
+
+    def test_solver_labels_follow_tall_formula(self) -> None:
+        rules = load_pixel_labels()
+        for rule in rules:
+            if rule.y in (4, 20, 28):
+                self.assertIn(replace(rule, y=rule.y - 4), rules)
+        self.assertEqual(sum(rule.y in (4, 20, 28) for rule in rules), 4)
 
     def test_spreadsheet_fields_preserve_references(self) -> None:
         rules = load_context()
@@ -429,11 +476,12 @@ class BuildTest(unittest.TestCase):
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 945)
-        self.assertEqual(recipe["menu_count"], 599)
-        self.assertEqual(recipe["dynamic_record_version"], 4)
+        self.assertEqual(recipe["dynamic_rule_count"], 1037)
+        self.assertEqual(recipe["menu_count"], 601)
+        self.assertEqual(recipe["dynamic_record_version"], 5)
+        self.assertEqual(recipe["context_directory_count"], 277)
         self.assertEqual(recipe["glyph_record_version"], 2)
-        self.assertEqual(recipe["pixel_label_count"], 6)
+        self.assertEqual(recipe["pixel_label_count"], 10)
         self.assertNotIn("xor_hex", TARGET.read_text(encoding="utf-8"))
 
     def test_source_label_changes_bitmap(self) -> None:

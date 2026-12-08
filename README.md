@@ -7,8 +7,8 @@ Simplified Chinese localization for CASIOWIN on monochrome SH4A graphing calcula
 ## Compatibility
 
 The supported target is the verified Roadstar fx-9860GII SD SH4A, OS 02.05.0201.
-The locale includes 599 menu labels, 41 active system messages, 945 contextual
-translation rules and six exact pixel-print label rules. No input method, BASIC encoding extension or emulator is bundled.
+The locale includes 601 menu labels, 41 active system messages, 1037 contextual
+translation rules and ten exact pixel-print label rules. No input method, BASIC encoding extension or emulator is bundled.
 
 **SDK installer candidate, not a hardware release.** The optional `ZHINST.G1A` restores the Chinese install/removal workflow. The default `ZHCHK.G1A` remains read-only. Writing tests run only on disposable Emu98 flash images; emulator results do not establish physical-device safety. Never flash generated virtual images onto hardware.
 

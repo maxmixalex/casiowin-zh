@@ -172,6 +172,7 @@ id	source	translation
 305	MASS	质量
 306	STYL	线型
 307	DIM	维数
+309	SYBL	符号
 311	MAN	手动
 321	SIML	联立
 322	POLY	多项
@@ -550,6 +551,7 @@ id	source	translation
 1031	NOTE	注释
 1032	HIDE	隐藏
 1041	Alway	常亮
+1042	CTGY	类别
 1043	Ref	阶梯
 1044	Rref	简阶
 1045	DEPR	折旧

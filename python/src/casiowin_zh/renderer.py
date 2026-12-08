@@ -65,7 +65,13 @@ def guard(a: Assembler, table_len: int, fallback: str) -> None:
         branch("bf", fallback)
 
 
-def pixel_painter(table_len: int, dynamic_text_len: int = 0) -> bytes:
+def pixel_painter(
+    table_len: int,
+    dynamic_text_len: int = 0,
+    mini_text_start: int = 0,
+    mini_trailer_start: int = 0,
+    mini_glyph_start: int = 0,
+) -> bytes:
     a = Assembler(BASE + CODE)
     emit = a.op
     branch = a.branch
@@ -101,6 +107,44 @@ def pixel_painter(table_len: int, dynamic_text_len: int = 0) -> bytes:
     emit(0x8461)
     emit(0x600C)
     emit(0x220B)
+    if mini_text_start:
+        # Mini text is pointer-scoped to the verified auxiliary G1L trailer.
+        # Its own six-row glyph bank does not affect body or menu rendering.
+        literal(0, mini_text_start)
+        emit(0x303C)
+        emit(0x3C02)
+        branch("bf", "normal_bank")
+        literal(0, table_len)
+        emit(0x303C)
+        emit(0x3C02)
+        branch("bt", "fallback")
+        literal(0, mini_trailer_start)
+        emit(0x303C)
+        emit(0x6002)
+        literal(1, 0x5A484D31)
+        emit(0x3010)
+        branch("bf", "fallback")
+        literal(1, mini_glyph_start)
+        emit(0x313C)
+        literal(0, mini_text_start)
+        emit(0x330C)
+        label("mini_lookup")
+        emit(0x3132)
+        branch("bt", "fallback")
+        emit(0x6011)
+        emit(0x600D)
+        emit(0x2008)
+        branch("bt", "fallback")
+        emit(0x3020)
+        branch("bt", "draw")
+        emit(0x710A)
+        branch("bra", "mini_lookup")
+        emit(0x9)
+        label("normal_bank")
+        literal(0, mini_trailer_start)
+        emit(0x303C)
+        emit(0x3C02)
+        branch("bt", "fallback")
     literal(1, BASE + GLYPH)
     label("lookup")
     emit(0x6311)
@@ -128,9 +172,7 @@ def pixel_painter(table_len: int, dynamic_text_len: int = 0) -> bytes:
     branch("bf", "fallback")
     literal(0, BASE + CONTEXT_TEXT + dynamic_text_len)
     emit(0x3C02)
-    branch("bt", "fallback")
-    branch("bra", "draw")
-    emit(0x9)
+    branch("bf", "draw")
     label("fallback")
     literal(0, DRAW)
     emit(0x402B)

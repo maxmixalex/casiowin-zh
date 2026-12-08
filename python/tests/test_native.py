@@ -21,6 +21,23 @@ class NativeTest(unittest.TestCase):
             unpack_resource(wrap_resource(pack_native(entries, "message")), "message"), entries
         )
 
+    def test_message_trailer_requires_exact_opt_in(self) -> None:
+        entries: Entries = [b"Chinese\0"] + [None] * 1049
+        extra = b"\0\0ZHM1\0\0\0\x08"
+        data = wrap_resource(pack_native(entries, "message") + extra)
+        with self.assertRaisesRegex(ValueError, "trailing"):
+            unpack_resource(data, "message")
+        with self.assertRaisesRegex(ValueError, "trailing"):
+            unpack_resource(data, "message", expected_trailer=extra[:-1])
+        self.assertEqual(unpack_resource(data, "message", expected_trailer=extra), entries)
+        menus: Entries = [b"Chinese\0"] + [None] * 1118
+        with self.assertRaisesRegex(ValueError, "trailing"):
+            unpack_resource(
+                wrap_resource(pack_native(menus, "menu") + extra),
+                "menu",
+                expected_trailer=extra,
+            )
+
     def test_offset_alias_rejected(self) -> None:
         payload = bytearray(pack_native([b"Chinese\0", b"A\0"], "message"))
         struct.pack_into(">H", payload, 16, 0)

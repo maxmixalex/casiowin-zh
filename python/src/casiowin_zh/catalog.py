@@ -53,8 +53,7 @@ class ContextRule:
             (self.x, self.bound, self.start, self.end) == (0, 21, 16, 19)
             and not self.secondary_translation
             and any(
-                self.pattern
-                == prefix + b"\x01\x01M\x01\x01D\x01\x01\x01\x01Y(" + weekday + b")\0"
+                self.pattern == prefix + b"\x01\x01M\x01\x01D\x01\x01\x01\x01Y(" + weekday + b")\0"
                 and self.translation == "周" + han
                 for prefix in prefixes.get(self.caller, ())
                 for weekday, han in zip(weekdays, "一二三四五六日", strict=True)
@@ -129,7 +128,7 @@ def load_glyphs(path: Path = LOCALE / "glyphs.json") -> dict[str, Glyph]:
         code = rec["code"]
         scope = text_value(rec["scope"])
         rows = bytes.fromhex(text_value(rec["rows"]))
-        if len(char) != 1 or ord(char) < 128 or scope not in {"message", "context", "menu"}:
+        if len(char) != 1 or ord(char) < 128 or scope not in {"message", "context", "menu", "help"}:
             raise ValueError(f"Invalid glyph {char!r}")
         if len(rows) != 8 or rows[-1] or any(r & 1 for r in rows) or not any(rows):
             raise ValueError(f"Invalid native bitmap for {char!r}")
@@ -324,14 +323,21 @@ def compile_pixel_labels(
     return bytes(table), bytes(strings)
 
 
-def encode_text(text: str, glyphs: dict[str, Glyph], *, context: bool = False) -> bytes:
+def encode_text(
+    text: str, glyphs: dict[str, Glyph], *, context: bool = False, help_text: bool = False
+) -> bytes:
     encoded = bytearray()
     for char in text:
         if 32 <= ord(char) <= 126:
             encoded.extend(char.encode("ascii"))
             continue
         glyph = glyphs.get(char)
-        if glyph is None or glyph.code is None or (glyph.scope == "context" and not context):
+        if (
+            glyph is None
+            or glyph.code is None
+            or (glyph.scope == "context" and not context)
+            or (glyph.scope == "help" and not help_text)
+        ):
             raise ValueError(f"No eligible text glyph for {char!r}")
         encoded.extend(glyph.code.to_bytes(2, "big"))
     return bytes(encoded) + b"\0"
@@ -437,7 +443,7 @@ def compile_glyphs(glyphs: dict[str, Glyph]) -> tuple[bytes, bytes]:
     table = bytearray()
     for char in sorted(glyphs):
         glyph = glyphs[char]
-        if glyph.code is not None:
+        if glyph.code is not None and glyph.scope != "help":
             table.extend(struct.pack(">H", glyph.code))
             table.extend(glyph.rows[:7])
             table.append(int(glyph.scope == "context"))

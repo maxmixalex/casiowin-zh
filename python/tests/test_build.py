@@ -114,8 +114,9 @@ class BuildTest(unittest.TestCase):
     def test_message_inventory(self) -> None:
         glyphs = load_glyphs()
         self.assertEqual(len(load_object(LOCALE / "messages.json")), 80)
-        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 453)
+        self.assertEqual(sum(g.code is not None and g.scope != "help" for g in glyphs.values()), 453)
         self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 269)
+        self.assertEqual(sum(g.scope == "help" for g in glyphs.values()), 106)
 
     def test_context_tables(self) -> None:
         rules = load_context()
@@ -378,7 +379,7 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(GLYPH_RECORD_SIZE, 10)
         expected = []
         for _, glyph in sorted(glyphs.items()):
-            if glyph.code is not None:
+            if glyph.code is not None and glyph.scope != "help":
                 expected.append(
                     glyph.code.to_bytes(2, "big")
                     + glyph.rows[:7]
@@ -389,7 +390,7 @@ class BuildTest(unittest.TestCase):
         self.assertLessEqual(len(extension), GLYPH_EXTENSION_LIMIT)
 
     def test_glyph_bank_capacity_and_termination(self) -> None:
-        glyph = next(g for g in load_glyphs().values() if g.code is not None)
+        glyph = next(g for g in load_glyphs().values() if g.code is not None and g.scope != "help")
         capacity = GLYPH_PRIMARY_CAPACITY + GLYPH_EXTENSION_CAPACITY
         self.assertEqual(capacity, 560)
         synthetic = {chr(0x4E00 + i): replace(glyph, code=0xE521 + i) for i in range(capacity)}
@@ -638,6 +639,10 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(recipe["glyph_extension_count"], 45)
         self.assertEqual(recipe["pixel_label_count"], 10)
         self.assertEqual(recipe["raw_menu_count"], 34)
+        self.assertEqual(recipe["help_document_count"], 14)
+        self.assertEqual(recipe["help_line_count"], 359)
+        self.assertEqual(recipe["mini_glyph_count"], 350)
+        self.assertEqual(recipe["help_only_glyph_count"], 106)
         self.assertNotIn("xor_hex", TARGET.read_text(encoding="utf-8"))
 
     def test_source_label_changes_bitmap(self) -> None:

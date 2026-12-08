@@ -89,7 +89,7 @@ def wrap_resource(payload: bytes) -> bytes:
     return bytes(value ^ 255 for value in header) + payload
 
 
-def unpack_resource(data: bytes, kind: Kind) -> Entries:
+def unpack_resource(data: bytes, kind: Kind, *, expected_trailer: bytes = b"") -> Entries:
     if len(data) < HEADER_SIZE:
         raise ValueError("Truncated resource container")
     header = bytes(value ^ 255 for value in data[:HEADER_SIZE])
@@ -103,6 +103,6 @@ def unpack_resource(data: bytes, kind: Kind) -> Entries:
     ):
         raise ValueError("Invalid resource container")
     entries, end = read_native(data, HEADER_SIZE, kind, COUNTS[kind])
-    if end != size:
+    if (expected_trailer and kind != "message") or data[end:] != expected_trailer:
         raise ValueError("Unexpected trailing resource data")
     return entries

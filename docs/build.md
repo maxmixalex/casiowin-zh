@@ -372,8 +372,8 @@ settings, seven sampling modes, built-in sensor lists, setup and data lists,
 and configuration dialogs. The regression traverses all 62 entries of the
 three manufacturer lists (43 distinct sensor types) and four acceleration
 subtypes. Manufacturer names, identifiers, user-assigned probe names,
-measurement values and units remain native. Small-font help and preflight
-checklist text and some E-CON3 dynamic softkeys are not yet localized.
+measurement values and units remain native. At this baseline, small-font help and preflight
+checklist text and some E-CON3 dynamic softkeys were not yet localized.
 The bond calculator's separate date rendering path is now covered for every
 weekday in both rows and selection states, preserving date digits and
 punctuation. The additional 133 replay frames include 29 bond-date frames
@@ -414,3 +414,46 @@ frames. An isolated Emu98 native-copy harness checked all 34 translated pointers
 in three slots in Chinese and inactive-language modes, plus 18 unlisted-pointer
 calls, for a total of 222 successful comparisons. These checks do not establish
 physical-device safety or verify real external sensors.
+
+
+### E-CON3 scrolling help and auxiliary language resources
+
+The original native message offset table and all its entries remain unchanged.
+`ZH_CN.G1L` now appends an aligned `ZHM1` auxiliary trailer (9,235 bytes including
+alignment padding). The full file is 30,753 bytes. The compiler explicitly
+verifies the native table round trip and the exact trailer; the normal reader
+continues to reject unexpected trailing bytes. The installer binds the new
+resource length and digest. No extra erase sector is required.
+
+`help-text.json` specifies the four audited mini-print call sites and fourteen
+native help documents by offset and source SHA-256. The original viewer splits
+on pipes or every 30 source bytes. The compiler preserves its line boundaries,
+line order and navigation, mapping each source end index to a translated line.
+The final padded-row drawing call uses a separate terminal record (0xffff),
+since the stock viewer reuses its byte-index register for padding at that call.
+Sixteen native model-name lines are intentionally left untouched. The runtime
+requires the Chinese locale, trailer header and exact native caller/document
+pair, bounded line and text offsets and NUL termination. Unmatched calls use
+the native mini-print wrapper with original coordinates. It does not replace
+the small-font renderer globally or alter the viewer's paging/key logic.
+
+The compact six-row variants are scoped to auxiliary help text pointers. The
+350 variants include 106 help-only glyphs that cannot be encoded into ordinary
+messages or context strings; none consumes a body glyph record. The seven-row
+body and inverse-menu fonts remain unchanged. The firmware code is in the
+existing localization sector. There are still 453 body glyphs, 107 available
+body glyph slots, and 18,852 of 20,480 bytes used in the firmware context pool.
+The auxiliary resource saves body pool growth for lengthy help translations;
+it uses 9,235 additional bytes of user storage. The new G1L and installer
+profile must be built together. These checks do not prove hardware safety.
+
+The opt-in replay suite now has 712 LCD goldens, including entry, scroll, exit
+and last-page checks for the eleven help documents reachable without external
+hardware in the tested configuration. The three other help documents were
+validated by isolated native calls using their audited viewer context. In the
+673-frame baseline comparison, 658 frames were identical; five changed the
+expert/checklist labels and ten changed only the reported storage accounting
+(including the new G1L file length). The 359 translated line records, four
+labels, inactive-language and unknown-caller fallbacks were compared in 395
+isolated native calls. A disposable fixture with the preceding G1L (without
+ZHM1) retained the native mini/help rendering for all three checked screens.

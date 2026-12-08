@@ -1,0 +1,387 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Audited E-CON3 mini-print labels and native scrolling help translations."""
+
+import struct
+from pathlib import Path
+
+from casiowin_zh.assembler import Assembler
+from casiowin_zh.bitmap import menu_glyph
+from casiowin_zh.catalog import (
+    Glyph,
+    encode_text,
+    load_object,
+    object_dict,
+    text_value,
+    text_width,
+)
+from casiowin_zh.native import sha256
+from casiowin_zh.renderer import ACTIVE, BASE, PRINT, guard
+
+MINI_PRINT = 0x14C438
+MINI_CODE = 0x224600
+MINI_LIMIT = 0x200
+MINI_MAGIC = b"ZHM1"
+MINI_TRAILER_LIMIT = 0x3000
+MINI_LABEL = struct.Struct(">IIBBBBH2x")
+HELP_GROUP = struct.Struct(">IHH")
+HELP_LINE = struct.Struct(">HH")
+HELP_CALLERS = (0x801A6866, 0x801A68B0, 0x801A693E)
+HELP_OFFSETS = frozenset(
+    {
+        0x1DCA64,
+        0x1F2D98,
+        0x1F2E99,
+        0x1F3039,
+        0x1F314A,
+        0x1F41BC,
+        0x1F8340,
+        0x1F87F5,
+        0x1F8B98,
+        0x1F8CF1,
+        0x1F9185,
+        0x1F92F9,
+        0x1F9489,
+        0x1F9535,
+    }
+)
+MINI_LABEL_SITES = frozenset(
+    {
+        (0x801BF39E, 0x1F9ED8),
+        (0x801AEF1C, 0x1F3FD0),
+        (0x801AEF26, 0x1F3E1C),
+        (0x801AEF30, 0x1F3E98),
+    }
+)
+
+
+def native_help_lines(source: bytes) -> list[tuple[int, int, bytes]]:
+    """Return (logical line, source end index, rendered source bytes).
+
+    The native viewer splits at a pipe or after 30 bytes. The delimiter itself
+    is consumed; an exact-width line followed by a pipe creates a blank row.
+    The last partial line is terminated by NUL, at index len(source).
+    """
+    result: list[tuple[int, int, bytes]] = []
+    logical = begin = 0
+    for index, value in enumerate(source):
+        if value == 0x7C:
+            result.append((logical, index, source[begin:index]))
+            logical += 1
+            begin = index + 1
+        elif index - begin + 1 == 30:
+            result.append((logical, index, source[begin : index + 1]))
+            begin = index + 1
+    result.append((logical, len(source), source[begin:]))
+    return result
+
+
+def mini_renderer(
+    table_len: int,
+    trailer_base: int,
+    group_base: int,
+    line_base: int,
+    text_base: int,
+    line_bytes: int,
+) -> bytes:
+    """Exact native call sites only; leave all other mini-print calls untouched.
+
+    In the stock E-CON3 scrolling viewer, r9 is its immutable document pointer
+    and r14 is the byte index of the current line terminator. Both registers
+    are callee-saved. Match that pair only at the three audited drawing calls.
+    The viewer continues to own all paging, scrolling, key and return behavior.
+    """
+    a = Assembler(BASE + MINI_CODE)
+    emit, literal, branch, label = a.op, a.lit, a.branch, a.label
+    emit(0x2F46)  # preserve coordinates for every fallback path
+    emit(0x2F56)
+    emit(0x2F76)
+    emit(0x6073)
+    emit(0x8810)
+    branch("bf", "fallback")
+    guard(a, table_len, "fallback")
+    # The stock loader maps G1L data directly. Require our aligned trailer
+    # header before consulting any of the extra resources.
+    emit(0x6133)
+    literal(0, trailer_base)
+    emit(0x310C)
+    emit(0x6012)
+    literal(2, int.from_bytes(MINI_MAGIC, "big"))
+    emit(0x3020)
+    branch("bf", "fallback")
+    emit(0x5011)
+    literal(2, table_len - trailer_base)
+    emit(0x3020)
+    branch("bf", "fallback")
+    emit(0x7108)
+    emit(0x022A)  # sts pr,r2
+    for caller in HELP_CALLERS:
+        literal(0, caller)
+        emit(0x3200)
+        branch("bt", "help")
+    literal(0, group_base)
+    emit(0x330C)
+    label("label_record")
+    emit(0x3132)
+    branch("bt", "fallback")
+    emit(0x6012)
+    emit(0x2008)
+    branch("bt", "fallback")
+    emit(0x3200)
+    branch("bf", "label_next")
+    emit(0x5011)  # source pointer
+    emit(0x3060)
+    branch("bf", "label_next")
+    emit(0x8418)
+    emit(0x600C)
+    emit(0x3040)
+    branch("bf", "label_next")
+    emit(0x8419)
+    emit(0x600C)
+    emit(0x3050)
+    branch("bf", "label_next")
+    emit(0x841A)
+    emit(0x640C)
+    emit(0x841B)
+    emit(0x650C)
+    emit(0x8516)
+    emit(0x600D)
+    branch("bra", "draw")
+    emit(0x9)
+    label("label_next")
+    emit(0x7110)
+    branch("bra", "label_record")
+    emit(0x9)
+    label("fallback")
+    # Reproduce the native PrintMini wrapper including its fifth stack arg.
+    emit(0x67F6)
+    emit(0x65F6)
+    emit(0x64F6)
+    emit(0x4F22)
+    emit(0x2F76)
+    literal(0, BASE + MINI_PRINT + 16)
+    emit(0x400B)
+    emit(0xE7FF)
+    emit(0x7F04)
+    emit(0x4F26)
+    emit(0xB)
+    emit(0x9)
+    label("help")
+    # The native terminal-row call overwrites r14 with the padded width.
+    # Distinguish that call by PR and match the document terminal record.
+    emit(0x67E3)
+    literal(0, HELP_CALLERS[-1])
+    emit(0x3200)
+    branch("bf", "help_index")
+    emit(0xE7FF)
+    emit(0x677D)
+    label("help_index")
+    emit(0x2448)
+    branch("bf", "fallback")
+    emit(0x4515)  # cmp/pl r5
+    branch("bf", "fallback")
+    emit(0xE039)
+    emit(0x3506)
+    branch("bt", "fallback")
+    emit(0x6133)
+    literal(0, group_base)
+    emit(0x310C)
+    literal(0, line_base)
+    emit(0x330C)
+    label("group")
+    emit(0x3132)
+    branch("bt", "fallback")
+    emit(0x6012)
+    emit(0x2008)
+    branch("bt", "fallback")
+    emit(0x3090)
+    branch("bt", "group_found")
+    emit(0x7108)
+    branch("bra", "group")
+    emit(0x9)
+    label("group_found")
+    emit(0x8512)
+    emit(0x620D)
+    emit(0x8513)
+    emit(0x630D)
+    literal(0, line_bytes)
+    emit(0x3306)
+    branch("bt", "fallback")
+    emit(0x6023)
+    emit(0x203B)
+    emit(0xC803)
+    branch("bf", "fallback")
+    # Reload the active resource base after r3 was reused for the end offset.
+    literal(1, ACTIVE)
+    emit(0x6112)
+    literal(0, line_base)
+    emit(0x310C)
+    emit(0x321C)
+    emit(0x331C)
+    label("line")
+    emit(0x3232)
+    branch("bt", "fallback")
+    emit(0x6021)
+    emit(0x600D)
+    emit(0x3070)
+    branch("bt", "line_found")
+    emit(0x7204)
+    branch("bra", "line")
+    emit(0x9)
+    label("line_found")
+    emit(0x8521)
+    emit(0x600D)
+    emit(0x75FF)  # nine 7-pixel rows at y=0,7,...56
+    label("draw")
+    literal(2, table_len - text_base)
+    emit(0x3022)
+    branch("bt", "fallback")
+    literal(1, ACTIVE)
+    emit(0x6112)
+    literal(2, text_base)
+    emit(0x312C)
+    emit(0x301C)
+    emit(0x6103)  # candidate text pointer, keep original r6 until validated
+    literal(2, ACTIVE)
+    emit(0x6222)
+    literal(0, table_len)
+    emit(0x320C)
+    emit(0x6313)
+    label("terminator")
+    emit(0x3322)
+    branch("bt", "fallback")
+    emit(0x6034)
+    emit(0x2008)
+    branch("bf", "terminator")
+    emit(0x6613)
+    emit(0x7F0C)  # discard saved arguments before tail-call
+    literal(0, PRINT)
+    emit(0x402B)
+    emit(0xE700)  # normal pixel text; no change to input or document
+    code = a.finish()
+    if len(code) > MINI_LIMIT:
+        raise ValueError("Mini renderer exceeds its code slot")
+    return code
+
+
+def compile_mini(
+    rom: bytes,
+    path: Path,
+    glyphs: dict[str, Glyph],
+    native_table_len: int,
+) -> tuple[bytes, bytes, int, int, int, int, int]:
+    """Compile pointer-bound labels and help line offsets from verified stock text."""
+    catalog = load_object(path)
+    labels, documents = catalog["labels"], catalog["documents"]
+    if not isinstance(labels, list) or not isinstance(documents, list):
+        raise ValueError("Invalid mini text catalog")
+    pool = bytearray(b"\0")
+    used_glyphs: set[str] = set()
+
+    def intern(text: str) -> int:
+        used_glyphs.update(char for char in text if ord(char) >= 128)
+        encoded = encode_text(text, glyphs, context=True, help_text=True)
+        offset = pool.find(encoded, 1)
+        if offset < 0:
+            offset = len(pool)
+            pool.extend(encoded)
+        if len(pool) > MINI_TRAILER_LIMIT:
+            raise ValueError("Mini text pool exceeds its target allocation")
+        return offset
+
+    def number(value: object) -> int:
+        if type(value) is not int:
+            raise ValueError("Invalid mini coordinate")
+        return value
+
+    def source_at(offset: int, fingerprint: object) -> bytes:
+        end = rom.index(0, offset)
+        source = rom[offset:end]
+        if sha256(source + b"\0") != text_value(fingerprint):
+            raise ValueError("Mini source digest mismatch")
+        return source
+
+    label_table, group_table, line_table = bytearray(), bytearray(), bytearray()
+    seen_labels: set[tuple[int, int]] = set()
+    for item in labels:
+        row = object_dict(item)
+        caller, offset = int(text_value(row["caller"]), 16), int(text_value(row["offset"]), 16)
+        x, y = number(row["x"]), number(row["y"])
+        dx, dy = number(row["draw_x"]), number(row["draw_y"])
+        translation = text_value(row["translation"])
+        site = (caller, offset)
+        if (
+            site not in MINI_LABEL_SITES
+            or site in seen_labels
+            or not 0 <= x < 128
+            or not 0 <= y < 64
+            or not 0 <= dx < 128
+            or not 0 <= dy <= 56
+            or dx + text_width(translation) > 128
+            or not translation
+        ):
+            raise ValueError("Invalid mini label")
+        source_at(offset, row["sha256"])
+        seen_labels.add(site)
+        label_table.extend(MINI_LABEL.pack(caller, BASE + offset, x, y, dx, dy, intern(translation)))
+    if seen_labels != MINI_LABEL_SITES:
+        raise ValueError("Incomplete mini label catalog")
+    label_table.extend(bytes(MINI_LABEL.size))
+    seen_documents: set[int] = set()
+    for item in documents:
+        row = object_dict(item)
+        offset = int(text_value(row["offset"]), 16)
+        if offset not in HELP_OFFSETS or offset in seen_documents:
+            raise ValueError("Unknown or duplicate help document")
+        seen_documents.add(offset)
+        source = source_at(offset, row["sha256"])
+        lines = row["lines"]
+        if not isinstance(lines, list) or len(lines) != len(source.split(b"|")):
+            raise ValueError("Help line inventory mismatch")
+        begin = len(line_table)
+        last = -1
+        for logical, end, native in native_help_lines(source):
+            value = lines[logical]
+            if value is None:
+                continue
+            translation = text_value(value) if logical != last else ""
+            last = logical
+            if text_width(translation) > 128:
+                raise ValueError("Help line exceeds LCD width")
+            if native or translation:
+                line_table.extend(
+                    HELP_LINE.pack(0xFFFF if end == len(source) else end, intern(translation))
+                )
+        group_table.extend(HELP_GROUP.pack(BASE + offset, begin, len(line_table)))
+    if seen_documents != HELP_OFFSETS:
+        raise ValueError("Incomplete help document catalog")
+    group_table.extend(bytes(HELP_GROUP.size))
+    padding = bytes((-native_table_len) % 4)
+    trailer_base = native_table_len + len(padding)
+    group_base = trailer_base + 8 + len(label_table)
+    line_base = group_base + len(group_table)
+    glyph_base = line_base + len(line_table)
+    compact = bytearray()
+    for char in sorted(used_glyphs):
+        glyph = glyphs[char]
+        if glyph.code is None:
+            raise ValueError("Missing coded mini glyph")
+        compact.extend(struct.pack(">H", glyph.code))
+        compact.extend(value << 1 for value in menu_glyph(glyph, 7))
+        compact.extend(bytes(2))
+    compact.extend(bytes(10))
+    text_base = glyph_base + len(compact)
+    data = label_table + group_table + line_table + compact + pool
+    trailer = MINI_MAGIC + struct.pack(">I", len(data) + 8) + data
+    if len(trailer) > MINI_TRAILER_LIMIT:
+        raise ValueError("Mini text data exceeds its target allocation")
+    table_len = trailer_base + len(trailer)
+    code = mini_renderer(table_len, trailer_base, group_base, line_base, text_base, len(line_table))
+    return (
+        code,
+        padding + trailer,
+        text_base,
+        glyph_base,
+        len(used_glyphs),
+        len(documents),
+        len(line_table) // HELP_LINE.size,
+    )

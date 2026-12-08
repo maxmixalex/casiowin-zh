@@ -32,8 +32,10 @@ from casiowin_zh.catalog import (
     text_value,
     text_width,
 )
+from casiowin_zh.mini import MINI_CODE, MINI_LIMIT, MINI_PRINT, compile_mini
 from casiowin_zh.native import (
     COUNTS,
+    HEADER_SIZE,
     OFFSETS,
     pack_native,
     read_native,
@@ -66,13 +68,13 @@ PROTECTED_START = 0x231AA8
 CHECKSUM = 0x24FFF8
 OS_SHA256 = "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da"
 BOOT_SHA256 = "3d2d463ad7bd912e9a87b9303ad59f2ac610259273ae592996f0b288aa29a837"
-LANG_SHA256 = "3c687cd5a4a0889b00d4b3b69343b0db0784435fc6370500d5de0fa9d376160f"
+LANG_SHA256 = "019c5ae922785895e735b7c56fb9f0de9394f0767749bb8a393c41d997c360cf"
 MENU_SHA256 = "bd20339749718bee515dc198d5480f4ec90688823c075db72f5d9e42cb071a52"
-PATCHED_FIRMWARE_SHA256 = "ad969444f7d0026e4802842ef566bd9cc2cbc0cf8a77b37f5c1c6db1b37f9e2f"
+PATCHED_FIRMWARE_SHA256 = "4ac083e3d7a866098e45974a49627f7ef14153bc63a17e357a7978685a3bf369"
 ALLOWED_SECTORS = frozenset({0x60000, 0x80000, 0x140000, 0x220000, 0x240000})
 
 
-MANIFEST_SHA256 = "086afd5fca0c0371538e98068ee6cc123a9e7df3d76b9bf264b076818ba8fbb3"
+MANIFEST_SHA256 = "6ec0deb3da702b198876a6080a7f21d63dc249739d28c4c4d16d5d188e281d1a"
 
 
 @dataclass(frozen=True)
@@ -161,10 +163,12 @@ SLOTS = {
     0x87752: 10,
     RAW_MENU_CODE: 0x500,
     0x22B000: CONTEXT_POOL_LIMIT,
+    MINI_PRINT: 12,
+    MINI_CODE: MINI_LIMIT,
     0x223000: 0x200,
     DATE_CODE: 0x200,
     0x223400: 0x1000,
-    0x224400: 0x400,
+    0x224400: 0x200,
     0x224800: 0x100,
     0x224900: 2,
     GLYPH_EXTENSION: GLYPH_EXTENSION_LIMIT,
@@ -259,6 +263,21 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         date_addresses.append(BASE + CONTEXT_TEXT + offset)
     if len(pool) > CONTEXT_POOL_LIMIT:
         raise ValueError("Combined context and pixel label text pool exceeds its allocation")
+    (
+        mini_code,
+        trailer,
+        mini_text_start,
+        mini_glyph_start,
+        mini_glyphs,
+        help_documents,
+        help_lines,
+    ) = compile_mini(rom, locale / "help-text.json", glyphs, table_len)
+    mini_trailer_start = (table_len + 3) & ~3
+    native_entries = unpack_resource(language, "message")
+    language = wrap_resource(language[HEADER_SIZE:] + trailer)
+    if unpack_resource(language, "message", expected_trailer=trailer) != native_entries:
+        raise ValueError("Extended language round-trip mismatch")
+    table_len += len(trailer)
     stock_menu, _ = read_native(rom, OFFSETS["menu"], "menu", COUNTS["menu"])
     select = stock_menu[56]
     if select is None:
@@ -290,7 +309,11 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         0x87752: bytes.fromhex("d201422b0009") + struct.pack(">I", BASE + RAW_MENU_CODE),
         RAW_MENU_CODE: raw_menu_code(table_len, bytes(raw_table)),
         0x22B000: pool,
-        0x223000: pixel_painter(table_len, len(pool)),
+        MINI_PRINT: bytes.fromhex("d001402b00090009") + struct.pack(">I", BASE + MINI_CODE),
+        MINI_CODE: mini_code,
+        0x223000: pixel_painter(
+            table_len, len(pool), mini_text_start, mini_trailer_start, mini_glyph_start
+        ),
         DATE_CODE: date_code(
             (date_addresses[0], date_addresses[1], date_addresses[2], date_addresses[3])
         ),
@@ -307,7 +330,7 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
     manifest = dict(recipe)
     manifest.update(
         message_count=len(ids),
-        glyph_count=sum(g.code is not None for g in glyphs.values()),
+        glyph_count=sum(g.code is not None and g.scope != "help" for g in glyphs.values()),
         resource_sha256=sha256(language),
         ranges=ranges,
         fixed_grid_entries=len(ids),
@@ -323,6 +346,12 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         two_field_rules=sum(bool(r.secondary_translation) for r in rules),
         menu_count=len(load_menus(locale / "menus.tsv")),
         raw_menu_count=len(raw_menus),
+        mini_label_count=4,
+        mini_trailer_size=len(trailer),
+        mini_glyph_count=mini_glyphs,
+        help_only_glyph_count=sum(g.scope == "help" for g in glyphs.values()),
+        help_document_count=help_documents,
+        help_line_count=help_lines,
         menu_sha256=sha256(menu),
         firmware_sha256=firmware_hash,
     )

@@ -73,6 +73,32 @@ def econ_navigation() -> dict[str, tuple[str, ...]]:
         "wizard-acceleration-next": (*wizard, "F2", "EXE", "DOWN"),
         "bond-default": bond,
     }
+    help_routes = {
+        "main": (*econ, "F6"),
+        "setup-memory": (*setup_list, "F6"),
+        "probe-memory": (*probes, "F6"),
+        "sample-memory": (*econ, "F5", "F2", "F6"),
+        "probe-editor": (*probes, "F1", "F6"),
+        "converter": (*converter, "F6"),
+        "sample-first": (*sample, "F5"),
+        "sample-second": (*sample, "F6", "F5"),
+        "trigger-source": (*trigger, "F6"),
+        "trigger-threshold": (*trigger, "F3", "DOWN", "F6"),
+        "trigger-edge": (*trigger, "F3", "DOWN", "DOWN", "F6"),
+    }
+    for name, route in help_routes.items():
+        result[f"help-{name}"] = route
+        result[f"help-{name}-scroll"] = (*route, *("DOWN",) * 9)
+        result[f"help-{name}-exit"] = (*route, "DOWN", "EXIT")
+    for name in (
+        "setup-memory",
+        "sample-memory",
+        "probe-memory",
+        "probe-editor",
+        "trigger-threshold",
+        "trigger-edge",
+    ):
+        result[f"help-{name}-last"] = (*help_routes[name], *("DOWN",) * 32)
     for day in range(7, 14):
         entry = ("1", "2", "EXE", *str(day), "EXE", "2", "0", "2", "6", "EXE")
         result[f"bond-d1-{day:02}"] = (*bond, *entry)

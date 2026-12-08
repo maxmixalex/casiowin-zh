@@ -29,6 +29,11 @@
     "rows": "407e407c04f40c00",
     "scope": "message"
   },
+  "专": {
+    "code": 58657,
+    "rows": "107c10fe207c0400",
+    "scope": "help"
+  },
   "且": {
     "code": null,
     "rows": "7c447c447c44fe00",
@@ -54,6 +59,11 @@
     "rows": "107c7c10fefe1000",
     "scope": "context"
   },
+  "为": {
+    "code": 58658,
+    "rows": "50107e222a428600",
+    "scope": "help"
+  },
   "主": {
     "code": 59192,
     "rows": "2010fe107c10fe00",
@@ -63,6 +73,26 @@
     "code": 59191,
     "rows": "201444281028c600",
     "scope": "message"
+  },
+  "之": {
+    "code": 58659,
+    "rows": "107c040810609e00",
+    "scope": "help"
+  },
+  "也": {
+    "code": 58660,
+    "rows": "105c74d450423e00",
+    "scope": "help"
+  },
+  "了": {
+    "code": 58661,
+    "rows": "fe04181010103000",
+    "scope": "help"
+  },
+  "事": {
+    "code": 58662,
+    "rows": "10fe54fc16fc3000",
+    "scope": "help"
   },
   "二": {
     "code": 59193,
@@ -89,6 +119,21 @@
     "rows": "10fe44fe8238ce00",
     "scope": "message"
   },
+  "仅": {
+    "code": 58663,
+    "rows": "2e42ca4a44445a00",
+    "scope": "help"
+  },
+  "从": {
+    "code": 58664,
+    "rows": "24242424544a9200",
+    "scope": "help"
+  },
+  "他": {
+    "code": 58665,
+    "rows": "2454de7654525e00",
+    "scope": "help"
+  },
   "付": {
     "code": 59343,
     "rows": "245ec4544c444c00",
@@ -98,6 +143,11 @@
     "code": 59079,
     "rows": "1028d6007c241800",
     "scope": "context"
+  },
+  "以": {
+    "code": 58666,
+    "rows": "84a49484c48c3200",
+    "scope": "help"
   },
   "件": {
     "code": 59197,
@@ -129,6 +179,11 @@
     "rows": "2a5ec84c4c546600",
     "scope": "message"
   },
+  "会": {
+    "code": 58667,
+    "rows": "1028de00fe24fa00",
+    "scope": "help"
+  },
   "传": {
     "code": 59261,
     "rows": "285cc87e505e4200",
@@ -159,15 +214,35 @@
     "rows": "1028fe10fe54b200",
     "scope": "menu"
   },
+  "作": {
+    "code": 58668,
+    "rows": "284ed84e484e4800",
+    "scope": "help"
+  },
+  "使": {
+    "code": 58669,
+    "rows": "287eda5e78487600",
+    "scope": "help"
+  },
   "例": {
     "code": 59354,
     "rows": "3a56de6e5a526600",
     "scope": "context"
   },
+  "供": {
+    "code": 58670,
+    "rows": "547ed4d47e406200",
+    "scope": "help"
+  },
   "侧": {
     "code": 59355,
     "rows": "3a6efe7e7a526a00",
     "scope": "context"
+  },
+  "便": {
+    "code": 58671,
+    "rows": "3e5cdc4858487600",
+    "scope": "help"
   },
   "保": {
     "code": 59307,
@@ -179,10 +254,15 @@
     "rows": "285ec04c405e5e00",
     "scope": "message"
   },
+  "修": {
+    "code": 58672,
+    "rows": "2c74e87668645800",
+    "scope": "help"
+  },
   "倍": {
-    "code": null,
+    "code": 58673,
     "rows": "287ed47e5c545c00",
-    "scope": "menu"
+    "scope": "help"
   },
   "倒": {
     "code": 59053,
@@ -223,6 +303,11 @@
     "code": null,
     "rows": "5cbeaabc9aac9a00",
     "scope": "menu"
+  },
+  "允": {
+    "code": 58674,
+    "rows": "1024fa28284a8e00",
+    "scope": "help"
   },
   "元": {
     "code": 59101,
@@ -279,6 +364,11 @@
     "rows": "287c10fe1028c600",
     "scope": "message"
   },
+  "其": {
+    "code": 58675,
+    "rows": "28fe2838fe00c600",
+    "scope": "help"
+  },
   "具": {
     "code": null,
     "rows": "7c447c44fe00c600",
@@ -289,6 +379,11 @@
     "rows": "10fe92aac6828600",
     "scope": "message"
   },
+  "再": {
+    "code": 58676,
+    "rows": "fe547c54fe444c00",
+    "scope": "help"
+  },
   "写": {
     "code": null,
     "rows": "fea23e20fc041c00",
@@ -298,6 +393,11 @@
     "code": 59028,
     "rows": "881c0c3e8888b600",
     "scope": "context"
+  },
+  "况": {
+    "code": 58677,
+    "rows": "be22223e9494a600",
+    "scope": "help"
   },
   "净": {
     "code": null,
@@ -345,9 +445,9 @@
     "scope": "message"
   },
   "则": {
-    "code": null,
+    "code": 58688,
     "rows": "e2aaeaeae242a600",
-    "scope": "menu"
+    "scope": "help"
   },
   "初": {
     "code": 58942,
@@ -404,6 +504,11 @@
     "rows": "10fe122222428600",
     "scope": "context"
   },
+  "功": {
+    "code": 58689,
+    "rows": "08fe4a4a6aca1600",
+    "scope": "help"
+  },
   "加": {
     "code": 59051,
     "rows": "40fe5a5a5a5abe00",
@@ -415,9 +520,14 @@
     "scope": "message"
   },
   "助": {
-    "code": null,
+    "code": 58690,
     "rows": "745e7656765aea00",
-    "scope": "menu"
+    "scope": "help"
+  },
+  "包": {
+    "code": 58691,
+    "rows": "407eba2a3a203e00",
+    "scope": "help"
   },
   "化": {
     "code": 59306,
@@ -484,15 +594,20 @@
     "rows": "7c1444281028c600",
     "scope": "menu"
   },
+  "及": {
+    "code": 58692,
+    "rows": "f8282c245448b600",
+    "scope": "help"
+  },
   "双": {
     "code": 59021,
     "rows": "fe125a2a24548a00",
     "scope": "message"
   },
   "反": {
-    "code": null,
+    "code": 58693,
     "rows": "0e707c545448b600",
-    "scope": "menu"
+    "scope": "help"
   },
   "发": {
     "code": 59023,
@@ -559,6 +674,11 @@
     "rows": "3c2458103ed21e00",
     "scope": "message"
   },
+  "后": {
+    "code": 58694,
+    "rows": "0c70407e405c9c00",
+    "scope": "help"
+  },
   "向": {
     "code": 59115,
     "rows": "10fe82baaaba8600",
@@ -568,6 +688,11 @@
     "code": 59117,
     "rows": "fe1034d27c447c00",
     "scope": "message"
+  },
+  "含": {
+    "code": 58695,
+    "rows": "1028fe087c447c00",
+    "scope": "help"
   },
   "启": {
     "code": null,
@@ -579,6 +704,11 @@
     "rows": "7e527a527e6aba00",
     "scope": "context"
   },
+  "味": {
+    "code": 58696,
+    "rows": "08fca8bee81c2a00",
+    "scope": "help"
+  },
   "命": {
     "code": 59076,
     "rows": "1028de00eeea0800",
@@ -588,6 +718,11 @@
     "code": 59100,
     "rows": "702efa2a7aaa2e00",
     "scope": "context"
+  },
+  "哪": {
+    "code": 58697,
+    "rows": "3ed6fcd6fe142c00",
+    "scope": "help"
   },
   "唤": {
     "code": 59334,
@@ -644,6 +779,11 @@
     "rows": "20fe285cc8487e00",
     "scope": "message"
   },
+  "地": {
+    "code": 58698,
+    "rows": "4454de7654d21e00",
+    "scope": "help"
+  },
   "场": {
     "code": 59025,
     "rows": "5c44c87e56ea1600",
@@ -690,9 +830,9 @@
     "scope": "context"
   },
   "增": {
-    "code": null,
+    "code": 58699,
     "rows": "547eea7e5cd41c00",
-    "scope": "menu"
+    "scope": "help"
   },
   "声": {
     "code": 59048,
@@ -723,6 +863,11 @@
     "code": 58684,
     "rows": "186810ee320c7000",
     "scope": "message"
+  },
+  "够": {
+    "code": 58700,
+    "rows": "467a94767a143800",
+    "scope": "help"
   },
   "大": {
     "code": 58686,
@@ -799,6 +944,11 @@
     "rows": "10fe8a28fe10e600",
     "scope": "message"
   },
+  "家": {
+    "code": 58701,
+    "rows": "10feba30da2cda00",
+    "scope": "help"
+  },
   "容": {
     "code": null,
     "rows": "10feaa5428fe3800",
@@ -808,6 +958,11 @@
     "code": 59358,
     "rows": "10feaa60ba547c00",
     "scope": "context"
+  },
+  "察": {
+    "code": 58702,
+    "rows": "10feea44ba54b200",
+    "scope": "help"
   },
   "对": {
     "code": 59385,
@@ -885,9 +1040,9 @@
     "scope": "menu"
   },
   "帮": {
-    "code": null,
+    "code": 58703,
     "rows": "4eea4cea7c541000",
-    "scope": "menu"
+    "scope": "help"
   },
   "常": {
     "code": 58792,
@@ -898,6 +1053,11 @@
     "code": 58793,
     "rows": "feba38fe56bc3400",
     "scope": "message"
+  },
+  "幅": {
+    "code": 58704,
+    "rows": "7ed4dcc07e6a7e00",
+    "scope": "help"
   },
   "幕": {
     "code": 59390,
@@ -945,9 +1105,9 @@
     "scope": "message"
   },
   "建": {
-    "code": null,
+    "code": 58705,
     "rows": "dc4e9c48de48be00",
-    "scope": "menu"
+    "scope": "help"
   },
   "开": {
     "code": 58941,
@@ -1019,20 +1179,40 @@
     "rows": "489c48fe447e5400",
     "scope": "context"
   },
+  "得": {
+    "code": 58707,
+    "rows": "5c947ec47e544c00",
+    "scope": "help"
+  },
   "循": {
     "code": 58849,
     "rows": "429c5ed45e6e4e00",
     "scope": "message"
+  },
+  "微": {
+    "code": 58708,
+    "rows": "54be46fe56546a00",
+    "scope": "help"
   },
   "心": {
     "code": 59387,
     "rows": "2010206462a43c00",
     "scope": "context"
   },
+  "必": {
+    "code": 58709,
+    "rows": "201424aab220de00",
+    "scope": "help"
+  },
   "快": {
     "code": 59062,
     "rows": "48dccc7e48487600",
     "scope": "context"
+  },
+  "念": {
+    "code": 58710,
+    "rows": "1028d63808c2ba00",
+    "scope": "help"
   },
   "态": {
     "code": 58850,
@@ -1053,6 +1233,11 @@
     "code": 58970,
     "rows": "107c447c7ccaba00",
     "scope": "message"
+  },
+  "情": {
+    "code": 58711,
+    "rows": "48dcc87e545c5400",
+    "scope": "help"
   },
   "意": {
     "code": 58852,
@@ -1093,6 +1278,11 @@
     "code": 58856,
     "rows": "0c70fe10fe103000",
     "scope": "message"
+  },
+  "才": {
+    "code": 58712,
+    "rows": "08fe081828c81800",
+    "scope": "help"
   },
   "打": {
     "code": 59319,
@@ -1143,6 +1333,11 @@
     "code": 59007,
     "rows": "5cd44876c87ec800",
     "scope": "message"
+  },
+  "持": {
+    "code": 58720,
+    "rows": "48dc487ec47ed400",
+    "scope": "help"
   },
   "指": {
     "code": 59073,
@@ -1200,9 +1395,9 @@
     "scope": "context"
   },
   "插": {
-    "code": null,
+    "code": 58721,
     "rows": "44d87e48fe6afe00",
-    "scope": "menu"
+    "scope": "help"
   },
   "摊": {
     "code": 58865,
@@ -1213,6 +1408,16 @@
     "code": null,
     "rows": "7ed47e5cea5cdc00",
     "scope": "menu"
+  },
+  "操": {
+    "code": 58722,
+    "rows": "5cd47e6afe5cea00",
+    "scope": "help"
+  },
+  "支": {
+    "code": 58723,
+    "rows": "10fe10782810ee00",
+    "scope": "help"
   },
   "收": {
     "code": 59016,
@@ -1234,6 +1439,11 @@
     "rows": "24f65a8a5a24da00",
     "scope": "message"
   },
+  "敏": {
+    "code": 58724,
+    "rows": "84f66a7aaaf42a00",
+    "scope": "help"
+  },
   "散": {
     "code": 58867,
     "rows": "54f65afa5a745a00",
@@ -1245,9 +1455,9 @@
     "scope": "message"
   },
   "整": {
-    "code": null,
+    "code": 58725,
     "rows": "26fa74aafe5cfe00",
-    "scope": "menu"
+    "scope": "help"
   },
   "文": {
     "code": 58868,
@@ -1265,9 +1475,9 @@
     "scope": "message"
   },
   "新": {
-    "code": null,
+    "code": 58726,
     "rows": "22fc582efa22aa00",
-    "scope": "menu"
+    "scope": "help"
   },
   "方": {
     "code": 58870,
@@ -1318,6 +1528,11 @@
     "code": 59345,
     "rows": "7c44fe447c54b200",
     "scope": "context"
+  },
+  "晰": {
+    "code": 58727,
+    "rows": "0afcacfebaea0a00",
+    "scope": "help"
   },
   "曲": {
     "code": null,
@@ -1395,9 +1610,9 @@
     "scope": "context"
   },
   "极": {
-    "code": null,
+    "code": 58728,
     "rows": "7cd456d2da645a00",
-    "scope": "menu"
+    "scope": "help"
   },
   "析": {
     "code": 59171,
@@ -1453,6 +1668,11 @@
     "code": null,
     "rows": "5ef05ef4de505e00",
     "scope": "menu"
+  },
+  "档": {
+    "code": 58729,
+    "rows": "6ac87ec2de427e00",
+    "scope": "help"
   },
   "梯": {
     "code": null,
@@ -1570,9 +1790,9 @@
     "scope": "context"
   },
   "注": {
-    "code": null,
+    "code": 58730,
     "rows": "9008be089c88be00",
-    "scope": "menu"
+    "scope": "help"
   },
   "活": {
     "code": 59207,
@@ -1620,9 +1840,9 @@
     "scope": "menu"
   },
   "清": {
-    "code": null,
+    "code": 58731,
     "rows": "881c883e949c9400",
-    "scope": "menu"
+    "scope": "help"
   },
   "渐": {
     "code": null,
@@ -1664,6 +1884,11 @@
     "rows": "943e943eaabeaa00",
     "scope": "context"
   },
+  "灵": {
+    "code": 58732,
+    "rows": "7c047c105428c600",
+    "scope": "help"
+  },
   "点": {
     "code": 59212,
     "rows": "101c107c7c00aa00",
@@ -1679,6 +1904,11 @@
     "rows": "283e7ca83e00aa00",
     "scope": "menu"
   },
+  "然": {
+    "code": 58733,
+    "rows": "745eb424ca00aa00",
+    "scope": "help"
+  },
   "照": {
     "code": 59003,
     "rows": "feaaf2aeee00aa00",
@@ -1693,6 +1923,16 @@
     "code": 59110,
     "rows": "a2ace88eeab4aa00",
     "scope": "message"
+  },
+  "特": {
+    "code": 58734,
+    "rows": "c8dcc87ec47e5400",
+    "scope": "help"
+  },
+  "状": {
+    "code": 58735,
+    "rows": "4a48fe48c8546200",
+    "scope": "help"
   },
   "独": {
     "code": 59373,
@@ -1724,6 +1964,11 @@
     "rows": "fe6a7eea7ec83e00",
     "scope": "message"
   },
+  "生": {
+    "code": 58736,
+    "rows": "507e90107c10fe00",
+    "scope": "help"
+  },
   "用": {
     "code": 59114,
     "rows": "7e527e527e529600",
@@ -1743,6 +1988,11 @@
     "code": null,
     "rows": "fe00bababa82fe00",
     "scope": "menu"
+  },
+  "界": {
+    "code": 58737,
+    "rows": "7c547c547caa4800",
+    "scope": "help"
   },
   "百": {
     "code": 59216,
@@ -1764,6 +2014,11 @@
     "rows": "48ec4ae87c54fe00",
     "scope": "context"
   },
+  "盖": {
+    "code": 58738,
+    "rows": "44fe10fe7c54fe00",
+    "scope": "help"
+  },
   "目": {
     "code": 59069,
     "rows": "7e427e427e427e00",
@@ -1779,6 +2034,16 @@
     "rows": "2efa2e7a6eaa2e00",
     "scope": "context"
   },
+  "看": {
+    "code": 58739,
+    "rows": "0c703cfe7ca43c00",
+    "scope": "help"
+  },
+  "着": {
+    "code": 58740,
+    "rows": "44fe10fe3cdc1c00",
+    "scope": "help"
+  },
   "知": {
     "code": 59219,
     "rows": "407eaa7a2a5a8e00",
@@ -1788,6 +2053,11 @@
     "code": 59220,
     "rows": "4e78ae7a2e588e00",
     "scope": "context"
+  },
+  "短": {
+    "code": 58741,
+    "rows": "9ee05ef25e6c9e00",
+    "scope": "help"
   },
   "码": {
     "code": 59068,
@@ -1813,6 +2083,16 @@
     "code": 59221,
     "rows": "7c00fe1054923000",
     "scope": "context"
+  },
+  "离": {
+    "code": 58742,
+    "rows": "10fe546cfeaab600",
+    "scope": "help"
+  },
+  "种": {
+    "code": 58743,
+    "rows": "c87eea6afec84800",
+    "scope": "help"
   },
   "科": {
     "code": 59222,
@@ -1884,6 +2164,11 @@
     "rows": "486eb418fe281800",
     "scope": "context"
   },
+  "答": {
+    "code": 58744,
+    "rows": "486eb438c6383800",
+    "scope": "help"
+  },
   "签": {
     "code": 59230,
     "rows": "486eb4ee5428fe00",
@@ -1910,9 +2195,9 @@
     "scope": "context"
   },
   "米": {
-    "code": null,
+    "code": 58745,
     "rows": "5410fe1038d61000",
-    "scope": "menu"
+    "scope": "help"
   },
   "类": {
     "code": 59122,
@@ -1938,6 +2223,11 @@
     "code": null,
     "rows": "107cfe24fa54b200",
     "scope": "menu"
+  },
+  "紧": {
+    "code": 58746,
+    "rows": "2eaaa42afe10b200",
+    "scope": "help"
   },
   "紫": {
     "code": 58998,
@@ -1969,6 +2259,11 @@
     "rows": "5c945c94dc14de00",
     "scope": "menu"
   },
+  "细": {
+    "code": 58747,
+    "rows": "5e96569ed616de00",
+    "scope": "help"
+  },
   "终": {
     "code": 59327,
     "rows": "4c9448b6c800cc00",
@@ -1989,10 +2284,15 @@
     "rows": "48946e80fe14da00",
     "scope": "context"
   },
+  "给": {
+    "code": 58748,
+    "rows": "48946e80dc14dc00",
+    "scope": "help"
+  },
   "绝": {
-    "code": null,
+    "code": 58749,
     "rows": "4c945e9ade10de00",
-    "scope": "menu"
+    "scope": "help"
   },
   "统": {
     "code": 59128,
@@ -2039,6 +2339,11 @@
     "rows": "127c18fe30de0200",
     "scope": "context"
   },
+  "者": {
+    "code": 58750,
+    "rows": "127c18fe20dc1c00",
+    "scope": "help"
+  },
   "联": {
     "code": 59241,
     "rows": "ea606e646ee43a00",
@@ -2054,6 +2359,11 @@
     "rows": "28ee28fe447c4400",
     "scope": "message"
   },
+  "能": {
+    "code": 58752,
+    "rows": "2456f47656745600",
+    "scope": "help"
+  },
   "脑": {
     "code": 59331,
     "rows": "e8bee0b6fab6be00",
@@ -2063,6 +2373,11 @@
     "code": 58679,
     "rows": "107e427a5e427e00",
     "scope": "message"
+  },
+  "至": {
+    "code": 58753,
+    "rows": "fe2874107c10fe00",
+    "scope": "help"
   },
   "舍": {
     "code": null,
@@ -2080,9 +2395,9 @@
     "scope": "context"
   },
   "若": {
-    "code": null,
+    "code": 58754,
     "rows": "28fe20fe40bc3c00",
-    "scope": "menu"
+    "scope": "help"
   },
   "英": {
     "code": null,
@@ -2104,6 +2419,11 @@
     "rows": "28fe285ec25a5a00",
     "scope": "context"
   },
+  "获": {
+    "code": 58768,
+    "rows": "28feaa48be28d600",
+    "scope": "help"
+  },
   "菜": {
     "code": 58681,
     "rows": "28fe5408fe38d600",
@@ -2123,6 +2443,11 @@
     "code": null,
     "rows": "58dce8fe485cea00",
     "scope": "menu"
+  },
+  "蜂": {
+    "code": 58769,
+    "rows": "4cf4a8f6487ec800",
+    "scope": "help"
   },
   "融": {
     "code": 59244,
@@ -2144,10 +2469,25 @@
     "rows": "107c10fc2ae43200",
     "scope": "context"
   },
+  "被": {
+    "code": 58770,
+    "rows": "44fe365efa745a00",
+    "scope": "help"
+  },
   "装": {
     "code": 59332,
     "rows": "48fe48dcfe68b600",
     "scope": "context"
+  },
+  "要": {
+    "code": 58771,
+    "rows": "fe547c10fe28f600",
+    "scope": "help"
+  },
+  "覆": {
+    "code": 58772,
+    "rows": "fe547c8c54c87600",
+    "scope": "help"
   },
   "观": {
     "code": 59377,
@@ -2163,6 +2503,11 @@
     "code": 59095,
     "rows": "5ef23a5afa4c5600",
     "scope": "context"
+  },
+  "览": {
+    "code": 58773,
+    "rows": "28aeb47c4412ee00",
+    "scope": "help"
   },
   "角": {
     "code": 59247,
@@ -2194,6 +2539,11 @@
     "rows": "5e02c25e50725e00",
     "scope": "context"
   },
+  "许": {
+    "code": 58774,
+    "rows": "501ce8487e486800",
+    "scope": "help"
+  },
   "设": {
     "code": 58685,
     "rows": "5c14e65c54487600",
@@ -2203,6 +2553,11 @@
     "code": 59333,
     "rows": "4a08fe447c547a00",
     "scope": "context"
+  },
+  "详": {
+    "code": 58775,
+    "rows": "543ec85c487e4800",
+    "scope": "help"
   },
   "语": {
     "code": 58687,
@@ -2228,6 +2583,11 @@
     "code": 59094,
     "rows": "5c08fe567e487200",
     "scope": "context"
+  },
+  "调": {
+    "code": 58776,
+    "rows": "be2afe6a767e2200",
+    "scope": "help"
   },
   "负": {
     "code": null,
@@ -2264,15 +2624,25 @@
     "rows": "feb0de72def0de00",
     "scope": "context"
   },
+  "路": {
+    "code": 58777,
+    "rows": "e6aae45aeecaee00",
+    "scope": "help"
+  },
   "跳": {
     "code": 59257,
     "rows": "f4b6f456f4d4e600",
     "scope": "context"
   },
   "踪": {
-    "code": null,
+    "code": 58778,
     "rows": "c8beee40fec8ea00",
-    "scope": "menu"
+    "scope": "help"
+  },
+  "车": {
+    "code": 58779,
+    "rows": "10fe207c10fe1000",
+    "scope": "help"
   },
   "轨": {
     "code": 59093,
@@ -2305,9 +2675,9 @@
     "scope": "context"
   },
   "较": {
-    "code": null,
+    "code": 58780,
     "rows": "48fe94e254c87600",
-    "scope": "menu"
+    "scope": "help"
   },
   "辐": {
     "code": null,
@@ -2328,6 +2698,11 @@
     "code": 59036,
     "rows": "885e0ad26640be00",
     "scope": "context"
+  },
+  "达": {
+    "code": 58781,
+    "rows": "883e08d46240be00",
+    "scope": "help"
   },
   "过": {
     "code": 59267,
@@ -2354,6 +2729,11 @@
     "rows": "be081cea4848be00",
     "scope": "context"
   },
+  "这": {
+    "code": 58782,
+    "rows": "883e04d44874be00",
+    "scope": "help"
+  },
   "进": {
     "code": 59269,
     "rows": "943e14fe5464be00",
@@ -2364,15 +2744,20 @@
     "rows": "883e10dc7e48be00",
     "scope": "context"
   },
+  "述": {
+    "code": 58783,
+    "rows": "8a3e08dc6a48be00",
+    "scope": "help"
+  },
   "迹": {
     "code": 59091,
     "rows": "883e14f6546cbe00",
     "scope": "context"
   },
   "追": {
-    "code": null,
+    "code": 58784,
     "rows": "885e1ed05e52be00",
-    "scope": "menu"
+    "scope": "help"
   },
   "退": {
     "code": 59336,
@@ -2383,6 +2768,11 @@
     "code": 59271,
     "rows": "943e08dc4854be00",
     "scope": "context"
+  },
+  "适": {
+    "code": 58785,
+    "rows": "84183ec85c54be00",
+    "scope": "help"
   },
   "逆": {
     "code": 59379,
@@ -2500,9 +2890,14 @@
     "scope": "context"
   },
   "闭": {
-    "code": null,
+    "code": 58786,
     "rows": "be028abe9aaada00",
-    "scope": "menu"
+    "scope": "help"
+  },
+  "问": {
+    "code": 58787,
+    "rows": "be02baaaba828600",
+    "scope": "help"
   },
   "间": {
     "code": 58757,
@@ -2523,6 +2918,11 @@
     "code": null,
     "rows": "c8d4a2d4d494a400",
     "scope": "menu"
+  },
+  "阻": {
+    "code": 58788,
+    "rows": "dcd49cd4dc94be00",
+    "scope": "help"
   },
   "际": {
     "code": null,
@@ -2565,9 +2965,14 @@
     "scope": "context"
   },
   "零": {
-    "code": null,
+    "code": 58789,
     "rows": "38feb628fe241800",
-    "scope": "menu"
+    "scope": "help"
+  },
+  "需": {
+    "code": 58790,
+    "rows": "38feb67c10feaa00",
+    "scope": "help"
   },
   "非": {
     "code": 59288,
@@ -2575,9 +2980,9 @@
     "scope": "context"
   },
   "面": {
-    "code": null,
+    "code": 58791,
     "rows": "fe10feaabaaafe00",
-    "scope": "menu"
+    "scope": "help"
   },
   "音": {
     "code": 58993,
@@ -2599,6 +3004,11 @@
     "rows": "1ee85e527ac81200",
     "scope": "context"
   },
+  "须": {
+    "code": 58800,
+    "rows": "5e885e921a489200",
+    "scope": "help"
+  },
   "预": {
     "code": 59032,
     "rows": "ee244eea6e44da00",
@@ -2608,6 +3018,11 @@
     "code": 59290,
     "rows": "2eb4aefabe24ca00",
     "scope": "context"
+  },
+  "题": {
+    "code": 58801,
+    "rows": "6e64fe2e746a9e00",
+    "scope": "help"
   },
   "额": {
     "code": null,
@@ -2643,6 +3058,11 @@
     "code": 59292,
     "rows": "10fe2838feaaba00",
     "scope": "context"
+  },
+  "鸣": {
+    "code": 58802,
+    "rows": "08dcd4dcde023a00",
+    "scope": "help"
   },
   "麦": {
     "code": 59030,

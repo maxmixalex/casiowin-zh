@@ -496,3 +496,17 @@ hardware-dependent help documents are covered by the compiler's full 350-glyph
 resource check, not by a new interactive traversal. Old-resource fallback is
 verified separately using disposable emulator images. No hardware installation
 or sensor collection has been verified by these tests.
+
+### eActivity editor dialogs
+
+Six exact contextual rules translate Delete Line?, Total Data Size, Free Bytes,
+the two Bytes units and the EXIT instruction. Both byte-unit rules start at
+cell 12, leaving the independently rendered numeric fields intact. The 1,378
+logical rules now occupy 961 physical records in 339 caller groups; the
+combined context text allocation uses 18,982 of 20,480 bytes. No new glyphs,
+language resources, menu bitmaps or NOR erase sectors are required.
+Five new opt-in LCD goldens cover deletion confirmation and cancellation,
+capacity with and without content, and return from the capacity dialog. All
+five were replayed against the preceding and updated build; only the three
+translated dialog frames changed. Eleven existing targeted LCD goldens also
+matched. The entire 717-frame suite has not yet been rerun for this revision.

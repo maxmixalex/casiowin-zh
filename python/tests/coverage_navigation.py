@@ -5,6 +5,7 @@
 def coverage_navigation() -> dict[str, tuple[str, ...]]:
     sheet = ("UP", "UP", "UP", "EXE")
     eact = ("UP", "UP", "UP", "LEFT", "EXE")
+    eact_editor = (*eact, "F1", "F2", "1", "EXE")
     program = ("UP", "LEFT", "EXE")
     link = ("LEFT", "LEFT", "EXE")
     reset = ("EXE", "F5")
@@ -22,6 +23,11 @@ def coverage_navigation() -> dict[str, tuple[str, ...]]:
     return {
         "eact-f1": (*eact, "F1"),
         "eact-road": (*eact, "DOWN", "F1"),
+        "eact-delete-line": (*eact_editor, "F6", "F2"),
+        "eact-delete-line-cancel": (*eact_editor, "F6", "F2", "F6"),
+        "eact-capacity": (*eact_editor, "F1", "F4"),
+        "eact-capacity-with-content": (*eact_editor, "2", "+", "3", "EXE", "F1", "F4"),
+        "eact-capacity-exit": (*eact_editor, "F1", "F4", "EXIT"),
         "eact-data-save": (*eact, "F1", "F2", "1", "EXE", "2", "+", "3", "EXIT", "F1"),
         "program-rename-prompt": (*program_created, "F6", "F2"),
         "program-search-prompt": (*program_created, "F6", "F1"),

@@ -123,14 +123,25 @@ class BuildTest(unittest.TestCase):
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 1372)
+        self.assertEqual(len(rules), 1378)
         self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 176)
         records, pool, directory = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 11496)
-        self.assertEqual(len(directory), 2672)
-        self.assertEqual(len(pool), 18784)
+        self.assertEqual(len(records), 11544)
+        self.assertEqual(len(directory), 2720)
+        self.assertEqual(len(pool), 18914)
         primary, extension = compile_glyphs(glyphs)
         self.assertEqual((len(primary), len(extension)), (4090, 460))
+
+    def test_eactivity_capacity_preserves_numeric_fields(self) -> None:
+        rules = {rule.caller: rule for rule in load_context()}
+        for caller in (0x800D7206, 0x800D72BE):
+            rule = rules[caller]
+            self.assertEqual(rule.pattern, b"\xf9\xc9" * 12 + b" Bytes \0")
+            self.assertEqual((rule.x, rule.bound, rule.start, rule.end), (0, 0, 12, 19))
+            self.assertEqual(rule.translation, " 字节")
+        self.assertEqual(rules[0x800D71C6].translation, "数据总量")
+        self.assertEqual(rules[0x800D721A].translation, "可用空间")
+        self.assertEqual(rules[0x800D6BC4].translation, "删除行?")
 
     def test_setup_digit_fields_preserve_original_digit(self) -> None:
         rules = load_context()
@@ -632,11 +643,11 @@ class BuildTest(unittest.TestCase):
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 1372)
+        self.assertEqual(recipe["dynamic_rule_count"], 1378)
         self.assertEqual(recipe["menu_count"], 638)
         self.assertEqual(recipe["dynamic_record_version"], 5)
-        self.assertEqual(recipe["context_record_count"], 957)
-        self.assertEqual(recipe["context_directory_count"], 333)
+        self.assertEqual(recipe["context_record_count"], 961)
+        self.assertEqual(recipe["context_directory_count"], 339)
         self.assertEqual(recipe["glyph_record_version"], 3)
         self.assertEqual(recipe["glyph_extension_count"], 45)
         self.assertEqual(recipe["pixel_label_count"], 10)

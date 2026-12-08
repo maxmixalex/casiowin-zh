@@ -234,9 +234,7 @@ class BuildTest(unittest.TestCase):
                 self.assertEqual(actual[pattern], translation)
         for caller in (0x8016AB2A, 0x8016AB56):
             matching = [
-                rule
-                for rule in rules
-                if rule.caller == caller and rule.pattern.startswith(b"File")
+                rule for rule in rules if rule.caller == caller and rule.pattern.startswith(b"File")
             ]
             self.assertEqual(len(matching), 6)
             for digit, rule in enumerate(matching, 1):

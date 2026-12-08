@@ -40,6 +40,27 @@ class ContextRule:
     secondary_end: int
     secondary_translation: str
 
+    @property
+    def date_layout(self) -> bool:
+        """Recognize only the audited, complete financial date display rows."""
+        prefixes = {
+            0x800B540E: (b"d1 =", b"d2 ="),
+            0x8019D378: (b"d1 =", b"d2 ="),
+            0x800B5F38: (b"d+D=", b"d-D="),
+        }
+        weekdays = (b"MON", b"TUE", b"WED", b"THU", b"FRI", b"SAT", b"SUN")
+        return (
+            (self.x, self.bound, self.start, self.end) == (0, 21, 16, 19)
+            and not self.secondary_translation
+            and any(
+                self.pattern
+                == prefix + b"\x01\x01M\x01\x01D\x01\x01\x01\x01Y(" + weekday + b")\0"
+                and self.translation == "周" + han
+                for prefix in prefixes.get(self.caller, ())
+                for weekday, han in zip(weekdays, "一二三四五六日", strict=True)
+            )
+        )
+
 
 @dataclass(frozen=True)
 class PixelLabel:
@@ -143,6 +164,27 @@ def load_menus(path: Path = LOCALE / "menus.tsv") -> list[MenuEntry]:
     return entries
 
 
+def load_raw_menus(path: Path = LOCALE / "raw-menus.tsv") -> list[MenuEntry]:
+    """Labels stored directly in the native E-CON3 bitmap bank, not G1N IDs."""
+    allowed = {
+        *range(0x1DD02A, 0x1DD0D2 + 1, 24),
+        *range(0x1F982F, 0x1F9AB7 + 1, 24),
+        0x1F4557,
+        0x1F44F7,
+        0x1F0DE6,
+        0x1F0E2E,
+    }
+    entries: list[MenuEntry] = []
+    seen: set[int] = set()
+    for row in read_tsv(path, ["offset", "source", "translation"]):
+        offset = int(row["offset"], 16)
+        if offset not in allowed or offset in seen or not 1 <= len(row["translation"]) <= 2:
+            raise ValueError(f"Invalid raw menu offset {offset:#x}")
+        seen.add(offset)
+        entries.append(MenuEntry(offset, row["source"], row["translation"]))
+    return entries
+
+
 def load_main_menu(path: Path) -> MainMenu:
     raw = load_object(path)
     labels = raw["labels"]
@@ -199,7 +241,7 @@ def load_context(path: Path = LOCALE / "context.tsv") -> list[ContextRule]:
             raise ValueError("Invalid context coordinates")
         if not rule.pattern or rule.pattern[-1] not in (0, 2):
             raise ValueError("Invalid match pattern terminator")
-        if not rule.start < rule.end or (
+        if not rule.start < rule.end <= 21 or (
             rule.secondary_translation and not rule.secondary_start < rule.secondary_end
         ):
             raise ValueError("Invalid context field")
@@ -302,7 +344,7 @@ def text_width(text: str) -> int:
 CONTEXT_RECORD = struct.Struct(">HHBBBBHBB")
 CONTEXT_GROUP = struct.Struct(">IHH")
 CONTEXT_GROUP_LIMIT = 0x1000
-CONTEXT_RECORD_LIMIT = 0x3C00
+CONTEXT_RECORD_LIMIT = 0x3700  # reserve the tail for independent native menu bitmaps
 CONTEXT_POOL_LIMIT = 0x5000  # ends at 0x230000, within the existing NOR sector
 GLYPH_RECORD_SIZE = 10
 GLYPH_TABLE_LIMIT = 0x1000
@@ -346,26 +388,26 @@ def compile_context(
 
     chunks: dict[int, bytes] = {}
     for caller, group in groups.items():
-        chunk = bytearray()
+        buffer = bytearray()
         for rule in group:
             dst = encode_text(rule.translation, glyphs, context=True)
             second = 0
             if rule.secondary_translation:
                 second = cache[encode_text(rule.secondary_translation, glyphs, context=True)]
-            chunk.extend(
+            buffer.extend(
                 CONTEXT_RECORD.pack(
                     cache[rule.pattern],
                     cache[dst],
                     rule.x,
                     rule.bound,
-                    rule.start,
+                    rule.start | (0x80 if rule.date_layout else 0),
                     rule.end,
                     second,
                     rule.secondary_start,
                     rule.secondary_end,
                 )
             )
-        chunks[caller] = bytes(chunk)
+        chunks[caller] = bytes(buffer)
 
     # A caller can reuse a complete ordered record sequence, but never an
     # unaligned byte match or a reordered group. Store long sequences first.

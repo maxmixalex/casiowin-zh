@@ -231,7 +231,7 @@ poetry run python python/tests/setup_integration.py \
   --rom /path/to/rom.bin
 ```
 
-The 661 LCD-frame checks cover statistical inference and distribution fields,
+The 673 LCD-frame checks cover statistical inference and distribution fields,
 financial and graph settings, equation solver labels and results, matrix/vector
 A-Z and Ans states, option selection, and all ten digits in both Fix and Sci display modes, in selected and
 unselected rows. The test stages native language files, rehearses the OS
@@ -379,3 +379,38 @@ weekday in both rows and selection states, preserving date digits and
 punctuation. The additional 133 replay frames include 29 bond-date frames
 and 62 sensor-list frames. All 528 prior LCD goldens remain byte-identical.
 These checks use an owned ROM in Emu98, not physical sensor hardware.
+
+### Chinese financial dates and independent E-CON3 menus
+
+The audited date rules identify 42 exact caller/prefix/weekday combinations.
+The high bit of the first-field start byte selects a display-only date layout.
+The native row is rendered first; the helper validates all eight date digits,
+then renders the original year, month and day in `YYYY年MM月DD日(周X)` order.
+It retains the native four-character prefix, highlight, punctuation and cursor,
+uses a bounded ASCII stack buffer for digits and immutable context-pool Chinese
+labels, and does not modify the source string or the date entry/calculation code.
+Invalid or incomplete digit fields retain the stock rendering. Date input still
+follows the original month/day/year prompts.
+
+E-CON3 copies some 24-byte soft-key icons directly from the OS, independently of
+G1N. `raw-menus.tsv` maps 34 audited stock icon offsets to translated labels.
+The copy hook checks exact source pointers and the existing Chinese locale guard;
+it leaves brand names, technical symbols, native BASIC command labels, and all
+unlisted pointers unchanged. Each bitmap uses the same padded-frame renderer as
+G1N. The original E-CON3 resource sectors are not modified. The new code and
+bitmap records occupy previously blank bytes of the already audited localization
+sector; the physical rule capacity is now 1,172, of which 957 are used. The date
+helper occupies the unused upper half of the original pixel-painter slot. There
+are 1,372 logical rules, 333 caller groups, 453 coded glyphs and 18,852 shared
+text bytes. The five-sector erase scope is unchanged.
+
+New exact channel-value rules cover Voltage, Temperature, Optical, Barometer
+and Sound wave ahead of the generic field rules. They change display text only;
+custom names that do not exactly match these strings remain native. The twelve
+new LCD scenarios cover channel 2/3 selection, actual sensor changes, both sample
+menu pages and the E-CON3 main/advanced menus. The 661-frame baseline comparison
+found 99 expected changes confined to date or E-CON3 screens, and 562 identical
+frames. An isolated Emu98 native-copy harness checked all 34 translated pointers
+in three slots in Chinese and inactive-language modes, plus 18 unlisted-pointer
+calls, for a total of 222 successful comparisons. These checks do not establish
+physical-device safety or verify real external sensors.

@@ -9,8 +9,9 @@ from pathlib import Path
 from casiowin_zh.bitmap import main_menu, menu_icon
 from casiowin_zh.catalog import (
     CONTEXT_GROUP_LIMIT,
-    CONTEXT_RECORD,
     CONTEXT_POOL_LIMIT,
+    CONTEXT_RECORD,
+    CONTEXT_RECORD_LIMIT,
     GLYPH_EXTENSION_LIMIT,
     LOCALE,
     TARGET,
@@ -26,6 +27,7 @@ from casiowin_zh.catalog import (
     load_menus,
     load_object,
     load_pixel_labels,
+    load_raw_menus,
     object_dict,
     text_value,
     text_width,
@@ -43,13 +45,17 @@ from casiowin_zh.renderer import (
     BASE,
     CONTEXT_DIRECTORY,
     CONTEXT_TEXT,
+    DATE_CODE,
     GLYPH_EXTENSION,
     PIXEL_LABEL_CODE,
+    RAW_MENU_CODE,
     context_code,
+    date_code,
     grid_wrapper,
     menu_code,
     pixel_label_code,
     pixel_painter,
+    raw_menu_code,
     sell_menu_code,
 )
 
@@ -62,11 +68,11 @@ OS_SHA256 = "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da"
 BOOT_SHA256 = "3d2d463ad7bd912e9a87b9303ad59f2ac610259273ae592996f0b288aa29a837"
 LANG_SHA256 = "3c687cd5a4a0889b00d4b3b69343b0db0784435fc6370500d5de0fa9d376160f"
 MENU_SHA256 = "bd20339749718bee515dc198d5480f4ec90688823c075db72f5d9e42cb071a52"
-PATCHED_FIRMWARE_SHA256 = "86e2fd6dea1eea6e990fdacb17b43e25af7b554c9e0ec4b5eaa24a50efca8e5a"
+PATCHED_FIRMWARE_SHA256 = "ad969444f7d0026e4802842ef566bd9cc2cbc0cf8a77b37f5c1c6db1b37f9e2f"
 ALLOWED_SECTORS = frozenset({0x60000, 0x80000, 0x140000, 0x220000, 0x240000})
 
 
-MANIFEST_SHA256 = "734c5f99e44bcbb7ce11070b3ef4129332ac5501827e083cdd769ed85aa7ed78"
+MANIFEST_SHA256 = "086afd5fca0c0371538e98068ee6cc123a9e7df3d76b9bf264b076818ba8fbb3"
 
 
 @dataclass(frozen=True)
@@ -151,9 +157,12 @@ SLOTS = {
     0x14BE42: 10,
     CONTEXT_DIRECTORY: CONTEXT_GROUP_LIMIT,
     0x227000: 0x400,
-    0x227400: 0x3C00,
+    0x227400: CONTEXT_RECORD_LIMIT,
+    0x87752: 10,
+    RAW_MENU_CODE: 0x500,
     0x22B000: CONTEXT_POOL_LIMIT,
-    0x223000: 0x400,
+    0x223000: 0x200,
+    DATE_CODE: 0x200,
     0x223400: 0x1000,
     0x224400: 0x400,
     0x224800: 0x100,
@@ -240,12 +249,26 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         pixel_labels, glyphs, BASE + CONTEXT_TEXT + len(pool)
     )
     pool += pixel_pool
+    date_addresses: list[int] = []
+    for label in ("年", "月", "日(", ")"):
+        encoded = encode_text(label, glyphs, context=True)
+        offset = pool.find(encoded, 1)
+        if offset < 0:
+            offset = len(pool)
+            pool += encoded
+        date_addresses.append(BASE + CONTEXT_TEXT + offset)
     if len(pool) > CONTEXT_POOL_LIMIT:
         raise ValueError("Combined context and pixel label text pool exceeds its allocation")
     stock_menu, _ = read_native(rom, OFFSETS["menu"], "menu", COUNTS["menu"])
     select = stock_menu[56]
     if select is None:
         raise ValueError("Missing native selection bitmap")
+    raw_menus = load_raw_menus(locale / "raw-menus.tsv")
+    raw_table = bytearray()
+    for entry in raw_menus:
+        raw_table.extend(struct.pack(">I", BASE + entry.index))
+        raw_table.extend(menu_icon(rom[entry.index : entry.index + 24], entry.translation, glyphs))
+    raw_table.extend(bytes(4))
     primary_glyphs, extension_glyphs = compile_glyphs(glyphs)
     patches = {
         0x6BD64: bytes.fromhex("d001402b00090009") + struct.pack(">I", 0x80225000),
@@ -264,8 +287,13 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         CONTEXT_DIRECTORY: directory,
         0x227000: context_code(table_len),
         0x227400: records,
+        0x87752: bytes.fromhex("d201422b0009") + struct.pack(">I", BASE + RAW_MENU_CODE),
+        RAW_MENU_CODE: raw_menu_code(table_len, bytes(raw_table)),
         0x22B000: pool,
         0x223000: pixel_painter(table_len, len(pool)),
+        DATE_CODE: date_code(
+            (date_addresses[0], date_addresses[1], date_addresses[2], date_addresses[3])
+        ),
         0x223400: primary_glyphs,
         GLYPH_EXTENSION: extension_glyphs,
         0x224400: grid_wrapper(table_len, len(ids)),
@@ -294,6 +322,7 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         scoped_glyph_count=sum(g.scope == "context" for g in glyphs.values()),
         two_field_rules=sum(bool(r.secondary_translation) for r in rules),
         menu_count=len(load_menus(locale / "menus.tsv")),
+        raw_menu_count=len(raw_menus),
         menu_sha256=sha256(menu),
         firmware_sha256=firmware_hash,
     )

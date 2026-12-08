@@ -15,6 +15,7 @@ VRAM = 0x880085E9
 ACTIVE = 0x88006BF8
 CURSOR = 0x880085D8
 CODE = 0x223000
+DATE_CODE = 0x223200
 GLYPH = 0x223400
 WRAPPER = 0x224400
 MATCHES = 0x224800
@@ -35,6 +36,8 @@ SEL_BITS = 0x225A00
 CONTEXT_DIRECTORY = 0x226000
 CONTEXT_CODE = 0x227000
 CONTEXT_RECORDS = 0x227400
+RAW_MENU_CODE = 0x22AB00
+RAW_MENU_TABLE = 0x22AC00
 CONTEXT_TEXT = 0x22B000
 PIXEL_LABEL_CODE = 0x225B00
 PIXEL_LABEL_TABLE = 0x225D00
@@ -552,6 +555,15 @@ def context_code(table_len: int) -> bytes:
     literal(1, CURSOR)
     emit(0x6D11)
     emit(0x6DDD)
+    emit(0x84C6)  # bit 7 marks a complete, audited date row
+    emit(0xC880)
+    branch("bt", "fields")
+    literal(0, BASE + DATE_CODE)
+    emit(0x400B)
+    emit(0x9)
+    branch("bra", "done")
+    emit(0x9)
+    label("fields")
 
     def draw_field(first: bool = True) -> None:
         st, en = (0x84C6, 0x84C7) if first else (0x84CA, 0x84CB)
@@ -682,4 +694,134 @@ def pixel_label_code(table_len: int, callers: tuple[int, ...], table: bytes) -> 
     offset = PIXEL_LABEL_TABLE - PIXEL_LABEL_CODE
     if len(code) > offset or len(table) > 0x300:
         raise ValueError("Pixel label renderer exceeds its slot")
+    return code.ljust(offset, b"\xff") + table
+
+
+def date_code(labels: tuple[int, int, int, int]) -> bytes:
+    """Reorder a matched date row without modifying the original text buffer.
+
+    The context dispatcher owns the saved registers. r8 is native mode, r9
+    the original string, r12 the matched record and r13 the saved grid cursor.
+    ASCII digit segments live on the stack; Chinese labels are immutable pool
+    strings, so the scoped glyph renderer does not accept RAM Chinese tokens.
+    """
+    a = Assembler(BASE + DATE_CODE)
+    emit, literal, branch, label = a.op, a.lit, a.branch, a.label
+    # Do not reformat partially entered or space-padded dates.
+    emit(0xE130)
+    emit(0xE239)
+    for index in (4, 5, 7, 8, 10, 11, 12, 13):
+        emit(0x8490 | index)
+        emit(0x600C)
+        emit(0x3012)  # cmp/hs r1,r0
+        branch("bf", "invalid")
+        emit(0x3026)  # cmp/hi r2,r0
+        branch("bt", "invalid")
+    branch("bra", "valid")
+    emit(0x9)
+    label("invalid")
+    emit(0xB)
+    emit(0x9)
+    label("valid")
+    emit(0x4F22)
+    emit(0x7FF8)  # eight-byte temporary digit string
+    literal(1, CURSOR)
+    emit(0xE004)
+    emit(0x2100)
+    emit(0x6083)
+    emit(0xCB01)
+    emit(0x6403)
+    literal(5, BASE + SPACE + 1)
+    emit(0xE615)
+    literal(0, BASE + WRAPPER)
+    emit(0x400B)
+    emit(0x9)
+    literal(1, CURSOR)
+    emit(0x21D1)
+    literal(1, CURSOR + 1)
+    emit(0x6A10)
+    emit(0x6AAC)
+    emit(0x4A08)
+    emit(0x4A00)
+    emit(0xEB00)
+    emit(0x6083)
+    emit(0xC808)
+    branch("bt", "normal")
+    emit(0xEB01)
+    label("normal")
+
+    def print_at(x: int) -> None:
+        emit(0xE400 | x)
+        emit(0x65A3)
+        emit(0x67B3)
+        literal(0, PRINT)
+        emit(0x400B)
+        emit(0x9)
+
+    for x, start, count, suffix in ((24, 10, 4, 0), (56, 4, 2, 1), (76, 7, 2, 2)):
+        for i in range(count):
+            emit(0x8490 | (start + i))
+            emit(0x80F0 | i)
+        emit(0xE000)
+        emit(0x80F0 | count)
+        emit(0x66F3)
+        print_at(x)
+        literal(6, labels[suffix])
+        print_at(x + count * 6)
+    emit(0x85C1)
+    emit(0x660D)
+    literal(0, BASE + CONTEXT_TEXT)
+    emit(0x360C)
+    print_at(102)
+    literal(6, labels[3])
+    print_at(118)
+    emit(0x7F08)
+    emit(0x4F26)
+    emit(0xB)
+    emit(0x9)
+    return a.finish()
+
+
+def raw_menu_code(table_len: int, table: bytes) -> bytes:
+    """Redirect exact ROM icon pointers only when the Chinese locale is active.
+
+    Hook after the original slot-range check, before the native 24-byte copy.
+    r1/r5 hold the source; r4 is the slot number. Preserve r0/r3 and replay the
+    five displaced instructions, including the original RAM base literal.
+    Unlisted pointers and every non-Chinese language use the stock bitmap.
+    """
+    a = Assembler(BASE + RAW_MENU_CODE)
+    emit, literal, branch, label = a.op, a.lit, a.branch, a.label
+    emit(0x2F06)  # mov.l r0,@-r15
+    emit(0x2F36)
+    literal(2, BASE + RAW_MENU_TABLE)
+    label("lookup")
+    emit(0x6022)
+    emit(0x2008)
+    branch("bt", "native")
+    emit(0x3050)
+    branch("bt", "candidate")
+    emit(0x721C)
+    branch("bra", "lookup")
+    emit(0x9)
+    label("candidate")
+    guard(a, table_len, "native")
+    emit(0x7204)
+    emit(0x6123)
+    branch("bra", "resume")
+    emit(0x9)
+    label("native")
+    emit(0x6153)
+    label("resume")
+    emit(0x63F6)
+    emit(0x60F6)
+    for word in (0x6643, 0x4600, 0x364C, 0x4608):
+        emit(word)
+    literal(2, 0x8008775C)
+    emit(0x422B)
+    literal(2, 0x88010180)  # original mov.l in the JMP delay slot
+    code = a.finish()
+    offset = RAW_MENU_TABLE - RAW_MENU_CODE
+    if len(code) > offset or len(table) > 0x400:
+        raise ValueError("Raw menu renderer exceeds its slot")
     return code.ljust(offset, b"\xff") + table

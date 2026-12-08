@@ -40,6 +40,7 @@ from casiowin_zh.catalog import (
     load_menus,
     load_object,
     load_pixel_labels,
+    load_raw_menus,
     text_width,
 )
 from casiowin_zh.native import COUNTS, OFFSETS, read_native, sha256, unpack_resource
@@ -75,6 +76,41 @@ class BuildTest(unittest.TestCase):
         for first, second in ((8, 461), (9, 462), (21, 455), (22, 456), (26, 443), (30, 432)):
             self.assertEqual(by_id[first], by_id[second])
 
+    def test_raw_menu_catalog(self) -> None:
+        catalog = load_raw_menus()
+        self.assertEqual(len(catalog), 34)
+        by_offset = {entry.index: entry.translation for entry in catalog}
+        self.assertEqual(by_offset[0x1F988F], "实时")
+        self.assertEqual(by_offset[0x1F98A7], "快速")
+        self.assertEqual(by_offset[0x1DD072], "帮助")
+        self.assertEqual(by_offset[0x1F4557], "校准")
+        self.assertTrue({0x1F9A0F, 0x1F9A27, 0x1F9AB7, 0x1F9847}.isdisjoint(by_offset))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "raw-menus.tsv"
+            path.write_text("offset\tsource\ttranslation\n123456\tTEST\t测试\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "raw menu offset"):
+                load_raw_menus(path)
+
+    def test_channel_values_precede_generic_fields(self) -> None:
+        rules = load_context()
+        values = {
+            b"Voltage": "电压",
+            b"Temperature": "温度",
+            b"Optical": "光学",
+            b"Barometer": "气压计",
+        }
+        for caller in (0x800CEEB0, 0x800CEEBC):
+            for channel in range(1, 4):
+                prefix = f" CH {channel}  :".encode()
+                matching = [r for r in rules if r.caller == caller and r.pattern.startswith(prefix)]
+                self.assertEqual(matching[-1].pattern, prefix + b"\x02")
+                self.assertEqual(
+                    {r.pattern[len(prefix) : -1]: r.secondary_translation for r in matching[:-1]},
+                    values,
+                )
+                for rule in matching[:-1]:
+                    self.assertEqual((rule.secondary_start, rule.secondary_end), (8, 21))
+
     def test_message_inventory(self) -> None:
         glyphs = load_glyphs()
         self.assertEqual(len(load_object(LOCALE / "messages.json")), 80)
@@ -84,12 +120,12 @@ class BuildTest(unittest.TestCase):
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 1346)
-        self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 150)
+        self.assertEqual(len(rules), 1372)
+        self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 176)
         records, pool, directory = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 11184)
+        self.assertEqual(len(records), 11496)
         self.assertEqual(len(directory), 2672)
-        self.assertEqual(len(pool), 18563)
+        self.assertEqual(len(pool), 18784)
         primary, extension = compile_glyphs(glyphs)
         self.assertEqual((len(primary), len(extension)), (4090, 460))
 
@@ -248,7 +284,7 @@ class BuildTest(unittest.TestCase):
                     (
                         rule.x,
                         rule.bound,
-                        rule.start,
+                        rule.start | (0x80 if rule.date_layout else 0),
                         rule.end,
                         rule.secondary_start,
                         rule.secondary_end,
@@ -325,8 +361,7 @@ class BuildTest(unittest.TestCase):
     def test_sensor_chooser_preserves_selection_geometry(self) -> None:
         rules = load_context()
         selected, unselected = (
-            [r for r in rules if r.caller == caller]
-            for caller in (0x801B36AE, 0x801B36CE)
+            [r for r in rules if r.caller == caller] for caller in (0x801B36AE, 0x801B36CE)
         )
         self.assertEqual(len(selected), 47)
         self.assertEqual([replace(r, caller=0x801B36CE) for r in selected], unselected)
@@ -372,7 +407,7 @@ class BuildTest(unittest.TestCase):
         glyphs = load_glyphs()
         rule = rules[0]
         capacity = CONTEXT_RECORD_LIMIT // CONTEXT_RECORD.size - 1
-        self.assertEqual(capacity, 1279)
+        self.assertEqual(capacity, 1172)
         synthetic = [
             replace(rule, pattern=f"UNIQUE-FIELD-{i:04d}-END".encode() + b"\0") for i in range(750)
         ]
@@ -580,6 +615,8 @@ class BuildTest(unittest.TestCase):
                     self.assertEqual(rule.translation, "周" + han)
                     self.assertEqual(text_width(rule.translation), 16)
                     self.assertFalse(rule.secondary_translation)
+                    self.assertTrue(rule.date_layout)
+                    self.assertFalse(replace(rule, caller=0x80010000).date_layout)
 
     def test_date_dialog_subtitles_share_right_alignment(self) -> None:
         rules = load_context()
@@ -592,14 +629,15 @@ class BuildTest(unittest.TestCase):
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 1346)
+        self.assertEqual(recipe["dynamic_rule_count"], 1372)
         self.assertEqual(recipe["menu_count"], 638)
         self.assertEqual(recipe["dynamic_record_version"], 5)
-        self.assertEqual(recipe["context_record_count"], 931)
+        self.assertEqual(recipe["context_record_count"], 957)
         self.assertEqual(recipe["context_directory_count"], 333)
         self.assertEqual(recipe["glyph_record_version"], 3)
         self.assertEqual(recipe["glyph_extension_count"], 45)
         self.assertEqual(recipe["pixel_label_count"], 10)
+        self.assertEqual(recipe["raw_menu_count"], 34)
         self.assertNotIn("xor_hex", TARGET.read_text(encoding="utf-8"))
 
     def test_source_label_changes_bitmap(self) -> None:
@@ -651,6 +689,10 @@ class BuildTest(unittest.TestCase):
             with self.subTest(menu=item.index):
                 native = stock[item.index]
                 assert native is not None
+                self.assert_menu_padding(native, menu_icon(native, item.translation, glyphs))
+        for item in load_raw_menus():
+            with self.subTest(raw_menu=item.index):
+                native = original[item.index : item.index + 24]
                 self.assert_menu_padding(native, menu_icon(native, item.translation, glyphs))
         self.assertEqual(rom_path.read_bytes(), original)
 

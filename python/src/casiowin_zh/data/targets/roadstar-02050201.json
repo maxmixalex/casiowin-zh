@@ -177,8 +177,8 @@
   "context_menu": true,
   "version": "0.26",
   "base_version": "0.25",
-  "menu_count": 488,
-  "menu_sha256": "76aa6c8f4823752a014c3386c5311654f9dc443cc336fc433c5b16ff3c3dd22f",
+  "menu_count": 593,
+  "menu_sha256": "f2f051e3351d708e6afeb40fddc0448a9cfb30750eb89fca9a974f2dc548f6f6",
   "firmware_sha256": "f14d60e5879aee3c841b3d5a0a7eb9e28cc2f5fb072eab6d47550096d338aab1",
   "glyph_record_version": 2,
   "pixel_label_count": 6

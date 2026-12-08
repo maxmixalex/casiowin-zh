@@ -42,8 +42,8 @@ from casiowin_zh.native import COUNTS, OFFSETS, read_native, sha256
 class BuildTest(unittest.TestCase):
     def test_menu_catalog(self) -> None:
         catalog = load_menus()
-        self.assertEqual(len(catalog), 488)
-        self.assertEqual(len({row.index for row in catalog}), 488)
+        self.assertEqual(len(catalog), 593)
+        self.assertEqual(len({row.index for row in catalog}), 593)
         glyphs = load_glyphs()
         self.assertTrue(all(c in glyphs for row in catalog for c in row.translation))
         by_id = {row.index: row.translation for row in catalog}
@@ -152,7 +152,11 @@ class BuildTest(unittest.TestCase):
         for y in range(8):
             self.assertEqual(rendered[y * 3 + 2] & 31, original[y * 3 + 2] & 31)
         if filled:
-            self.assertEqual(rendered[-3:], original[-3:])
+            self.assertEqual(rendered[-3] & 128, original[-3] & 128)
+            self.assertEqual(
+                int.from_bytes(rendered[-3:], "big") & ~int.from_bytes(original[-3:], "big"),
+                0,
+            )
             for y in range(1, 7):
                 edge = right
                 if shape != 0xFFFFE0:
@@ -165,6 +169,20 @@ class BuildTest(unittest.TestCase):
                 self.assertTrue(image.get(0, y))
                 self.assertFalse(image.get(1, y))
                 self.assertFalse(image.get(right - 1, y))
+
+    def test_inverse_menu_retains_seven_rows(self) -> None:
+        glyphs = load_glyphs()
+        original = bytes.fromhex("ffffe0" * 7 + "ffff00")
+        rendered = menu_icon(original, "全删", glyphs)
+        image = Bitmap(24, 8, rendered)
+        self.assert_menu_padding(original, rendered)
+        self.assertNotEqual(rendered[-3:], original[-3:])
+        for index, char in enumerate("全删"):
+            for y, row in enumerate(glyphs[char].rows[:7]):
+                for x in range(7):
+                    self.assertEqual(
+                        image.get(1 + index * 8 + x, y + 1), not bool(row & (128 >> x))
+                    )
 
     def test_menu_frame_padding(self) -> None:
         glyphs = load_glyphs()
@@ -360,7 +378,7 @@ class BuildTest(unittest.TestCase):
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
         self.assertEqual(recipe["dynamic_rule_count"], 767)
-        self.assertEqual(recipe["menu_count"], 488)
+        self.assertEqual(recipe["menu_count"], 593)
         self.assertEqual(recipe["dynamic_record_version"], 4)
         self.assertEqual(recipe["glyph_record_version"], 2)
         self.assertEqual(recipe["pixel_label_count"], 6)

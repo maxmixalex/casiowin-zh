@@ -45,7 +45,10 @@ def _squeeze(lines: list[int]) -> list[int]:
     """Remove a pixel row by combining the most similar neighbouring rows."""
     index = min(
         range(len(lines) - 1),
-        key=lambda i: ((lines[i] ^ lines[i + 1]).bit_count(), (lines[i] | lines[i + 1]).bit_count()),
+        key=lambda i: (
+            (lines[i] ^ lines[i + 1]).bit_count(),
+            (lines[i] | lines[i + 1]).bit_count(),
+        ),
     )
     return [*lines[:index], lines[index] | lines[index + 1], *lines[index + 2 :]]
 
@@ -57,11 +60,13 @@ def _transpose(lines: list[int], width: int) -> list[int]:
     ]
 
 
-def menu_glyph(glyph: Glyph, width: int) -> list[int]:
+def menu_glyph(glyph: Glyph, width: int, *, filled: bool = False) -> list[int]:
     """Derive compact menu-only rasters; preserve the native seven-row body font."""
-    rows = _squeeze([value >> 1 for value in glyph.rows[:7]])
+    rows = [value >> 1 for value in glyph.rows[:7]]
+    if not filled:
+        rows = _squeeze(rows)
     if width == 6:
-        rows = _transpose(_squeeze(_transpose(rows, 7)), 6)
+        rows = _transpose(_squeeze(_transpose(rows, 7)), len(rows))
     return rows
 
 
@@ -83,7 +88,8 @@ def menu_icon(original: bytes, label: str, glyphs: dict[str, Glyph]) -> bytes:
 
     # Open frames retain the original solid top and left edges. The first
     # content row and the column beside the left edge are always blank.
-    # Filled frames retain the solid bottom row and the bevel silhouette.
+    # Filled labels keep all seven glyph rows; ink may touch the bottom.
+    # Side padding and the bevel above the last row are still protected.
     right = 18 if top == 0xFFFFC0 else 19
     bevel = filled and shape != 0xFFFFE0
     for y in range(1, 8 if not filled else 7):
@@ -105,7 +111,7 @@ def menu_icon(original: bytes, label: str, glyphs: dict[str, Glyph]) -> bytes:
     for index, char in enumerate(label):
         if char not in glyphs:
             raise ValueError(f"No bitmap for {char!r}")
-        for y, row in enumerate(menu_glyph(glyphs[char], width)):
+        for y, row in enumerate(menu_glyph(glyphs[char], width, filled=filled)):
             for x in range(width):
                 if row & (1 << (width - 1 - x)):
                     image.put(x0 + index * (width + 1) + x, y0 + y, not filled)
@@ -114,7 +120,8 @@ def menu_icon(original: bytes, label: str, glyphs: dict[str, Glyph]) -> bytes:
     if (
         result[:3] != original[:3]
         or any((result[y * 3 + 2] & 31) != (original[y * 3 + 2] & 31) for y in range(8))
-        or (filled and result[-3:] != original[-3:])
+        or (filled and result[-3] & 128 != original[-3] & 128)
+        or (filled and int.from_bytes(result[-3:], "big") & ~int.from_bytes(original[-3:], "big"))
     ):
         raise ValueError("Menu rendering modifies protected frame or padding")
     if outline and any(result[y * 3] & 0x80 != original[y * 3] & 0x80 for y in range(1, 8)):

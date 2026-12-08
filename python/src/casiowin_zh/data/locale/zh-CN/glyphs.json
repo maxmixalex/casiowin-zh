@@ -170,9 +170,9 @@
     "scope": "message"
   },
   "停": {
-    "code": null,
+    "code": 59102,
     "rows": "287ed47e5e485800",
-    "scope": "menu"
+    "scope": "context"
   },
   "储": {
     "code": 59200,
@@ -185,9 +185,9 @@
     "scope": "menu"
   },
   "元": {
-    "code": null,
+    "code": 59101,
     "rows": "7c00fe28284a8e00",
-    "scope": "menu"
+    "scope": "context"
   },
   "充": {
     "code": null,
@@ -483,6 +483,11 @@
     "code": null,
     "rows": "1028de00eeea0800",
     "scope": "menu"
+  },
+  "和": {
+    "code": 59100,
+    "rows": "702efa2a7aaa2e00",
+    "scope": "context"
   },
   "唤": {
     "code": 59334,
@@ -1179,6 +1184,11 @@
     "rows": "186810ee7c10b200",
     "scope": "context"
   },
+  "来": {
+    "code": 59099,
+    "rows": "10fe5410fe38d600",
+    "scope": "context"
+  },
   "松": {
     "code": 59369,
     "rows": "54d462c8c8547a00",
@@ -1295,9 +1305,9 @@
     "scope": "context"
   },
   "残": {
-    "code": null,
+    "code": 59098,
     "rows": "ea5e68bc6a449a00",
-    "scope": "menu"
+    "scope": "context"
   },
   "每": {
     "code": 59347,
@@ -1524,6 +1534,11 @@
     "rows": "d05eea5cdaea5800",
     "scope": "context"
   },
+  "移": {
+    "code": 59097,
+    "rows": "ec54e856eac45800",
+    "scope": "context"
+  },
   "程": {
     "code": 59118,
     "rows": "dc54fe48dcc87e00",
@@ -1654,6 +1669,11 @@
     "rows": "48be54bad414e600",
     "scope": "message"
   },
+  "续": {
+    "code": 59096,
+    "rows": "5c887e96fe08d200",
+    "scope": "context"
+  },
   "维": {
     "code": 59238,
     "rows": "549e749ed414de00",
@@ -1770,9 +1790,9 @@
     "scope": "context"
   },
   "视": {
-    "code": null,
+    "code": 59095,
     "rows": "5ef23a5afa4c5600",
-    "scope": "menu"
+    "scope": "context"
   },
   "角": {
     "code": 59247,
@@ -1835,9 +1855,9 @@
     "scope": "context"
   },
   "读": {
-    "code": null,
+    "code": 59094,
     "rows": "5c08fe567e487200",
-    "scope": "menu"
+    "scope": "context"
   },
   "贡": {
     "code": 59378,
@@ -1879,6 +1899,11 @@
     "rows": "c8beee40fec8ea00",
     "scope": "menu"
   },
+  "轨": {
+    "code": 59093,
+    "rows": "50fc94d454d46600",
+    "scope": "context"
+  },
   "转": {
     "code": 59258,
     "rows": "48dc88fe50de4200",
@@ -1890,9 +1915,9 @@
     "scope": "context"
   },
   "载": {
-    "code": null,
+    "code": 59092,
     "rows": "287a28fea6f42a00",
-    "scope": "menu"
+    "scope": "context"
   },
   "辑": {
     "code": 59265,
@@ -1927,6 +1952,11 @@
   "连": {
     "code": 59270,
     "rows": "883e10dc7e48be00",
+    "scope": "context"
+  },
+  "迹": {
+    "code": 59091,
+    "rows": "883e14f6546cbe00",
     "scope": "context"
   },
   "追": {
@@ -1965,9 +1995,9 @@
     "scope": "message"
   },
   "速": {
-    "code": null,
+    "code": 59090,
     "rows": "887e2afe5c6abe00",
-    "scope": "menu"
+    "scope": "context"
   },
   "逻": {
     "code": 59273,

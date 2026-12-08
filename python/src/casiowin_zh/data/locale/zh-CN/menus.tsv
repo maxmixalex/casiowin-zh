@@ -114,6 +114,7 @@ id	source	translation
 264	COL	列
 267	Open	打开
 268	Close	关闭
+273	Low	向下
 275	PARM	参数
 277	RETRY	重试
 278	Real	实数
@@ -162,8 +163,12 @@ id	source	translation
 374	Sci	科学
 375	Norm	常规
 376	Eng	工程
+377	Rang	区间
 383	Upr	上限
 384	Lwr	下限
+385	G+G	双图
+386	GtoT	图表
+387	Cnt	连续
 388	Stop	停止
 389	EXE	执行
 390	EDIT	编辑
@@ -254,6 +259,9 @@ id	source	translation
 629	End	结束
 630	Pitch	步长
 631	RSLT	结果
+636	Cls	清除
+637	Tang	切线
+638	Inv	反函
 642	PLOT	描点
 643	LINE	直线
 644	Crcl	圆
@@ -273,6 +281,7 @@ id	source	translation
 703	Test	检验
 704	PEN	画笔
 705	TEXT	文本
+706	T+G	表图
 707	Semi	半年
 708	And	交集
 709	Or	并集
@@ -449,6 +458,7 @@ id	source	translation
 1087	LIGHT	背光
 1088	H:GEO	超几
 1093	Std	标准
+1094	OnD	按值
 1096	LIGHT	背光
 1097	ANY	任意
 1098	Capt	截屏

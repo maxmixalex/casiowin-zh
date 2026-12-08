@@ -38,8 +38,8 @@ from casiowin_zh.native import sha256
 class BuildTest(unittest.TestCase):
     def test_menu_catalog(self) -> None:
         catalog = load_menus()
-        self.assertEqual(len(catalog), 461)
-        self.assertEqual(len({row.index for row in catalog}), 461)
+        self.assertEqual(len(catalog), 471)
+        self.assertEqual(len({row.index for row in catalog}), 471)
         glyphs = load_glyphs()
         self.assertTrue(all(c in glyphs for row in catalog for c in row.translation))
         by_id = {row.index: row.translation for row in catalog}
@@ -57,18 +57,18 @@ class BuildTest(unittest.TestCase):
     def test_message_inventory(self) -> None:
         glyphs = load_glyphs()
         self.assertEqual(len(load_object(LOCALE / "messages.json")), 80)
-        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 357)
-        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 173)
+        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 370)
+        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 186)
 
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 729)
+        self.assertEqual(len(rules), 801)
         self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 66)
         records, pool = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 11680)
-        self.assertEqual(len(pool), 10842)
-        self.assertEqual(len(compile_glyphs(glyphs)), 3580)
+        self.assertEqual(len(records), 12832)
+        self.assertEqual(len(pool), 11599)
+        self.assertEqual(len(compile_glyphs(glyphs)), 3710)
 
     def test_setup_digit_fields_preserve_original_digit(self) -> None:
         rules = load_context()
@@ -215,12 +215,52 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(menus[846], "累计")
         self.assertEqual(menus[1082], "拟合")
 
+    def test_setup_fields_and_list_bank_digits(self) -> None:
+        rules = load_context()
+        fields = {
+            b"Dynamic Type\0": "动态类型",
+            b"Locus\0": "轨迹",
+            b"Auto Calc\0": "自动计算",
+            b"Show Cell\0": "单元格显示",
+            b"Q1Q3 Type\0": "四分位算法",
+        }
+        for caller in (0x8016AADA, 0x8016AAE8):
+            actual = {
+                rule.pattern: rule.translation
+                for rule in rules
+                if rule.caller == caller and (rule.x, rule.bound) == (0, 12)
+            }
+            for pattern, translation in fields.items():
+                self.assertEqual(actual[pattern], translation)
+        for caller in (0x8016AB2A, 0x8016AB56):
+            matching = [
+                rule
+                for rule in rules
+                if rule.caller == caller and rule.pattern.startswith(b"File")
+            ]
+            self.assertEqual(len(matching), 6)
+            for digit, rule in enumerate(matching, 1):
+                self.assertEqual(rule.pattern, f"File{digit}".encode() + b"\0")
+                self.assertEqual((rule.x, rule.bound, rule.start, rule.end), (13, 20, 13, 20))
+                self.assertEqual(rule.translation, f"文件{digit}")
+        self.assertFalse(any(rule.pattern.startswith(b"List\x01") for rule in rules))
+
+    def test_extended_context_codes_are_scoped(self) -> None:
+        glyphs = load_glyphs()
+        extra = [
+            glyph
+            for glyph in glyphs.values()
+            if glyph.code is not None and 0xE6C0 <= glyph.code <= 0xE6DE
+        ]
+        self.assertEqual(len(extra), 13)
+        self.assertTrue(all(glyph.scope == "context" for glyph in extra))
+
     def test_overlay_identity(self) -> None:
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 729)
-        self.assertEqual(recipe["menu_count"], 461)
+        self.assertEqual(recipe["dynamic_rule_count"], 801)
+        self.assertEqual(recipe["menu_count"], 471)
         self.assertEqual(recipe["dynamic_record_version"], 4)
         self.assertEqual(recipe["glyph_record_version"], 2)
         self.assertNotIn("xor_hex", TARGET.read_text(encoding="utf-8"))

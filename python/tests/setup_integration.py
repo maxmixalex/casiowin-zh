@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Opt-in regression for localized setup and statistics screens, without any Add-in."""
+"""Opt-in regression for localized applications, setup and dialogs, without any Add-in."""
 
 import argparse
 import tempfile
@@ -155,8 +155,66 @@ def catalog_navigation() -> dict[str, tuple[str, ...]]:
     return result
 
 
+def settings_navigation() -> dict[str, tuple[str, ...]]:
+    dynamic = ("UP", "UP", "LEFT", "LEFT", "EXE", "SHIFT", "MENU")
+    recurrence = ("UP", "UP", "EXE", "SHIFT", "MENU")
+    table = ("UP", "UP", "LEFT", "EXE", "SHIFT", "MENU")
+    sheet = ("UP", "UP", "UP", "EXE", "SHIFT", "MENU")
+    stat = ("UP", "UP", "UP", "LEFT", "LEFT", "EXE", "SHIFT", "MENU")
+    backup = ("LEFT", "EXE", "F4")
+    result: dict[str, tuple[str, ...]] = {
+        "dynamic-setup": dynamic,
+        "dynamic-cont": (*dynamic, "DOWN", "F1"),
+        "dynamic-cont-unselected": (*dynamic, "DOWN", "F1", "DOWN"),
+        "dynamic-stop": (*dynamic, "DOWN", "F2"),
+        "dynamic-locus": (*dynamic, "DOWN", "DOWN", "F1"),
+        "dynamic-high": (*dynamic, "DOWN", "DOWN", "DOWN", "F2"),
+        "dynamic-high-unselected": (*dynamic, "DOWN", "DOWN", "DOWN", "F2", "DOWN"),
+        "recur-sum": (*recurrence, "DOWN", "F1"),
+        "recur-dual": (*recurrence, *("DOWN",) * 4),
+        "table-var": (*table, "DOWN"),
+        "table-list-prompt": (*table, "DOWN", "F2"),
+        "table-list-2": (*table, "DOWN", "F2", "2", "EXE"),
+        "table-list-26": (*table, "DOWN", "F2", "2", "6", "EXE"),
+        "sheet-setup": sheet,
+        "sheet-auto-off": (*sheet, "F2"),
+        "sheet-value": (*sheet, "DOWN", "F2"),
+        "sheet-value-unselected": (*sheet, "DOWN", "F2", "DOWN"),
+        "sheet-move-down": (*sheet, "DOWN", "DOWN", "F1"),
+        "sheet-move-right": (*sheet, "DOWN", "DOWN", "F2"),
+        "sheet-move-right-unselected": (*sheet, "DOWN", "DOWN", "F2", "DOWN"),
+        "sheet-window-manual": (*sheet, "DOWN", "DOWN", "DOWN", "F2"),
+        "stat-setup": stat,
+        "stat-file-prompt": (*stat, "DOWN", "DOWN", "F1"),
+        "stat-q1q3-std": (*stat, *("DOWN",) * 16, "F1"),
+        "stat-q1q3-data": (*stat, *("DOWN",) * 16, "F2"),
+        "memory-backup": backup,
+        "memory-save-to": (*backup, "F1"),
+        "memory-load-from": (*backup, "F2"),
+        "memory-optimize": ("LEFT", "EXE", "F5"),
+        "graph-sketch": (
+            "UP",
+            "UP",
+            "LEFT",
+            "LEFT",
+            "LEFT",
+            "EXE",
+            "XTT",
+            "EXE",
+            "F6",
+            "F4",
+        ),
+    }
+    for digit in range(1, 7):
+        navigation = (*stat, "DOWN", "DOWN", "F1", str(digit), "EXE")
+        result[f"stat-file-{digit}"] = navigation
+        result[f"stat-file-{digit}-unselected"] = (*navigation, "DOWN")
+    return result
+
+
 def application_navigation() -> dict[str, tuple[str, ...]]:
     return {
+        **settings_navigation(),
         "run-history": ("UP", "UP", "UP", "LEFT", "LEFT", "LEFT", "EXE", "F1"),
         "graph-zoom": (
             "UP",

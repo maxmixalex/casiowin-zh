@@ -5,27 +5,28 @@ import struct
 from pathlib import Path
 
 from casiowin_zh.assembler import Assembler
-from casiowin_zh.bitmap import menu_glyph
 from casiowin_zh.catalog import (
     Glyph,
     encode_text,
     load_object,
     object_dict,
     text_value,
-    text_width,
 )
 from casiowin_zh.native import sha256
 from casiowin_zh.renderer import ACTIVE, BASE, PRINT, guard
 
 MINI_PRINT = 0x14C438
 MINI_CODE = 0x224600
-MINI_LIMIT = 0x200
-MINI_MAGIC = b"ZHM1"
+MINI_LIMIT = 0x300
+MINI_MAGIC = b"ZHM2"
+MINI_ADVANCE = 6
 MINI_TRAILER_LIMIT = 0x3000
 MINI_LABEL = struct.Struct(">IIBBBBH2x")
 HELP_GROUP = struct.Struct(">IHH")
 HELP_LINE = struct.Struct(">HH")
 HELP_CALLERS = (0x801A6866, 0x801A68B0, 0x801A693E)
+HELP_PADDING_CALLER = 0x801A6970
+HELP_END_CONTINUATION = 0x801A697A
 HELP_OFFSETS = frozenset(
     {
         0x1DCA64,
@@ -87,8 +88,9 @@ def mini_renderer(
 
     In the stock E-CON3 scrolling viewer, r9 is its immutable document pointer
     and r14 is the byte index of the current line terminator. Both registers
-    are callee-saved. Match that pair only at the three audited drawing calls.
-    The viewer continues to own all paging, scrolling, key and return behavior.
+    are callee-saved. Match that pair at the audited drawing and padding calls.
+    Only the visible row geometry and end-of-viewport transition change; the
+    viewer retains its original one-line scrolling, key and return behavior.
     """
     a = Assembler(BASE + MINI_CODE)
     emit, literal, branch, label = a.op, a.lit, a.branch, a.label
@@ -114,7 +116,7 @@ def mini_renderer(
     branch("bf", "fallback")
     emit(0x7108)
     emit(0x022A)  # sts pr,r2
-    for caller in HELP_CALLERS:
+    for caller in (*HELP_CALLERS, HELP_PADDING_CALLER):
         literal(0, caller)
         emit(0x3200)
         branch("bt", "help")
@@ -177,10 +179,10 @@ def mini_renderer(
     label("help_index")
     emit(0x2448)
     branch("bf", "fallback")
-    emit(0x4515)  # cmp/pl r5
+    emit(0x4D15)  # native viewer's visible row index must be positive
     branch("bf", "fallback")
-    emit(0xE039)
-    emit(0x3506)
+    emit(0xE009)
+    emit(0x3D06)
     branch("bt", "fallback")
     emit(0x6133)
     literal(0, group_base)
@@ -199,6 +201,19 @@ def mini_renderer(
     branch("bra", "group")
     emit(0x9)
     label("group_found")
+    # The stock viewer computes y=7*r13-6 and fits nine rows. Use eight
+    # rows of eight pixels instead; preserve its line-by-line scroll state.
+    emit(0xE009)
+    emit(0x3D00)
+    branch("bt", "ninth_row")
+    emit(0x65D3)
+    emit(0x4508)
+    emit(0x4500)
+    emit(0x75F9)  # y=8*r13-7, native mini coordinate convention
+    emit(0x1F51)  # update saved y for deliberately native model-name rows
+    literal(0, HELP_PADDING_CALLER)
+    emit(0x3200)
+    branch("bt", "fallback")
     emit(0x8512)
     emit(0x620D)
     emit(0x8513)
@@ -257,10 +272,41 @@ def mini_renderer(
     literal(0, PRINT)
     emit(0x402B)
     emit(0xE700)  # normal pixel text; no change to input or document
+    label("ninth_row")
+    # Stop scanning at the first hidden content row, even if it is the
+    # terminal row. This avoids the native nine-row end-of-document flag
+    # preventing DOWN from revealing the last row. r8 is already zero.
+    # Pure padding after EOF must keep the native end-of-document state.
+    literal(0, HELP_PADDING_CALLER)
+    emit(0x3200)
+    branch("bt", "skip_row")
+    literal(0, HELP_END_CONTINUATION)
+    emit(0x402A)  # lds r0,pr
+    label("skip_row")
+    emit(0x7F0C)
+    emit(0xB)
+    emit(0x9)
     code = a.finish()
     if len(code) > MINI_LIMIT:
         raise ValueError("Mini renderer exceeds its code slot")
     return code
+
+
+def load_mini_glyphs(path: Path) -> dict[str, bytes]:
+    """Load native 5x7 CJK rasters in six-by-eight cells, without scaling."""
+    result: dict[str, bytes] = {}
+    for char, value in load_object(path).items():
+        rows = bytes.fromhex(text_value(value))
+        if len(char) != 1 or ord(char) < 128 or len(rows) != 8:
+            raise ValueError("Invalid mini glyph")
+        if rows[-1] or any(row & 7 for row in rows) or not any(rows):
+            raise ValueError("Mini glyph exceeds its 5x7 raster")
+        result[char] = rows
+    return result
+
+
+def mini_text_width(text: str) -> int:
+    return len(text) * MINI_ADVANCE
 
 
 def compile_mini(
@@ -271,6 +317,7 @@ def compile_mini(
 ) -> tuple[bytes, bytes, int, int, int, int, int]:
     """Compile pointer-bound labels and help line offsets from verified stock text."""
     catalog = load_object(path)
+    mini_glyphs = load_mini_glyphs(path.with_name("mini-glyphs.json"))
     labels, documents = catalog["labels"], catalog["documents"]
     if not isinstance(labels, list) or not isinstance(documents, list):
         raise ValueError("Invalid mini text catalog")
@@ -316,13 +363,15 @@ def compile_mini(
             or not 0 <= y < 64
             or not 0 <= dx < 128
             or not 0 <= dy <= 56
-            or dx + text_width(translation) > 128
+            or dx + mini_text_width(translation) > 128
             or not translation
         ):
             raise ValueError("Invalid mini label")
         source_at(offset, row["sha256"])
         seen_labels.add(site)
-        label_table.extend(MINI_LABEL.pack(caller, BASE + offset, x, y, dx, dy, intern(translation)))
+        label_table.extend(
+            MINI_LABEL.pack(caller, BASE + offset, x, y, dx, dy, intern(translation))
+        )
     if seen_labels != MINI_LABEL_SITES:
         raise ValueError("Incomplete mini label catalog")
     label_table.extend(bytes(MINI_LABEL.size))
@@ -345,7 +394,7 @@ def compile_mini(
                 continue
             translation = text_value(value) if logical != last else ""
             last = logical
-            if text_width(translation) > 128:
+            if mini_text_width(translation) > 128:
                 raise ValueError("Help line exceeds LCD width")
             if native or translation:
                 line_table.extend(
@@ -361,13 +410,14 @@ def compile_mini(
     line_base = group_base + len(group_table)
     glyph_base = line_base + len(line_table)
     compact = bytearray()
+    if used_glyphs - mini_glyphs.keys():
+        raise ValueError("Missing mini font raster")
     for char in sorted(used_glyphs):
         glyph = glyphs[char]
         if glyph.code is None:
             raise ValueError("Missing coded mini glyph")
         compact.extend(struct.pack(">H", glyph.code))
-        compact.extend(value << 1 for value in menu_glyph(glyph, 7))
-        compact.extend(bytes(2))
+        compact.extend(mini_glyphs[char])
     compact.extend(bytes(10))
     text_base = glyph_base + len(compact)
     data = label_table + group_table + line_table + compact + pool

@@ -18,7 +18,7 @@ CODE = 0x223000
 DATE_CODE = 0x223200
 GLYPH = 0x223400
 WRAPPER = 0x224400
-MATCHES = 0x224800
+MATCHES = 0x224904
 SPACE = 0x224900
 GLYPH_EXTENSION = 0x224A00
 PRINT_GRID = 0x14BE42
@@ -109,7 +109,7 @@ def pixel_painter(
     emit(0x220B)
     if mini_text_start:
         # Mini text is pointer-scoped to the verified auxiliary G1L trailer.
-        # Its own six-row glyph bank does not affect body or menu rendering.
+        # Its own native 5x7 glyph bank does not affect body or menu rendering.
         literal(0, mini_text_start)
         emit(0x303C)
         emit(0x3C02)
@@ -121,7 +121,7 @@ def pixel_painter(
         literal(0, mini_trailer_start)
         emit(0x303C)
         emit(0x6002)
-        literal(1, 0x5A484D31)
+        literal(1, 0x5A484D32)
         emit(0x3010)
         branch("bf", "fallback")
         literal(1, mini_glyph_start)
@@ -136,7 +136,7 @@ def pixel_painter(
         emit(0x2008)
         branch("bt", "fallback")
         emit(0x3020)
-        branch("bt", "draw")
+        branch("bt", "draw_mini")
         emit(0x710A)
         branch("bra", "mini_lookup")
         emit(0x9)
@@ -177,9 +177,16 @@ def pixel_painter(
     literal(0, DRAW)
     emit(0x402B)
     emit(0x9)
+    if mini_text_start:
+        label("draw_mini")
+        branch("bra", "draw_common")
+        emit(0xE006)  # six-pixel mini advance, including a blank column
     label("draw")
+    emit(0xE008)  # normal eight-pixel advance
+    label("draw_common")
     for n in range(8, 15):
         emit(0x2F06 | n << 4)
+    emit(0x6C03)  # preserve advance in saved r12
     emit(0x6843)
     emit(0x6953)
     emit(0x6A13)
@@ -249,7 +256,7 @@ def pixel_painter(
     emit(0x4610)
     branch("bf", "row")
     emit(0x6083)
-    emit(0x7008)
+    emit(0x30CC)  # return x + selected glyph advance
     for n in reversed(range(8, 15)):
         emit(0x60F6 | n << 8)
     emit(0xB)

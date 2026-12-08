@@ -49,6 +49,7 @@ from casiowin_zh.renderer import (
     CONTEXT_TEXT,
     DATE_CODE,
     GLYPH_EXTENSION,
+    MATCHES,
     PIXEL_LABEL_CODE,
     RAW_MENU_CODE,
     context_code,
@@ -68,13 +69,13 @@ PROTECTED_START = 0x231AA8
 CHECKSUM = 0x24FFF8
 OS_SHA256 = "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da"
 BOOT_SHA256 = "3d2d463ad7bd912e9a87b9303ad59f2ac610259273ae592996f0b288aa29a837"
-LANG_SHA256 = "019c5ae922785895e735b7c56fb9f0de9394f0767749bb8a393c41d997c360cf"
+LANG_SHA256 = "0e3f59c9450db80150fddc23abdffd10e90773b9afad5c5371f2c678078189b1"
 MENU_SHA256 = "bd20339749718bee515dc198d5480f4ec90688823c075db72f5d9e42cb071a52"
-PATCHED_FIRMWARE_SHA256 = "4ac083e3d7a866098e45974a49627f7ef14153bc63a17e357a7978685a3bf369"
+PATCHED_FIRMWARE_SHA256 = "6c1a2e67e56f08b05d8e68743174d06f9ae7964f2ee01f2703b3a9060625a3e3"
 ALLOWED_SECTORS = frozenset({0x60000, 0x80000, 0x140000, 0x220000, 0x240000})
 
 
-MANIFEST_SHA256 = "6ec0deb3da702b198876a6080a7f21d63dc249739d28c4c4d16d5d188e281d1a"
+MANIFEST_SHA256 = "f1ee80d3d49b452bb1ef2fc7c8163b3910b91bfe7ae5190580298f4c1e107de7"
 
 
 @dataclass(frozen=True)
@@ -169,7 +170,7 @@ SLOTS = {
     DATE_CODE: 0x200,
     0x223400: 0x1000,
     0x224400: 0x200,
-    0x224800: 0x100,
+    MATCHES: 0xFC,
     0x224900: 2,
     GLYPH_EXTENSION: GLYPH_EXTENSION_LIMIT,
     0x880FC: 4,
@@ -320,7 +321,7 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         0x223400: primary_glyphs,
         GLYPH_EXTENSION: extension_glyphs,
         0x224400: grid_wrapper(table_len, len(ids)),
-        0x224800: matches,
+        MATCHES: matches,
         0x224900: b" \0",
         0x880FC: struct.pack(">I", 0x80225900),
         0x225900: sell_menu_code(),

@@ -4,7 +4,7 @@
   "font_sha256": "9c1b28c87533ec5628bde1a66ef776ab6cf3a3caa05dcf6012424dabed2d2ed7",
   "message_count": 41,
   "glyph_count": 453,
-  "resource_sha256": "019c5ae922785895e735b7c56fb9f0de9394f0767749bb8a393c41d997c360cf",
+  "resource_sha256": "0e3f59c9450db80150fddc23abdffd10e90773b9afad5c5371f2c678078189b1",
   "ranges": [
     {
       "offset": 441700,
@@ -68,8 +68,8 @@
     },
     {
       "offset": 2240512,
-      "length": 496,
-      "before_sha256": "1dd7b5aec086135580c588a9e91cb20983cfdb38ce06d49567355c7944980ffc"
+      "length": 504,
+      "before_sha256": "c00173cde437c86c96c67f70c1a2514bbe571e4c9649e8f4b36277f9a555380f"
     },
     {
       "offset": 2241536,
@@ -82,7 +82,7 @@
       "before_sha256": "107d83b356cec4dfa3f441e7906af332fd9a75704750b5ca2ab98c4a1b3aab44"
     },
     {
-      "offset": 2246656,
+      "offset": 2246916,
       "length": 164,
       "before_sha256": "e6cb9c9c356d2ba83ce89493ae74c91ad065fac76eec4d3409211c0b8450f091"
     },
@@ -148,8 +148,8 @@
     },
     {
       "offset": 2246144,
-      "length": 472,
-      "before_sha256": "8976ac95524829e109a8ecf07f8efd7f344493c1e2d7e39919dad95c0bdb3a24"
+      "length": 524,
+      "before_sha256": "1812cc7a6c9919c6e7404bcc1c94d188c4e59ddae1a97cf2d81e45d19c241abd"
     },
     {
       "offset": 2424824,
@@ -214,7 +214,7 @@
   "base_version": "0.25",
   "menu_count": 638,
   "menu_sha256": "bd20339749718bee515dc198d5480f4ec90688823c075db72f5d9e42cb071a52",
-  "firmware_sha256": "4ac083e3d7a866098e45974a49627f7ef14153bc63a17e357a7978685a3bf369",
+  "firmware_sha256": "6c1a2e67e56f08b05d8e68743174d06f9ae7964f2ee01f2703b3a9060625a3e3",
   "glyph_record_version": 3,
   "pixel_label_count": 10,
   "context_directory_count": 333,

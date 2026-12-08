@@ -114,7 +114,9 @@ class BuildTest(unittest.TestCase):
     def test_message_inventory(self) -> None:
         glyphs = load_glyphs()
         self.assertEqual(len(load_object(LOCALE / "messages.json")), 80)
-        self.assertEqual(sum(g.code is not None and g.scope != "help" for g in glyphs.values()), 453)
+        self.assertEqual(
+            sum(g.code is not None and g.scope != "help" for g in glyphs.values()), 453
+        )
         self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 269)
         self.assertEqual(sum(g.scope == "help" for g in glyphs.values()), 106)
 

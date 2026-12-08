@@ -10,6 +10,9 @@
 - `glyphs.json`: character, assigned native code (or null for menu-only), scope and
   eight rows of MSB-first source glyph bits. Each glyph has a 7x7 visible raster.
   Context-only codes are never used in the general message resource.
+- `mini-glyphs.json`: independent native 5x7 CJK rasters for help and audited
+  mini labels; eight MSB-first rows including the final blank row. See
+  `licenses/README.md` for the pinned source and license.
 - `main-menu.json`: main menu header, sixteen application labels and selection labels.
 - `data/targets/roadstar-02050201.json`: audited ROM identity, target ranges and
   active native message IDs. Renderer address constants and slot limits are tied to this target.
@@ -457,3 +460,39 @@ expert/checklist labels and ten changed only the reported storage accounting
 labels, inactive-language and unknown-caller fallbacks were compared in 395
 isolated native calls. A disposable fixture with the preceding G1L (without
 ZHM1) retained the native mini/help rendering for all three checked screens.
+
+### Mini font revision: native 5x7 glyphs and eight-row help viewport
+
+`ZHM2` replaces the former derived six-row help font. The 350 CJK glyphs
+are an exact 5x7 subset extracted from the pinned XiuZhenXiangSuTi BDF,
+with no merging, truncation, or resampling. Each occupies a six-pixel advance
+and an eight-pixel line cell. The renderer selects the advance only for
+verified mini-text pointers; ordinary Fusion Pixel body text and every menu
+bitmap are unchanged. Missing or invalid mini rasters fail compilation rather
+than falling back to scaled body glyphs. ASCII uses the native print raster.
+The font subset is distributed under OFL 1.1 with the upstream copyright notice.
+To add characters, read the upstream BDF's ENCODING, DWIDTH, BBX and BITMAP
+records; for a six-pixel advance place each set bit at x=BBX.x+column,
+y=7-BBX.y-BBX.height+row, and reject any ink outside x=0..4, y=0..6.
+Store eight MSB-first rows per character, with a blank eighth row.
+
+The audited native help calls now map the positive visible row index to an
+8-pixel row pitch (eight visible rows instead of nine). On the ninth content
+row, the shim returns to the viewer's key loop before it marks EOF, so the
+final row remains reachable by DOWN. Native padding retains its EOF state;
+original model-name lines retain native text but use the new row coordinates.
+Other callers, inactive locales and old ZHM1 resources use the native path.
+The mini code slot grows from 512 to 768 bytes; the existing fixed-message
+match table moves to the checked blank range 0x224904..0x224A00. All modified
+ranges remain inside the same five NOR erase sectors. The body glyph tables,
+G1N menu bytes, context pool and language resource size are unchanged.
+
+The 712-frame baseline comparison changes only 28 help viewports and five
+mini-label screens (679 frames identical). The complete scroll test traverses
+all eleven help documents reachable in the emulator, checks 318 individual
+DOWN transitions and verifies exact native mini glyph pixels, blank separator
+rows, terminal-page stability, and return to the top. The three remaining
+hardware-dependent help documents are covered by the compiler's full 350-glyph
+resource check, not by a new interactive traversal. Old-resource fallback is
+verified separately using disposable emulator images. No hardware installation
+or sensor collection has been verified by these tests.

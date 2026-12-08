@@ -106,6 +106,6 @@ and separately built Emu98 CLI. A separate opt-in [NOR recovery and guest RAM te
 
 ## License
 
-Project code: [GPL-3.0-only](LICENSE). The Fusion Pixel Font-derived glyph bitmaps
+Project code: [GPL-3.0-only](LICENSE). The Fusion Pixel Font and XiuZhenXiangSuTi-derived glyph bitmaps
 retain SIL OFL 1.1; see [third-party notices](licenses/README.md). CASIO firmware,
 ROMs and trademarks are not licensed by this project.

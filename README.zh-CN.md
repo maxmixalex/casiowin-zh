@@ -93,5 +93,5 @@ CI 还包含 C++ 格式检查、主机端 clang-tidy 以及固定版本 fxSDK �
 
 ## 许可
 
-项目源代码采用 [GPL-3.0-only](LICENSE)。融合像素字体衍生字模保留 SIL OFL 1.1，
+项目源代码采用 [GPL-3.0-only](LICENSE)。缝合像素字体与袖珍像素体衍生字模保留 SIL OFL 1.1，
 参见[第三方许可](licenses/README.md)。CASIO 原厂固件、ROM 与商标不属于本项目的授权范围。

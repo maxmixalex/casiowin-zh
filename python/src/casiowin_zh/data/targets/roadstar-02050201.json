@@ -3,7 +3,7 @@
   "font_version": "2026.11.10",
   "font_sha256": "9c1b28c87533ec5628bde1a66ef776ab6cf3a3caa05dcf6012424dabed2d2ed7",
   "message_count": 41,
-  "glyph_count": 370,
+  "glyph_count": 372,
   "resource_sha256": "3c687cd5a4a0889b00d4b3b69343b0db0784435fc6370500d5de0fa9d376160f",
   "ranges": [
     {
@@ -53,18 +53,18 @@
     },
     {
       "offset": 2256896,
-      "length": 512,
-      "before_sha256": "9f56cda75fefeab90f6fa5d5ddc9601544b121732c5ecccab32e631060453a5d"
+      "length": 536,
+      "before_sha256": "d07e7009e4ad6a198a90f56468f8c96e2fd6bc7f6abf21d5ef20582ad7aae82b"
     },
     {
       "offset": 2257920,
-      "length": 12832,
-      "before_sha256": "caa631310d439b10980d8676ab9c04642e8d0d4eabefc48f65161a7859c84e42"
+      "length": 12288,
+      "before_sha256": "2a32d9a94209e87b46358ff2151efee07dea13d3171a3dfb4331dede6e060479"
     },
     {
       "offset": 2273280,
-      "length": 11599,
-      "before_sha256": "3dbf6b0526e9dc4cefcb410307cf500c09d1e129bb5e42d1068f92acfc75e05b"
+      "length": 11475,
+      "before_sha256": "cecb5f20b39535caf69ca2d613fda47080aef79a0a2abf3ff810eceb34910012"
     },
     {
       "offset": 2240512,
@@ -73,8 +73,8 @@
     },
     {
       "offset": 2241536,
-      "length": 3710,
-      "before_sha256": "54940052dc523cdc532a8939b8e757e95d6f35f8ba6a28b09cd007cd9783f914"
+      "length": 3730,
+      "before_sha256": "c1e9f621f1c7206586374f3e15c6930e2e42c059a81cf50447c82d419a836460"
     },
     {
       "offset": 2245632,
@@ -105,6 +105,16 @@
       "offset": 2251264,
       "length": 48,
       "before_sha256": "80a76a18acf8cb64fec3a659ffc4bab4a87cd9a6fde4dab2161a8751d136c9d2"
+    },
+    {
+      "offset": 1359664,
+      "length": 12,
+      "before_sha256": "569a0036d9fddb4addd9a2961aff13d6a2f79dfc631a892557b10eab60c83630"
+    },
+    {
+      "offset": 2251520,
+      "length": 624,
+      "before_sha256": "a4564ed5148060186d107ec763ec916fcf7b7f011e34e909e556bf1a847e8919"
     },
     {
       "offset": 2424824,
@@ -159,16 +169,17 @@
     576
   ],
   "translation_database_count": 80,
-  "dynamic_rule_count": 801,
+  "dynamic_rule_count": 767,
   "dynamic_record_version": 4,
-  "scoped_glyph_count": 186,
-  "two_field_rules": 66,
+  "scoped_glyph_count": 188,
+  "two_field_rules": 68,
   "dynamic_grid": true,
   "context_menu": true,
   "version": "0.26",
   "base_version": "0.25",
   "menu_count": 471,
   "menu_sha256": "bb2a0712e1cb1a8c63564e300ba16d5a6374d9990490ae6f00e82c9c60ed31ea",
-  "firmware_sha256": "84747379e91b80c0450c774522a77e360ae826b2a3c0b24ee0832e5bba2aadaf",
-  "glyph_record_version": 2
+  "firmware_sha256": "c39590a8960fb1206eb169a77f2cdbd19d4dcd6935602f120749fdbf6ae606fe",
+  "glyph_record_version": 2,
+  "pixel_label_count": 6
 }

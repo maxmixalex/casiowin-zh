@@ -212,9 +212,87 @@ def settings_navigation() -> dict[str, tuple[str, ...]]:
     return result
 
 
+def result_navigation() -> dict[str, tuple[str, ...]]:
+    run_app = ("UP", "UP", "UP", "LEFT", "LEFT", "LEFT", "EXE")
+    matrix = (*run_app, "F3")
+    vector = (*matrix, "F6")
+    equation = ("UP", "LEFT", "LEFT", "EXE")
+    solver = (*equation, "F3", "XTT", "-", "2", "EXE")
+    simultaneous = (*equation, "F1", "F1")
+    polynomial = (*equation, "F2", "F1")
+    return {
+        "solver-input": (*equation, "F3"),
+        "solver-bounds": solver,
+        "solver-selected": (*solver, "DOWN"),
+        "solver-solution": (*solver, "F6"),
+        "simultaneous-result": (
+            *simultaneous,
+            "1",
+            "EXE",
+            "1",
+            "EXE",
+            "3",
+            "EXE",
+            "1",
+            "EXE",
+            "2",
+            "EXE",
+            "5",
+            "EXE",
+            "F1",
+        ),
+        "polynomial-result": (*polynomial, "1", "EXE", "0", "EXE", "-", "1", "EXE", "F1"),
+        "polynomial-no-real": (*polynomial, "1", "EXE", "0", "EXE", "1", "EXE", "F1"),
+        "matrix-dim": (*matrix, "F3", "2", "EXE", "2", "EXE"),
+        "matrix-delete": (*matrix, "F1"),
+        "matrix-delete-cancel": (*matrix, "F1", "F6"),
+        "matrix-delete-all": (*matrix, "F2"),
+        "matrix-data": (
+            *matrix,
+            "F3",
+            "2",
+            "EXE",
+            "2",
+            "EXE",
+            "EXE",
+            "1",
+            "EXE",
+            "2",
+            "EXE",
+            "3",
+            "EXE",
+            "4",
+            "EXE",
+        ),
+        "vector-dim": (*vector, "F3"),
+        "vector-delete": (*vector, "F1"),
+        "vector-delete-all": (*vector, "F2"),
+        "memory-folder": ("LEFT", "EXE", "F2", "F4"),
+        "memory-native-names": ("LEFT", "EXE", "F1"),
+        "system-contrast": ("EXE", "F1"),
+        "math-error": (*run_app, "1", "/", "0", "EXE"),
+        "syntax-error": (*run_app, "1", "+", "EXE"),
+    }
+
+
+def variable_scenarios() -> list[list[str]]:
+    matrix = ("UP", "UP", "UP", "LEFT", "LEFT", "LEFT", "EXE", "F3")
+    result: list[list[str]] = []
+    for name, navigation in (("mat", matrix), ("vct", (*matrix, "F6"))):
+        commands = ["snapshot-load main-menu.snap", *keys(*navigation)]
+        for index in range(27):
+            variable = chr(ord("a") + index) if index < 26 else "ans"
+            commands.append(f"shot {name}-{variable}.pbm")
+            if index < 26:
+                commands.extend(keys("DOWN"))
+        result.append(commands)
+    return result
+
+
 def application_navigation() -> dict[str, tuple[str, ...]]:
     return {
         **settings_navigation(),
+        **result_navigation(),
         "run-history": ("UP", "UP", "UP", "LEFT", "LEFT", "LEFT", "EXE", "F1"),
         "graph-zoom": (
             "UP",
@@ -298,6 +376,8 @@ def run(emu: Path, installer: Path, rom: Path, work: Path) -> None:
                 "status",
             ],
         )
+    for commands in variable_scenarios():
+        replay(emu, localized, work, [*commands, "status"])
     goldens = load_object(GOLDENS)
     frames = {path.name for path in work.glob("*.pbm")}
     require(frames == set(goldens), "Setup frame inventory mismatch")

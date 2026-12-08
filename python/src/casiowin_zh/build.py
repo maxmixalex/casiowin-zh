@@ -14,6 +14,7 @@ from casiowin_zh.catalog import (
     Glyph,
     compile_context,
     compile_glyphs,
+    compile_pixel_labels,
     encode_text,
     load_context,
     load_glyphs,
@@ -21,6 +22,7 @@ from casiowin_zh.catalog import (
     load_main_menu,
     load_menus,
     load_object,
+    load_pixel_labels,
     object_dict,
     text_value,
     text_width,
@@ -35,9 +37,13 @@ from casiowin_zh.native import (
     wrap_resource,
 )
 from casiowin_zh.renderer import (
+    BASE,
+    CONTEXT_TEXT,
+    PIXEL_LABEL_CODE,
     context_code,
     grid_wrapper,
     menu_code,
+    pixel_label_code,
     pixel_painter,
     sell_menu_code,
 )
@@ -51,11 +57,11 @@ OS_SHA256 = "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da"
 BOOT_SHA256 = "3d2d463ad7bd912e9a87b9303ad59f2ac610259273ae592996f0b288aa29a837"
 LANG_SHA256 = "3c687cd5a4a0889b00d4b3b69343b0db0784435fc6370500d5de0fa9d376160f"
 MENU_SHA256 = "bb2a0712e1cb1a8c63564e300ba16d5a6374d9990490ae6f00e82c9c60ed31ea"
-PATCHED_FIRMWARE_SHA256 = "84747379e91b80c0450c774522a77e360ae826b2a3c0b24ee0832e5bba2aadaf"
+PATCHED_FIRMWARE_SHA256 = "c39590a8960fb1206eb169a77f2cdbd19d4dcd6935602f120749fdbf6ae606fe"
 ALLOWED_SECTORS = frozenset({0x60000, 0x80000, 0x140000, 0x220000, 0x240000})
 
 
-MANIFEST_SHA256 = "d8d9bf876039238649b7ed744f2104021989f159d96a83fa84fc3bac4d9902ee"
+MANIFEST_SHA256 = "4027c13f08d7760ac9f39e085eeb41bd230fd4db3869d6adc31cacb89c655292"
 
 
 @dataclass(frozen=True)
@@ -135,6 +141,8 @@ SLOTS = {
     0x225300: 256,
     0x225400: 1088,
     0x14C04C: 4,
+    0x14BF30: 12,
+    PIXEL_LABEL_CODE: 0x500,
     0x14BE42: 10,
     0x227000: 0x400,
     0x227400: 0x3C00,
@@ -220,6 +228,13 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
     menu = build_menu(rom, locale, glyphs)
     header, table, icons = main_menu(rom, main, glyphs)
     records, pool = compile_context(rules, glyphs)
+    pixel_labels = load_pixel_labels(locale / "pixel-labels.tsv")
+    pixel_table, pixel_pool = compile_pixel_labels(
+        pixel_labels, glyphs, BASE + CONTEXT_TEXT + len(pool)
+    )
+    pool += pixel_pool
+    if len(pool) > CONTEXT_POOL_LIMIT:
+        raise ValueError("Combined context and pixel label text pool exceeds its allocation")
     stock_menu, _ = read_native(rom, OFFSETS["menu"], "menu", COUNTS["menu"])
     select = stock_menu[56]
     if select is None:
@@ -233,6 +248,10 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         0x225300: table,
         0x225400: icons,
         0x14C04C: struct.pack(">I", 0x80223000),
+        0x14BF30: bytes.fromhex("d001402b00090009") + struct.pack(">I", BASE + PIXEL_LABEL_CODE),
+        PIXEL_LABEL_CODE: pixel_label_code(
+            table_len, tuple(sorted({label.caller for label in pixel_labels})), pixel_table
+        ),
         0x14BE42: bytes.fromhex("d001402b0009") + struct.pack(">I", 0x80227000),
         0x227000: context_code(table_len),
         0x227400: records,
@@ -256,6 +275,7 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         fixed_grid_entries=len(ids),
         translation_database_count=len(messages),
         dynamic_rule_count=len(rules),
+        pixel_label_count=len(pixel_labels),
         scoped_glyph_count=sum(g.scope == "context" for g in glyphs.values()),
         two_field_rules=sum(bool(r.secondary_translation) for r in rules),
         menu_count=len(load_menus(locale / "menus.tsv")),

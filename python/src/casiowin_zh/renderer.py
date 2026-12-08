@@ -34,6 +34,8 @@ SEL_BITS = 0x225A00
 CONTEXT_CODE = 0x227000
 CONTEXT_RECORDS = 0x227400
 CONTEXT_TEXT = 0x22B000
+PIXEL_LABEL_CODE = 0x225B00
+PIXEL_LABEL_TABLE = 0x225D00
 
 
 def guard(a: Assembler, table_len: int, fallback: str) -> None:
@@ -471,6 +473,8 @@ def context_code(table_len: int) -> bytes:
     branch("bt", "match")
     emit(0x8801)
     branch("bt", "digit")
+    emit(0x8803)
+    branch("bt", "uppercase")
     emit(0x6324)
     emit(0x633C)
     emit(0x3030)
@@ -488,6 +492,18 @@ def context_code(table_len: int) -> bytes:
     emit(0x3032)
     branch("bf", "next")
     emit(0xE339)
+    emit(0x3036)
+    branch("bt", "next")
+    branch("bra", "compare")
+    emit(0x9)
+    label("uppercase")
+    # Pattern byte 03 matches one uppercase ASCII variable letter only.
+    emit(0x6024)
+    emit(0x600C)
+    emit(0xE341)
+    emit(0x3032)
+    branch("bf", "next")
+    emit(0xE35A)
     emit(0x3036)
     branch("bt", "next")
     branch("bra", "compare")
@@ -572,3 +588,73 @@ def context_code(table_len: int) -> bytes:
     if len(result) > CONTEXT_RECORDS - CONTEXT_CODE:
         raise ValueError("Context renderer exceeds its slot")
     return result
+
+
+def pixel_label_code(table_len: int, callers: tuple[int, ...], table: bytes) -> bytes:
+    """Substitute exact labels at audited pixel-print call sites, then use PRINT.
+
+    The entry trampoline replaces six callee-save pushes, reproduced here.
+    The original PRINT body and its return address are otherwise untouched.
+    The original source pointer is changed only for an exact caller, screen
+    coordinate, mode, and complete NUL-terminated label in Chinese mode.
+    """
+    a = Assembler(BASE + PIXEL_LABEL_CODE)
+    emit = a.op
+    literal = a.lit
+    branch = a.branch
+    label = a.label
+    for n in range(8, 14):
+        emit(0x2F06 | n << 4)
+    emit(0x2778)  # tst r7,r7: only native normal pixel-print mode
+    branch("bf", "resume")
+    emit(0x082A)  # sts pr,r8
+    for caller in callers:
+        literal(0, caller)
+        emit(0x3080)
+        branch("bt", "guard")
+    branch("bra", "resume")
+    emit(0x9)
+    label("guard")
+    guard(a, table_len, "resume")
+    literal(9, BASE + PIXEL_LABEL_TABLE)
+    label("row")
+    emit(0x6092)  # caller
+    emit(0x2008)
+    branch("bt", "resume")
+    emit(0x3080)
+    branch("bf", "next")
+    emit(0x8592)  # x (uint16)
+    emit(0x600D)
+    emit(0x3040)
+    branch("bf", "next")
+    emit(0x8593)  # y (uint16)
+    emit(0x600D)
+    emit(0x3050)
+    branch("bf", "next")
+    emit(0x2668)  # null source cannot match
+    branch("bt", "resume")
+    emit(0x5B92)  # original string
+    emit(0x6A63)  # input string
+    label("compare")
+    emit(0x60B4)
+    emit(0x61A4)
+    emit(0x3010)
+    branch("bf", "next")
+    emit(0x2008)
+    branch("bf", "compare")
+    emit(0x5693)  # replacement string, passed directly to PRINT
+    branch("bra", "resume")
+    emit(0x9)
+    label("next")
+    emit(0x7910)
+    branch("bra", "row")
+    emit(0x9)
+    label("resume")
+    literal(0, PRINT + 12)
+    emit(0x402B)
+    emit(0x9)
+    code = a.finish()
+    offset = PIXEL_LABEL_TABLE - PIXEL_LABEL_CODE
+    if len(code) > offset or len(table) > 0x300:
+        raise ValueError("Pixel label renderer exceeds its slot")
+    return code.ljust(offset, b"\xff") + table

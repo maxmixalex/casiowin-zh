@@ -23,14 +23,17 @@ from casiowin_zh.catalog import (
     GLYPH_RECORD_SIZE,
     GLYPH_TABLE_LIMIT,
     LOCALE,
+    PIXEL_RECORD,
     TARGET,
     compile_context,
     compile_glyphs,
+    compile_pixel_labels,
     encode_text,
     load_context,
     load_glyphs,
     load_menus,
     load_object,
+    load_pixel_labels,
 )
 from casiowin_zh.native import sha256
 
@@ -57,18 +60,18 @@ class BuildTest(unittest.TestCase):
     def test_message_inventory(self) -> None:
         glyphs = load_glyphs()
         self.assertEqual(len(load_object(LOCALE / "messages.json")), 80)
-        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 370)
-        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 186)
+        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 372)
+        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 188)
 
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 801)
-        self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 66)
+        self.assertEqual(len(rules), 767)
+        self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 68)
         records, pool = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 12832)
-        self.assertEqual(len(pool), 11599)
-        self.assertEqual(len(compile_glyphs(glyphs)), 3710)
+        self.assertEqual(len(records), 12288)
+        self.assertEqual(len(pool), 11411)
+        self.assertEqual(len(compile_glyphs(glyphs)), 3730)
 
     def test_setup_digit_fields_preserve_original_digit(self) -> None:
         rules = load_context()
@@ -250,17 +253,63 @@ class BuildTest(unittest.TestCase):
             for glyph in glyphs.values()
             if glyph.code is not None and 0xE6C0 <= glyph.code <= 0xE6DE
         ]
-        self.assertEqual(len(extra), 13)
+        self.assertEqual(len(extra), 15)
         self.assertTrue(all(glyph.scope == "context" for glyph in extra))
+
+    def test_matrix_and_vector_wildcards(self) -> None:
+        rules = load_context()
+        wildcards = [rule for rule in rules if b"\x03" in rule.pattern]
+        self.assertEqual(len(wildcards), 4)
+        for caller in (0x8014FD9A, 0x8014FDA4):
+            for name in (b"Mat", b"Vct"):
+                for variable in (b"\x03       ", b"Ans     "):
+                    pattern = name + b" " + variable + b":None\x02"
+                    matching = [
+                        rule for rule in rules if rule.caller == caller and rule.pattern == pattern
+                    ]
+                    self.assertEqual(len(matching), 1)
+                    self.assertEqual(matching[0].translation, "未定义")
+                    self.assertEqual((matching[0].start, matching[0].end), (13, 21))
+
+    def test_pixel_label_table(self) -> None:
+        rules = load_pixel_labels()
+        glyphs = load_glyphs()
+        base = 0x8022B000
+        table, pool = compile_pixel_labels(rules, glyphs, base)
+        self.assertEqual(len(rules), 6)
+        self.assertEqual(len(table), (len(rules) + 1) * PIXEL_RECORD.size)
+        self.assertEqual(table[-PIXEL_RECORD.size :], bytes(PIXEL_RECORD.size))
+        for index, rule in enumerate(rules):
+            caller, x, y, source, translation = PIXEL_RECORD.unpack_from(
+                table, index * PIXEL_RECORD.size
+            )
+            self.assertEqual((caller, x, y), (rule.caller, rule.x, rule.y))
+            self.assertEqual(pool[source - base : source - base + len(rule.source)], rule.source)
+            encoded = encode_text(rule.translation, glyphs, context=True)
+            self.assertEqual(pool[translation - base : translation - base + len(encoded)], encoded)
+        self.assertEqual(len(pool), 64)
+
+    def test_pixel_catalog_rejects_duplicate_or_oversized_labels(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "labels.tsv"
+            header = "caller\tx\ty\tsource_hex\ttranslation\n"
+            entry = "800EF1F0\t0\t0\t45713a00\t式:\n"
+            path.write_text(header + entry + entry, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate pixel label"):
+                load_pixel_labels(path)
+            path.write_text(header + entry.replace("式:", "方程求解"), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "pixel label"):
+                load_pixel_labels(path)
 
     def test_overlay_identity(self) -> None:
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 801)
+        self.assertEqual(recipe["dynamic_rule_count"], 767)
         self.assertEqual(recipe["menu_count"], 471)
         self.assertEqual(recipe["dynamic_record_version"], 4)
         self.assertEqual(recipe["glyph_record_version"], 2)
+        self.assertEqual(recipe["pixel_label_count"], 6)
         self.assertNotIn("xor_hex", TARGET.read_text(encoding="utf-8"))
 
     def test_source_label_changes_bitmap(self) -> None:

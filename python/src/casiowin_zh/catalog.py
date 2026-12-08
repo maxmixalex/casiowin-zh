@@ -42,6 +42,15 @@ class ContextRule:
 
 
 @dataclass(frozen=True)
+class PixelLabel:
+    caller: int
+    x: int
+    y: int
+    source: bytes
+    translation: str
+
+
+@dataclass(frozen=True)
 class MainMenu:
     header: str
     labels: list[str]
@@ -190,6 +199,70 @@ def load_context(path: Path = LOCALE / "context.tsv") -> list[ContextRule]:
             raise ValueError("Unexpected secondary field coordinates")
         rules.append(rule)
     return rules
+
+
+def load_pixel_labels(path: Path = LOCALE / "pixel-labels.tsv") -> list[PixelLabel]:
+    """Exact native pixel-print call sites, never formula or user text substitutions."""
+    rules: list[PixelLabel] = []
+    seen: set[tuple[int, int, int, bytes]] = set()
+    for row in read_tsv(path, ["caller", "x", "y", "source_hex", "translation"]):
+        rule = PixelLabel(
+            int(row["caller"], 16),
+            int(row["x"]),
+            int(row["y"]),
+            bytes.fromhex(row["source_hex"]),
+            row["translation"],
+        )
+        key = (rule.caller, rule.x, rule.y, rule.source)
+        if (
+            not 0x80010000 <= rule.caller < 0x80250000
+            or not 0 <= rule.x < 128
+            or not 0 <= rule.y <= 56
+            or not 2 <= len(rule.source) <= 33
+            or rule.source[-1] != 0
+            or any(not 32 <= value <= 126 for value in rule.source[:-1])
+            or not rule.translation
+            or text_width(rule.translation) > 6 * (len(rule.source) - 1)
+            or rule.x + 6 * (len(rule.source) - 1) > 128
+            or key in seen
+        ):
+            raise ValueError("Invalid or duplicate pixel label")
+        seen.add(key)
+        rules.append(rule)
+    if not rules:
+        raise ValueError("Missing pixel label catalog")
+    return rules
+
+
+PIXEL_RECORD = struct.Struct(">IHHII")
+
+
+def compile_pixel_labels(
+    rules: list[PixelLabel], glyphs: dict[str, Glyph], base: int
+) -> tuple[bytes, bytes]:
+    """Append exact source and translation strings to the immutable text pool."""
+    table = bytearray()
+    strings = bytearray()
+    cache: dict[bytes, int] = {}
+
+    def intern(value: bytes) -> int:
+        if value not in cache:
+            cache[value] = base + len(strings)
+            strings.extend(value)
+        return cache[value]
+
+    for rule in rules:
+        table.extend(
+            PIXEL_RECORD.pack(
+                rule.caller,
+                rule.x,
+                rule.y,
+                intern(rule.source),
+                intern(encode_text(rule.translation, glyphs, context=True)),
+            )
+        )
+    table.extend(bytes(PIXEL_RECORD.size))
+    return bytes(table), bytes(strings)
 
 
 def encode_text(text: str, glyphs: dict[str, Glyph], *, context: bool = False) -> bytes:

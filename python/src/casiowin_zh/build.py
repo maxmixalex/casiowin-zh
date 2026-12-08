@@ -32,7 +32,7 @@ from casiowin_zh.catalog import (
     text_value,
     text_width,
 )
-from casiowin_zh.mini import MINI_CODE, MINI_LIMIT, MINI_PRINT, compile_mini
+from casiowin_zh.mini import MINI_CODE, MINI_LABEL_SITES, MINI_LIMIT, MINI_PRINT, compile_mini
 from casiowin_zh.native import (
     COUNTS,
     HEADER_SIZE,
@@ -69,13 +69,13 @@ PROTECTED_START = 0x231AA8
 CHECKSUM = 0x24FFF8
 OS_SHA256 = "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da"
 BOOT_SHA256 = "3d2d463ad7bd912e9a87b9303ad59f2ac610259273ae592996f0b288aa29a837"
-LANG_SHA256 = "aa764a293f7f8d72a3ddf392ab9e5a3bd830f95aac74bf078c1e14eee8e9af60"
+LANG_SHA256 = "b6779b1a806cf722a74d6a35f72f885f5ed454aa5f993044e5eedcc68be1b116"
 MENU_SHA256 = "bd20339749718bee515dc198d5480f4ec90688823c075db72f5d9e42cb071a52"
-PATCHED_FIRMWARE_SHA256 = "bd95990b157d089cda2594f401c443541bf10ab195ef4d02fc343b17e61ccce8"
+PATCHED_FIRMWARE_SHA256 = "dd587a3daca679c2bc5101b727be5069a0b65dd2a5a196ec61a1dcb9222897dc"
 ALLOWED_SECTORS = frozenset({0x60000, 0x80000, 0x140000, 0x220000, 0x240000})
 
 
-MANIFEST_SHA256 = "005bb73b629179f18bbd8bb240db81fae08bfce02dd7439ed2a04cc55d58f474"
+MANIFEST_SHA256 = "11b867c3db782d65ce9186e36fac67a99d036902f35c24a314a9431275b45a9d"
 
 
 @dataclass(frozen=True)
@@ -347,7 +347,7 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         two_field_rules=sum(bool(r.secondary_translation) for r in rules),
         menu_count=len(load_menus(locale / "menus.tsv")),
         raw_menu_count=len(raw_menus),
-        mini_label_count=4,
+        mini_label_count=len(MINI_LABEL_SITES),
         mini_trailer_size=len(trailer),
         mini_glyph_count=mini_glyphs,
         help_only_glyph_count=sum(g.scope == "help" for g in glyphs.values()),

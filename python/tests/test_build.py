@@ -115,22 +115,22 @@ class BuildTest(unittest.TestCase):
         glyphs = load_glyphs()
         self.assertEqual(len(load_object(LOCALE / "messages.json")), 80)
         self.assertEqual(
-            sum(g.code is not None and g.scope != "help" for g in glyphs.values()), 454
+            sum(g.code is not None and g.scope != "help" for g in glyphs.values()), 456
         )
-        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 270)
-        self.assertEqual(sum(g.scope == "help" for g in glyphs.values()), 106)
+        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 272)
+        self.assertEqual(sum(g.scope == "help" for g in glyphs.values()), 104)
 
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 1397)
+        self.assertEqual(len(rules), 1410)
         self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 176)
         records, pool, directory = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 11676)
-        self.assertEqual(len(directory), 2808)
-        self.assertEqual(len(pool), 19102)
+        self.assertEqual(len(records), 11832)
+        self.assertEqual(len(directory), 2864)
+        self.assertEqual(len(pool), 19402)
         primary, extension = compile_glyphs(glyphs)
-        self.assertEqual((len(primary), len(extension)), (4090, 470))
+        self.assertEqual((len(primary), len(extension)), (4090, 490))
 
     def test_eactivity_capacity_preserves_numeric_fields(self) -> None:
         rules = {rule.caller: rule for rule in load_context()}
@@ -655,19 +655,20 @@ class BuildTest(unittest.TestCase):
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 1397)
+        self.assertEqual(recipe["dynamic_rule_count"], 1410)
         self.assertEqual(recipe["menu_count"], 638)
         self.assertEqual(recipe["dynamic_record_version"], 5)
-        self.assertEqual(recipe["context_record_count"], 972)
-        self.assertEqual(recipe["context_directory_count"], 350)
+        self.assertEqual(recipe["context_record_count"], 985)
+        self.assertEqual(recipe["context_directory_count"], 357)
         self.assertEqual(recipe["glyph_record_version"], 3)
-        self.assertEqual(recipe["glyph_extension_count"], 46)
+        self.assertEqual(recipe["glyph_extension_count"], 48)
         self.assertEqual(recipe["pixel_label_count"], 10)
         self.assertEqual(recipe["raw_menu_count"], 34)
         self.assertEqual(recipe["help_document_count"], 14)
         self.assertEqual(recipe["help_line_count"], 359)
+        self.assertEqual(recipe["mini_label_count"], 10)
         self.assertEqual(recipe["mini_glyph_count"], 350)
-        self.assertEqual(recipe["help_only_glyph_count"], 106)
+        self.assertEqual(recipe["help_only_glyph_count"], 104)
         self.assertNotIn("xor_hex", TARGET.read_text(encoding="utf-8"))
 
     def test_source_label_changes_bitmap(self) -> None:

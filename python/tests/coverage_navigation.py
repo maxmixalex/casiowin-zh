@@ -41,7 +41,13 @@ def coverage_navigation() -> dict[str, tuple[str, ...]]:
     background = ("UP", "EXE", "F2", "SHIFT", "MENU", "DOWN", "DOWN", "DOWN", "F2")
     program_delete_all = (*program_created, "F5")
     memory_copy_name = ("LEFT", "EXE", "F1", "DOWN", "F1", "F2", "1", "EXE")
+    sheet_clear = (*sheet, "1", "EXE", "UP", "F3", "F3")
     return {
+        "sheet-clear-all": sheet_clear,
+        "sheet-clear-all-cancel": (*sheet_clear, "F6"),
+        "sheet-clear-all-confirm": (*sheet_clear, "F1"),
+        "memory-copy-invalid-type": ("LEFT", "EXE", "F2", "DOWN", "DOWN", "F1", "F2", "1", "EXE"),
+        "memory-restore-no-data": ("LEFT", "EXE", "F4", "F2", "1", "EXE"),
         "picture-store": picture_store,
         "picture-store-number": (*picture_store, "1"),
         "picture-store-save": (*picture_store, "1", "EXE"),

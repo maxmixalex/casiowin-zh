@@ -421,12 +421,12 @@ physical-device safety or verify real external sensors.
 ### E-CON3 scrolling help and auxiliary language resources
 
 The native message offset table is preserved. `ZH_CN.G1L` appends an aligned
-`ZHM3` auxiliary trailer (9,235 bytes including alignment padding). The full
-file is 30,753 bytes. The compiler verifies the native table round trip and
+`ZHM3` auxiliary trailer (9,371 bytes including alignment padding). The full
+file is 30,889 bytes. The compiler verifies the native table round trip and
 exact trailer; the normal reader rejects unexpected trailing bytes. The
 installer binds the resource length and digest.
 
-`help-text.json` specifies the four audited mini-print call sites and fourteen
+`help-text.json` specifies the ten audited mini-print label entries and fourteen
 native help documents by offset and source SHA-256. The native viewer splits
 on pipes or every 30 source bytes; the compiler preserves the source line
 boundaries, order and navigation. The final padded-row call matches a terminal
@@ -441,7 +441,7 @@ from the shared catalog, with the same eight-pixel CJK advance and native
 six-pixel ASCII advance as normal body text. The independently maintained
 small-font catalog and six-pixel CJK drawing branch have been removed. The
 350 auxiliary glyph records are generated directly from the shared source,
-including 106 help-only glyphs that cannot be encoded into ordinary messages
+including 104 help-only glyphs that cannot be encoded into ordinary messages
 or context strings. Their separate compiled bank preserves pointer scope and
 does not consume body glyph slots. The compiler checks each mixed-width line
 and label against the 128-pixel LCD. The expert-mode label is right-aligned.
@@ -520,3 +520,28 @@ retain all 318 scroll transitions. Combined context text uses 19,170 of
 20,480 bytes, with 1,397 logical rules in 972 records and 350 caller groups.
 The existing five-sector erase scope and complete virtual image restoration
 remain verified. These are emulator tests, not hardware installation tests.
+
+
+### E-CON3 configuration and storage dialog audit
+
+Six additional exact native mini-print entries localize the current/saved
+configuration preview headers and four fixed field labels. All six use the
+shared full-size Fusion Pixel catalog, without changing the right-hand values,
+user names or numeric sampling fields. The right-hand value region was compared
+pixel for pixel in four preview scenarios. Thirteen additional contextual rules
+cover saved configuration deletion, loading and overwrite prompts, probe
+parameter input titles, spreadsheet clear-all confirmation and memory errors
+(Invalid Type and No Data). The existing glyphs 覆 and 盖 are promoted from
+help-only to context scope; their source bitmaps are unchanged. Calibration
+prompts and dynamic preview values still need further work; the sensor-free
+calibration trace does not establish a complete translated calibration screen.
+
+The locale now contains 1,410 logical contextual rules, 985 physical records,
+357 caller groups, 456 coded body glyphs and 104 help-only glyphs. The combined
+context text allocation is 19,470 of 20,480 bytes. G1L grows by 136 bytes to
+30,889 bytes; G1N, the five-sector erase scope and the shared font source are
+unchanged. Twenty-one new LCD goldens bring the setup replay to 764 frames.
+Of the previous 743 frames, 733 are identical; the ten storage-related
+changes are limited to available-capacity numbers due to the G1L growth.
+All eleven emulator-accessible help documents retain their 318 scroll
+transitions. These results do not constitute real-device or sensor validation.

@@ -16,7 +16,26 @@ def econ_navigation() -> dict[str, tuple[str, ...]]:
     setup_list = (*econ, "F2")
     wizard = (*econ, "F1", "F1")
     bond = ("UP", "EXE", "F6", "F4")
+    probe_editor = (*probes, "F1")
+    channel_temperature = (*channel, "F1", "DOWN", "EXE", "EXE")
+    setup_saved = (*setup_list, "F2", "1", "EXE", "1", "EXE")
     result = {
+        "preview": (*econ, "OPTN"),
+        "preview-fast": (*sample, "F2", "EXIT", "EXIT", "EXIT", "OPTN"),
+        "preview-temperature": (*channel_temperature, "EXIT", "EXIT", "EXIT", "OPTN"),
+        "preview-saved": (*setup_saved, "OPTN"),
+        "probe-input-slope": (*probe_editor, "DOWN"),
+        "probe-input-intercept": (*probe_editor, "DOWN", "DOWN"),
+        "probe-input-unit": (*probe_editor, "DOWN", "DOWN", "DOWN"),
+        "probe-input-warmup": (*probe_editor, *("DOWN",) * 4),
+        "setup-delete": (*setup_saved, "F4"),
+        "setup-delete-cancel": (*setup_saved, "F4", "F6"),
+        "setup-delete-confirm": (*setup_saved, "F4", "F1"),
+        "setup-load": (*setup_saved, "F5"),
+        "setup-load-cancel": (*setup_saved, "F5", "F6"),
+        "setup-overwrite": (*setup_saved, "F2", "2", "EXE", "1", "EXE"),
+        "setup-overwrite-cancel": (*setup_saved, "F2", "2", "EXE", "1", "EXE", "F6"),
+        "setup-overwrite-confirm": (*setup_saved, "F2", "2", "EXE", "1", "EXE", "F1"),
         "channel": channel,
         "channel-next": (*channel, "DOWN"),
         "channel-2-voltage": (*channel, "DOWN", "F1", "EXE"),

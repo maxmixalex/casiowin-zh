@@ -39,6 +39,66 @@
       "draw_x": 5,
       "draw_y": 32,
       "translation": "*已完成采样?"
+    },
+    {
+      "caller": "800CE80E",
+      "offset": "1DD1F8",
+      "sha256": "bdb8ab6b674f9ee907e53188ccc8949c70d8fc496dddc206c08edb6db50f41a7",
+      "x": 18,
+      "y": 7,
+      "draw_x": 48,
+      "draw_y": 6,
+      "translation": "当前配置"
+    },
+    {
+      "caller": "800CE80E",
+      "offset": "1DD210",
+      "sha256": "e300b8d4012151ea7206fd0d5837ba46b3043bfa48068fbd44492f8e2a94605a",
+      "x": 36,
+      "y": 7,
+      "draw_x": 48,
+      "draw_y": 6,
+      "translation": "存储配置"
+    },
+    {
+      "caller": "800CE81A",
+      "offset": "1DD220",
+      "sha256": "b4b6b34d87eaf7129e6ad42c45f369ce5b80ed0dddf241614528e19b4ebaaa06",
+      "x": 14,
+      "y": 18,
+      "draw_x": 14,
+      "draw_y": 17,
+      "translation": "名称"
+    },
+    {
+      "caller": "800CE842",
+      "offset": "1DD22C",
+      "sha256": "4487b06fed9c0107db541c0f5406cdda277171f15ff57ac1ff22a021cb6e6e7a",
+      "x": 14,
+      "y": 26,
+      "draw_x": 14,
+      "draw_y": 25,
+      "translation": "传感器"
+    },
+    {
+      "caller": "800CE8A2",
+      "offset": "1DD23C",
+      "sha256": "89c4a14f515e38a3da13fedf1ac5fcb5d6721ea9927387802d455896e40d8514",
+      "x": 14,
+      "y": 34,
+      "draw_x": 14,
+      "draw_y": 33,
+      "translation": "间隔"
+    },
+    {
+      "caller": "800CE90A",
+      "offset": "1DD250",
+      "sha256": "f0790b0eb94baa9c66f7eac8e6c015cd08df3f28b216ce912f36786039a30e10",
+      "x": 14,
+      "y": 42,
+      "draw_x": 14,
+      "draw_y": 41,
+      "translation": "数量"
     }
   ],
   "documents": [

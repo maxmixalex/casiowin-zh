@@ -2017,7 +2017,7 @@
   "盖": {
     "code": 58738,
     "rows": "44fe10fe7c54fe00",
-    "scope": "help"
+    "scope": "context"
   },
   "目": {
     "code": 59069,
@@ -2487,7 +2487,7 @@
   "覆": {
     "code": 58772,
     "rows": "fe547c8c54c87600",
-    "scope": "help"
+    "scope": "context"
   },
   "观": {
     "code": 59377,

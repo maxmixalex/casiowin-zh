@@ -158,7 +158,19 @@ def catalog_navigation() -> dict[str, tuple[str, ...]]:
 def application_navigation() -> dict[str, tuple[str, ...]]:
     return {
         "run-history": ("UP", "UP", "UP", "LEFT", "LEFT", "LEFT", "EXE", "F1"),
-        "graph-zoom": ("UP", "UP", "LEFT", "LEFT", "LEFT", "EXE", "XTT", "SQUARE", "EXE", "F6", "F2"),
+        "graph-zoom": (
+            "UP",
+            "UP",
+            "LEFT",
+            "LEFT",
+            "LEFT",
+            "EXE",
+            "XTT",
+            "SQUARE",
+            "EXE",
+            "F6",
+            "F2",
+        ),
         "spreadsheet-file": ("UP", "UP", "UP", "EXE", "F1"),
         "spreadsheet-edit": ("UP", "UP", "UP", "EXE", "F2"),
         "equation-siml": ("UP", "LEFT", "LEFT", "EXE", "F1", "F1"),

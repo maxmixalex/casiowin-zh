@@ -13,6 +13,7 @@ from coverage_navigation import coverage_navigation
 from deep_navigation import deep_navigation
 from emu98_integration import execute, keys, replay, require
 from extended_navigation import extended_navigation
+from feedback_navigation import feedback_navigation
 from glyph_bank_integration import verify_glyph_banks
 
 GOLDENS = Path(__file__).with_name("setup_goldens.json")
@@ -422,6 +423,18 @@ def run(emu: Path, installer: Path, rom: Path, work: Path) -> None:
                 "snapshot-load main-menu.snap",
                 *keys(*navigation),
                 f"shot extended-{name}.pbm",
+                "status",
+            ],
+        )
+    for name, navigation in feedback_navigation().items():
+        replay(
+            emu,
+            localized,
+            work,
+            [
+                "snapshot-load main-menu.snap",
+                *keys(*navigation),
+                f"shot feedback-{name}.pbm",
                 "status",
             ],
         )

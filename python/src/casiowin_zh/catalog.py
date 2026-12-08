@@ -123,6 +123,11 @@ def load_glyphs(path: Path = LOCALE / "glyphs.json") -> dict[str, Glyph]:
     return glyphs
 
 
+# These dedicated native PRGM resources insert BASIC command tokens. Keep
+# their original spelling; the surrounding navigation categories can be localized.
+PROGRAM_COMMAND_MENU_IDS = frozenset({254, *range(517, 539), *range(541, 546), *range(555, 559)})
+
+
 def load_menus(path: Path = LOCALE / "menus.tsv") -> list[MenuEntry]:
     entries: list[MenuEntry] = []
     seen: set[int] = set()
@@ -131,6 +136,8 @@ def load_menus(path: Path = LOCALE / "menus.tsv") -> list[MenuEntry]:
         label = row["translation"]
         if not 0 < index < 1119 or index in seen or not 1 <= len(label) <= 2:
             raise ValueError(f"Invalid menu catalog entry {index}")
+        if index in PROGRAM_COMMAND_MENU_IDS:
+            raise ValueError(f"BASIC command menu {index} must retain its native label")
         entries.append(MenuEntry(index, row["source"], label))
         seen.add(index)
     return entries

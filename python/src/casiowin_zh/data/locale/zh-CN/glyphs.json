@@ -74,6 +74,11 @@
     "rows": "7c1010fe10103000",
     "scope": "context"
   },
+  "五": {
+    "code": 59055,
+    "rows": "7c10107c2424fe00",
+    "scope": "context"
+  },
   "交": {
     "code": 59342,
     "rows": "10fe28c62810ee00",
@@ -528,6 +533,11 @@
     "code": 59117,
     "rows": "fe1034d27c447c00",
     "scope": "message"
+  },
+  "周": {
+    "code": 59056,
+    "rows": "7e527a527e6aba00",
+    "scope": "context"
   },
   "命": {
     "code": 59076,

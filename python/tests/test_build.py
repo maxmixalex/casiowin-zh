@@ -29,6 +29,7 @@ from casiowin_zh.catalog import (
     GLYPH_TABLE_LIMIT,
     LOCALE,
     PIXEL_RECORD,
+    PROGRAM_COMMAND_MENU_IDS,
     TARGET,
     compile_context,
     compile_glyphs,
@@ -41,14 +42,14 @@ from casiowin_zh.catalog import (
     load_pixel_labels,
     text_width,
 )
-from casiowin_zh.native import COUNTS, OFFSETS, read_native, sha256
+from casiowin_zh.native import COUNTS, OFFSETS, read_native, sha256, unpack_resource
 
 
 class BuildTest(unittest.TestCase):
     def test_menu_catalog(self) -> None:
         catalog = load_menus()
-        self.assertEqual(len(catalog), 666)
-        self.assertEqual(len({row.index for row in catalog}), 666)
+        self.assertEqual(len(catalog), 638)
+        self.assertEqual(len({row.index for row in catalog}), 638)
         glyphs = load_glyphs()
         self.assertTrue(all(c in glyphs for row in catalog for c in row.translation))
         by_id = {row.index: row.translation for row in catalog}
@@ -77,20 +78,20 @@ class BuildTest(unittest.TestCase):
     def test_message_inventory(self) -> None:
         glyphs = load_glyphs()
         self.assertEqual(len(load_object(LOCALE / "messages.json")), 80)
-        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 403)
-        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 219)
+        self.assertEqual(sum(g.code is not None for g in glyphs.values()), 405)
+        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 221)
 
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 1072)
+        self.assertEqual(len(rules), 1101)
         self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 102)
         records, pool, directory = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 12876)
-        self.assertEqual(len(directory), 2448)
-        self.assertEqual(len(pool), 15124)
+        self.assertEqual(len(records), 13224)
+        self.assertEqual(len(directory), 2464)
+        self.assertEqual(len(pool), 15781)
         primary, extension = compile_glyphs(glyphs)
-        self.assertEqual((len(primary), len(extension)), (4040, 10))
+        self.assertEqual((len(primary), len(extension)), (4060, 10))
 
     def test_setup_digit_fields_preserve_original_digit(self) -> None:
         rules = load_context()
@@ -307,9 +308,7 @@ class BuildTest(unittest.TestCase):
         glyph = next(g for g in load_glyphs().values() if g.code is not None)
         capacity = GLYPH_PRIMARY_CAPACITY + GLYPH_EXTENSION_CAPACITY
         self.assertEqual(capacity, 560)
-        synthetic = {
-            chr(0x4E00 + i): replace(glyph, code=0xE521 + i) for i in range(capacity)
-        }
+        synthetic = {chr(0x4E00 + i): replace(glyph, code=0xE521 + i) for i in range(capacity)}
         primary, extension = compile_glyphs(synthetic)
         self.assertEqual(len(primary), (GLYPH_PRIMARY_CAPACITY + 1) * GLYPH_RECORD_SIZE)
         self.assertEqual(len(extension), (GLYPH_EXTENSION_CAPACITY + 1) * GLYPH_RECORD_SIZE)
@@ -503,14 +502,50 @@ class BuildTest(unittest.TestCase):
                 self.assertEqual(rule.translation.strip(), label)
                 self.assertEqual((rule.x, rule.bound, rule.start, rule.end), (0, 0, 2, 19))
 
+    def test_native_program_command_labels_are_protected(self) -> None:
+        translated = {row.index for row in load_menus()}
+        self.assertTrue(PROGRAM_COMMAND_MENU_IDS.isdisjoint(translated))
+        self.assertIn(517, PROGRAM_COMMAND_MENU_IDS)
+        self.assertIn(520, PROGRAM_COMMAND_MENU_IDS)
+        self.assertIn(534, PROGRAM_COMMAND_MENU_IDS)
+        self.assertTrue({507, 508, 509, 512, 513, 514, 515} <= translated)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "menus.tsv"
+            path.write_text("id\tsource\ttranslation\n517\tIf\t若\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "BASIC command menu"):
+                load_menus(path)
+
+    def test_weekday_fields_preserve_date_and_punctuation(self) -> None:
+        rules = load_context()
+        weekdays = (b"MON", b"TUE", b"WED", b"THU", b"FRI", b"SAT", b"SUN")
+        for caller, prefixes in (
+            (0x800B540E, (b"d1 =", b"d2 =")),
+            (0x800B5F38, (b"d+D=", b"d-D=")),
+        ):
+            for prefix in prefixes:
+                for weekday, han in zip(weekdays, "一二三四五六日", strict=True):
+                    pattern = prefix + b"\x01\x01M\x01\x01D\x01\x01\x01\x01Y(" + weekday + b")\0"
+                    rule = next(r for r in rules if r.caller == caller and r.pattern == pattern)
+                    self.assertEqual((rule.x, rule.bound, rule.start, rule.end), (0, 21, 16, 19))
+                    self.assertEqual(rule.translation, "周" + han)
+                    self.assertEqual(text_width(rule.translation), 16)
+                    self.assertFalse(rule.secondary_translation)
+
+    def test_date_dialog_subtitles_share_right_alignment(self) -> None:
+        rules = load_context()
+        for caller, label in ((0x800B55FA, "月份"), (0x800B5680, "日期"), (0x800B56F4, "年份")):
+            rule = next(r for r in rules if r.caller == caller)
+            self.assertEqual((rule.start, rule.end), (11, 19))
+            self.assertEqual(rule.translation, "     " + label)
+
     def test_overlay_identity(self) -> None:
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 1072)
-        self.assertEqual(recipe["menu_count"], 666)
+        self.assertEqual(recipe["dynamic_rule_count"], 1101)
+        self.assertEqual(recipe["menu_count"], 638)
         self.assertEqual(recipe["dynamic_record_version"], 5)
-        self.assertEqual(recipe["context_directory_count"], 305)
+        self.assertEqual(recipe["context_directory_count"], 307)
         self.assertEqual(recipe["glyph_record_version"], 3)
         self.assertEqual(recipe["glyph_extension_count"], 0)
         self.assertEqual(recipe["pixel_label_count"], 10)
@@ -558,6 +593,9 @@ class BuildTest(unittest.TestCase):
         )
         glyphs = load_glyphs()
         stock, _ = read_native(original, OFFSETS["menu"], "menu", COUNTS["menu"])
+        localized = unpack_resource(result.menu, "menu")
+        for index in PROGRAM_COMMAND_MENU_IDS:
+            self.assertEqual(localized[index], stock[index])
         for item in load_menus():
             with self.subTest(menu=item.index):
                 native = stock[item.index]

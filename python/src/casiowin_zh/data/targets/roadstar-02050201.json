@@ -3,7 +3,7 @@
   "font_version": "2026.11.10",
   "font_sha256": "9c1b28c87533ec5628bde1a66ef776ab6cf3a3caa05dcf6012424dabed2d2ed7",
   "message_count": 41,
-  "glyph_count": 403,
+  "glyph_count": 405,
   "resource_sha256": "3c687cd5a4a0889b00d4b3b69343b0db0784435fc6370500d5de0fa9d376160f",
   "ranges": [
     {
@@ -58,13 +58,13 @@
     },
     {
       "offset": 2257920,
-      "length": 12876,
-      "before_sha256": "ec336da26cd31e197ec1c5deb4553ff45ab6bc77a238ea262c44c707d2530129"
+      "length": 13224,
+      "before_sha256": "aade6e1ff7d80f01fba3efbfd8819c039b4b4acde61ba397e3203236193aab08"
     },
     {
       "offset": 2273280,
-      "length": 15182,
-      "before_sha256": "4856cffe64fc676f6a40923ac1e04c9a2cf2268a22e11645cbc7313b1b5f6bfa"
+      "length": 15839,
+      "before_sha256": "be7d33b239163a33342a6f84caefb79e2d6ab1dc7a3db073cc577b644057e952"
     },
     {
       "offset": 2240512,
@@ -73,8 +73,8 @@
     },
     {
       "offset": 2241536,
-      "length": 4040,
-      "before_sha256": "046d3aecefa0dbaf8da4632d06df15891b2539ec1b22ed216b17b35bd4e3384f"
+      "length": 4060,
+      "before_sha256": "59d2d00ad0d582f0731f46894be9ac33cf1a9a94943a04d2533f19e0d41cdd19"
     },
     {
       "offset": 2245632,
@@ -118,8 +118,8 @@
     },
     {
       "offset": 2252800,
-      "length": 2448,
-      "before_sha256": "b06f352aa74aa412c17c7dc2560733973d56b52a95d14bc296ef0734303b6517"
+      "length": 2464,
+      "before_sha256": "468eb351cb5c717e6a6871fc128d66d4499d361cf45c0e99ba5938cf47a58f1c"
     },
     {
       "offset": 2247168,
@@ -179,19 +179,19 @@
     576
   ],
   "translation_database_count": 80,
-  "dynamic_rule_count": 1072,
+  "dynamic_rule_count": 1101,
   "dynamic_record_version": 5,
-  "scoped_glyph_count": 219,
+  "scoped_glyph_count": 221,
   "two_field_rules": 102,
   "dynamic_grid": true,
   "context_menu": true,
   "version": "0.26",
   "base_version": "0.25",
-  "menu_count": 666,
-  "menu_sha256": "ea8e7f50c54da17d1d2cdd397468cbb23a0874343a3f0edb722c531c0961ac5b",
-  "firmware_sha256": "d1c655152f8e96b19ed3b59aa62a60518ac6dd324779b0916d960aa1a2c4ae65",
+  "menu_count": 638,
+  "menu_sha256": "bd20339749718bee515dc198d5480f4ec90688823c075db72f5d9e42cb071a52",
+  "firmware_sha256": "9937733b61e7b11bfd5735ded8fb4ed03654ebfe235fe7d112408333980cf574",
   "glyph_record_version": 3,
   "pixel_label_count": 10,
-  "context_directory_count": 305,
+  "context_directory_count": 307,
   "glyph_extension_count": 0
 }

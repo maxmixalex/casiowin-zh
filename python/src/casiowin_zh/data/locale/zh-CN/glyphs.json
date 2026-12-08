@@ -394,6 +394,11 @@
     "rows": "2874fe54a2087000",
     "scope": "message"
   },
+  "叉": {
+    "code": null,
+    "rows": "7c1444281028c600",
+    "scope": "menu"
+  },
   "双": {
     "code": 59021,
     "rows": "fe125a2a24548a00",
@@ -567,6 +572,11 @@
   "填": {
     "code": null,
     "rows": "487edc5c7ec02200",
+    "scope": "menu"
+  },
+  "增": {
+    "code": null,
+    "rows": "547eea7e5cd41c00",
     "scope": "menu"
   },
   "处": {
@@ -773,6 +783,11 @@
     "code": 59316,
     "rows": "24087c28fe284800",
     "scope": "context"
+  },
+  "广": {
+    "code": null,
+    "rows": "087e404040408000",
+    "scope": "menu"
   },
   "序": {
     "code": 58935,
@@ -1252,6 +1267,11 @@
   "框": {
     "code": null,
     "rows": "5ef05ef4de505e00",
+    "scope": "menu"
+  },
+  "梯": {
+    "code": null,
+    "rows": "54fe4afee85e6a00",
     "scope": "menu"
   },
   "检": {
@@ -2108,6 +2128,11 @@
     "code": 59285,
     "rows": "c8fe90fec8be8800",
     "scope": "context"
+  },
+  "阶": {
+    "code": null,
+    "rows": "c8d4a2d4d494a400",
+    "scope": "menu"
   },
   "际": {
     "code": null,

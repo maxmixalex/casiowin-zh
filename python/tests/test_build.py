@@ -7,7 +7,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from casiowin_zh.bitmap import menu_icon
+from casiowin_zh.bitmap import Bitmap, menu_icon
 from casiowin_zh.build import (
     LANG_SHA256,
     MANIFEST_SHA256,
@@ -34,15 +34,16 @@ from casiowin_zh.catalog import (
     load_menus,
     load_object,
     load_pixel_labels,
+    text_width,
 )
-from casiowin_zh.native import sha256
+from casiowin_zh.native import COUNTS, OFFSETS, read_native, sha256
 
 
 class BuildTest(unittest.TestCase):
     def test_menu_catalog(self) -> None:
         catalog = load_menus()
-        self.assertEqual(len(catalog), 471)
-        self.assertEqual(len({row.index for row in catalog}), 471)
+        self.assertEqual(len(catalog), 488)
+        self.assertEqual(len({row.index for row in catalog}), 488)
         glyphs = load_glyphs()
         self.assertTrue(all(c in glyphs for row in catalog for c in row.translation))
         by_id = {row.index: row.translation for row in catalog}
@@ -54,6 +55,9 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(by_id[707], "半年")
         self.assertEqual(by_id[708], "交集")
         self.assertEqual(by_id[709], "并集")
+        self.assertEqual(by_id[1106], "切换")
+        self.assertEqual(by_id[1112], "点积")
+        self.assertEqual(by_id[1111], "叉积")
         for first, second in ((8, 461), (9, 462), (21, 455), (22, 456), (26, 443), (30, 432)):
             self.assertEqual(by_id[first], by_id[second])
 
@@ -70,7 +74,7 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 68)
         records, pool = compile_context(rules, glyphs)
         self.assertEqual(len(records), 12288)
-        self.assertEqual(len(pool), 11411)
+        self.assertEqual(len(pool), 11415)
         self.assertEqual(len(compile_glyphs(glyphs)), 3730)
 
     def test_setup_digit_fields_preserve_original_digit(self) -> None:
@@ -137,6 +141,48 @@ class BuildTest(unittest.TestCase):
         graphic[3] |= 0x40
         with self.assertRaises(ValueError):
             menu_icon(bytes(graphic), "上页", glyphs)
+
+    def assert_menu_padding(self, original: bytes, rendered: bytes) -> None:
+        top = int.from_bytes(original[:3], "big")
+        shape = int.from_bytes(original[-3:], "big") & 0xFFFFE0
+        filled = shape in (0xFFFF00, 0xFFFFE0, 0xFFFF80)
+        right = 18 if top == 0xFFFFC0 else 19
+        image = Bitmap(24, 8, rendered)
+        self.assertEqual(rendered[:3], original[:3])
+        for y in range(8):
+            self.assertEqual(rendered[y * 3 + 2] & 31, original[y * 3 + 2] & 31)
+        if filled:
+            self.assertEqual(rendered[-3:], original[-3:])
+            for y in range(1, 7):
+                edge = right
+                if shape != 0xFFFFE0:
+                    edge -= max(0, y - (3 if shape == 0xFFFF80 else 4))
+                self.assertTrue(image.get(0, y))
+                self.assertTrue(image.get(edge - 1, y))
+        elif top:
+            self.assertFalse(any(image.get(x, 1) for x in range(1, right)))
+            for y in range(1, 8):
+                self.assertTrue(image.get(0, y))
+                self.assertFalse(image.get(1, y))
+                self.assertFalse(image.get(right - 1, y))
+
+    def test_menu_frame_padding(self) -> None:
+        glyphs = load_glyphs()
+        originals = (
+            bytes.fromhex("ffffe0" + "800000" * 7),
+            bytes.fromhex("ffffe0" * 8),
+            bytes.fromhex("ffffe0" * 7 + "ffff00"),
+            bytes.fromhex("ffffe0" * 7 + "ffff80"),
+        )
+        for original in originals:
+            for label in ("切换", "矩阵", "计算", "向量", "深"):
+                self.assert_menu_padding(original, menu_icon(original, label, glyphs))
+
+    def test_contrast_endpoint_spacing(self) -> None:
+        rule = next(rule for rule in load_context() if rule.caller == 0x80191CD6)
+        self.assertEqual((rule.start, rule.end, rule.translation), (0, 6, "    浅"))
+        self.assertEqual(text_width(rule.translation), 32)
+        self.assertEqual((rule.secondary_start, rule.secondary_translation), (16, "深"))
 
     def test_compact_context_round_trip(self) -> None:
         rules = load_context()
@@ -280,23 +326,31 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(len(table), (len(rules) + 1) * PIXEL_RECORD.size)
         self.assertEqual(table[-PIXEL_RECORD.size :], bytes(PIXEL_RECORD.size))
         for index, rule in enumerate(rules):
-            caller, x, y, source, translation = PIXEL_RECORD.unpack_from(
+            caller, x, y, draw_x, source, translation = PIXEL_RECORD.unpack_from(
                 table, index * PIXEL_RECORD.size
             )
             self.assertEqual((caller, x, y), (rule.caller, rule.x, rule.y))
+            self.assertEqual(draw_x, rule.draw_x)
+            self.assertEqual(rule.align, "right")
+            self.assertEqual(draw_x + text_width(rule.translation), x + 6 * (len(rule.source) - 1))
             self.assertEqual(pool[source - base : source - base + len(rule.source)], rule.source)
             encoded = encode_text(rule.translation, glyphs, context=True)
             self.assertEqual(pool[translation - base : translation - base + len(encoded)], encoded)
-        self.assertEqual(len(pool), 64)
+        self.assertEqual(len(pool), 58)
 
     def test_pixel_catalog_rejects_duplicate_or_oversized_labels(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "labels.tsv"
-            header = "caller\tx\ty\tsource_hex\ttranslation\n"
-            entry = "800EF1F0\t0\t0\t45713a00\t式:\n"
+            header = "caller\tx\ty\tsource_hex\ttranslation\talign\n"
+            entry = "800EF1F0\t0\t0\t45713a00\t式:\tright\n"
             path.write_text(header + entry + entry, encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "duplicate pixel label"):
                 load_pixel_labels(path)
+            path.write_text(header + entry.replace("right", "unknown"), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "pixel label"):
+                load_pixel_labels(path)
+            path.write_text(header + entry.replace("right", "left"), encoding="utf-8")
+            self.assertEqual(load_pixel_labels(path)[0].draw_x, 0)
             path.write_text(header + entry.replace("式:", "方程求解"), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "pixel label"):
                 load_pixel_labels(path)
@@ -306,7 +360,7 @@ class BuildTest(unittest.TestCase):
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
         self.assertEqual(recipe["dynamic_rule_count"], 767)
-        self.assertEqual(recipe["menu_count"], 471)
+        self.assertEqual(recipe["menu_count"], 488)
         self.assertEqual(recipe["dynamic_record_version"], 4)
         self.assertEqual(recipe["glyph_record_version"], 2)
         self.assertEqual(recipe["pixel_label_count"], 6)
@@ -352,6 +406,13 @@ class BuildTest(unittest.TestCase):
             sha256((json.dumps(result.manifest, indent=2) + "\n").encode()),
             MANIFEST_SHA256,
         )
+        glyphs = load_glyphs()
+        stock, _ = read_native(original, OFFSETS["menu"], "menu", COUNTS["menu"])
+        for item in load_menus():
+            with self.subTest(menu=item.index):
+                native = stock[item.index]
+                assert native is not None
+                self.assert_menu_padding(native, menu_icon(native, item.translation, glyphs))
         self.assertEqual(rom_path.read_bytes(), original)
 
     def test_edited_locale_is_preview_only(self) -> None:

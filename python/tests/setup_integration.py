@@ -216,11 +216,20 @@ def result_navigation() -> dict[str, tuple[str, ...]]:
     run_app = ("UP", "UP", "UP", "LEFT", "LEFT", "LEFT", "EXE")
     matrix = (*run_app, "F3")
     vector = (*matrix, "F6")
+    opt_matrix = (*run_app, "EXIT", "OPTN", "F2")
     equation = ("UP", "LEFT", "LEFT", "EXE")
     solver = (*equation, "F3", "XTT", "-", "2", "EXE")
     simultaneous = (*equation, "F1", "F1")
     polynomial = (*equation, "F2", "F1")
     return {
+        "matrix-switch": matrix,
+        "vector-switch": vector,
+        "opt-matrix-page1": opt_matrix,
+        "opt-matrix-page2": (*opt_matrix, "F6"),
+        "opt-matrix-page3": (*opt_matrix, "F6", "F6"),
+        "opt-matrix-page4": (*opt_matrix, "F6", "F6", "F6"),
+        "opt-matrix-identity-token": (*opt_matrix, "F6", "F1"),
+        "opt-matrix-dimension-token": (*opt_matrix, "F6", "F2"),
         "solver-input": (*equation, "F3"),
         "solver-bounds": solver,
         "solver-selected": (*solver, "DOWN"),

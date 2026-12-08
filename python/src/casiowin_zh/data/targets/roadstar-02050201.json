@@ -63,8 +63,8 @@
     },
     {
       "offset": 2273280,
-      "length": 11475,
-      "before_sha256": "cecb5f20b39535caf69ca2d613fda47080aef79a0a2abf3ff810eceb34910012"
+      "length": 11473,
+      "before_sha256": "17213eafd090af2017e9c1f0caef86c141ddeca941c449a165b6cd61de351162"
     },
     {
       "offset": 2240512,
@@ -177,9 +177,9 @@
   "context_menu": true,
   "version": "0.26",
   "base_version": "0.25",
-  "menu_count": 471,
-  "menu_sha256": "bb2a0712e1cb1a8c63564e300ba16d5a6374d9990490ae6f00e82c9c60ed31ea",
-  "firmware_sha256": "c39590a8960fb1206eb169a77f2cdbd19d4dcd6935602f120749fdbf6ae606fe",
+  "menu_count": 488,
+  "menu_sha256": "76aa6c8f4823752a014c3386c5311654f9dc443cc336fc433c5b16ff3c3dd22f",
+  "firmware_sha256": "f14d60e5879aee3c841b3d5a0a7eb9e28cc2f5fb072eab6d47550096d338aab1",
   "glyph_record_version": 2,
   "pixel_label_count": 6
 }

@@ -48,6 +48,13 @@ class PixelLabel:
     y: int
     source: bytes
     translation: str
+    align: str
+
+    @property
+    def draw_x(self) -> int:
+        if self.align == "right":
+            return self.x + 6 * (len(self.source) - 1) - text_width(self.translation)
+        return self.x
 
 
 @dataclass(frozen=True)
@@ -205,13 +212,14 @@ def load_pixel_labels(path: Path = LOCALE / "pixel-labels.tsv") -> list[PixelLab
     """Exact native pixel-print call sites, never formula or user text substitutions."""
     rules: list[PixelLabel] = []
     seen: set[tuple[int, int, int, bytes]] = set()
-    for row in read_tsv(path, ["caller", "x", "y", "source_hex", "translation"]):
+    for row in read_tsv(path, ["caller", "x", "y", "source_hex", "translation", "align"]):
         rule = PixelLabel(
             int(row["caller"], 16),
             int(row["x"]),
             int(row["y"]),
             bytes.fromhex(row["source_hex"]),
             row["translation"],
+            row["align"],
         )
         key = (rule.caller, rule.x, rule.y, rule.source)
         if (
@@ -222,6 +230,7 @@ def load_pixel_labels(path: Path = LOCALE / "pixel-labels.tsv") -> list[PixelLab
             or rule.source[-1] != 0
             or any(not 32 <= value <= 126 for value in rule.source[:-1])
             or not rule.translation
+            or rule.align not in {"left", "right"}
             or text_width(rule.translation) > 6 * (len(rule.source) - 1)
             or rule.x + 6 * (len(rule.source) - 1) > 128
             or key in seen
@@ -234,7 +243,7 @@ def load_pixel_labels(path: Path = LOCALE / "pixel-labels.tsv") -> list[PixelLab
     return rules
 
 
-PIXEL_RECORD = struct.Struct(">IHHII")
+PIXEL_RECORD = struct.Struct(">IBBBxII")
 
 
 def compile_pixel_labels(
@@ -257,6 +266,7 @@ def compile_pixel_labels(
                 rule.caller,
                 rule.x,
                 rule.y,
+                rule.draw_x,
                 intern(rule.source),
                 intern(encode_text(rule.translation, glyphs, context=True)),
             )

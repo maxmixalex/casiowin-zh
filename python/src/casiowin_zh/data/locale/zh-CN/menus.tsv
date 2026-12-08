@@ -94,6 +94,7 @@ id	source	translation
 145	NUM	数值
 146	ANGL	角度
 149	LOGIC	逻辑
+165	Dim	维数
 166	SRC	查找
 179	LIST	列表
 180	MAT	矩阵
@@ -101,6 +102,13 @@ id	source	translation
 182	STAT	统计
 184	PICT	图片
 185	Solve	求解
+201	Mat	矩阵
+202	M→L	转表
+203	Det	行列
+204	Trn	转置
+205	Aug	增广
+206	Ident	单位
+207	Fill	填充
 214	POL	极坐
 250	Cost	成本
 251	Sell	售价
@@ -434,6 +442,8 @@ id	source	translation
 1031	NOTE	注释
 1032	HIDE	隐藏
 1041	Alway	常亮
+1043	Ref	阶梯
+1044	Rref	简阶
 1045	DEPR	折旧
 1046	BOND	债券
 1048	SL	直线
@@ -464,7 +474,14 @@ id	source	translation
 1098	Capt	截屏
 1099	Proj	投影
 1100	Recv	接收
+1106	M↔V	切换
+1107	VCT	向量
+1108	UnitV	单位
+1109	Norm	模长
 1110	Angle	角度
+1111	CrsP	叉积
+1112	DotP	点积
+1113	Vct	向量
 1114	EXAM	考试
 1115	ENTR	进入
 1116	APP	应用

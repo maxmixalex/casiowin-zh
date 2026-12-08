@@ -23,9 +23,9 @@ GOLDENS = {
     "localized-f4.pbm": "878e0bdfcaa9b5eaf238a439bca9b8d9465aa4e63c65f82b345c2cb5a6f36499",
     "corrupt-f4.pbm": "3992924afd9584e04c599c97d8852f2af8c22cdfdbc4a422bec19de345dbd463",
     "zh-calc.pbm": "3a98ff2b103227afef52f32dd5c8306b40b66cd6157fd758493b82f93c05ecb1",
-    "zh-system.pbm": "998f45111e9cf987876d10d7e83772353e59b7ddfef3a77c34648cae350c4393",
+    "zh-system.pbm": "22baaa72442d8feac55d75b1f0f5beecbe250a8612cd8b9a0b414b96a3ef6289",
     "zh-menu.pbm": "f41694314b3d20e4e2f1865aa7716888d2c971c897c57de64b1ffe322e046746",
-    "zh-finance-setup.pbm": "e2a6c83f72c1478d1b116c3903afd82492376156500b426d1fd551c88340c44f",
+    "zh-finance-setup.pbm": "2e824370ca34b480245461b1295c2a274719896067618ce2db18134bb4833abb",
 }
 
 

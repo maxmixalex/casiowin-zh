@@ -41,47 +41,84 @@ class Bitmap:
                     self.put(x + 8 * j + u, y + v, bg != ink)
 
 
+def _squeeze(lines: list[int]) -> list[int]:
+    """Remove a pixel row by combining the most similar neighbouring rows."""
+    index = min(
+        range(len(lines) - 1),
+        key=lambda i: ((lines[i] ^ lines[i + 1]).bit_count(), (lines[i] | lines[i + 1]).bit_count()),
+    )
+    return [*lines[:index], lines[index] | lines[index + 1], *lines[index + 2 :]]
+
+
+def _transpose(lines: list[int], width: int) -> list[int]:
+    return [
+        sum(((line >> (width - 1 - x)) & 1) << (len(lines) - 1 - y) for y, line in enumerate(lines))
+        for x in range(width)
+    ]
+
+
+def menu_glyph(glyph: Glyph, width: int) -> list[int]:
+    """Derive compact menu-only rasters; preserve the native seven-row body font."""
+    rows = _squeeze([value >> 1 for value in glyph.rows[:7]])
+    if width == 6:
+        rows = _transpose(_squeeze(_transpose(rows, 7)), 6)
+    return rows
+
+
 def menu_icon(original: bytes, label: str, glyphs: dict[str, Glyph]) -> bytes:
     image = Bitmap(24, 8, original)
     top = int.from_bytes(original[:3], "big")
     shape = int.from_bytes(original[-3:], "big") & 0xFFFFE0
-    # Some unfilled labels (e.g. PgUp/PgDn) use the last row for descenders.
-    # Recognize only the full-width open frame with a blank first content row.
-    descender = (
-        shape not in (0xFFFF00, 0xFFFFE0, 0xFFFF80, 0x800000, 0, 0x800040, 0x800080, 0x801000)
-        and top == 0xFFFFE0
+    filled = shape in (0xFFFF00, 0xFFFFE0, 0xFFFF80)
+    outline = (
+        top in (0xFFFFE0, 0xFFFFC0, 0xFFFFE4)
         and original[3:6] == b"\x80\0\0"
         and all(original[y * 3] & 0x80 for y in range(1, 8))
-        and all(not original[y * 3 + 2] & 31 for y in range(1, 8))
     )
-    if shape in (0xFFFF00, 0xFFFFE0, 0xFFFF80):
-        bg = True
-    elif descender or shape in (0x800000, 0, 0x800040, 0x800080, 0x801000):
-        bg = False
-    else:
+    free = top == shape == 0
+    if not (filled or outline or free):
         raise ValueError("Unrecognized original icon style")
     if not 1 <= len(label) <= 2:
         raise ValueError("Menu label must be one or two characters")
-    for y in range(1, 7):
-        end = 18 if top == 0xFFFFC0 else 19
-        for x in range(0 if top == 0 else 1, end):
-            bevel = (shape == 0xFFFF80 and x >= 19 - max(0, y - 3)) or (
-                shape == 0xFFFF00 and x >= 19 - max(0, y - 4)
-            )
-            image.put(x, y, bg and not bevel)
-    image.fill(1, 7, 19 if descender or shape in (0x800040, 0x800080, 0x801000) else 16, 8, bg)
-    image.paint(label, 1 + (15 - (8 * len(label) - 1)) // 2, 1, glyphs, bg)
+
+    # Open frames retain the original solid top and left edges. The first
+    # content row and the column beside the left edge are always blank.
+    # Filled frames retain the solid bottom row and the bevel silhouette.
+    right = 18 if top == 0xFFFFC0 else 19
+    bevel = filled and shape != 0xFFFFE0
+    for y in range(1, 8 if not filled else 7):
+        edge = right
+        if bevel:
+            edge -= max(0, y - (3 if shape == 0xFFFF80 else 4))
+        for x in range(1 if outline else 0, right):
+            image.put(x, y, filled and x < edge)
+    # Only the steep bevel needs six columns for a two-glyph label.
+    steep = bevel and shape == 0xFFFF80
+    width = 6 if steep and len(label) == 2 else 7
+    span = len(label) * (width + 1) - 1
+    left = 1 if bevel or free else 2
+    safe_right = right - (4 if steep else 3 if bevel else 1)
+    x0 = left + (safe_right - left - span) // 2
+    if x0 < left:
+        raise ValueError("Menu label exceeds padded content area")
+    y0 = 1 if filled or free else 2
+    for index, char in enumerate(label):
+        if char not in glyphs:
+            raise ValueError(f"No bitmap for {char!r}")
+        for y, row in enumerate(menu_glyph(glyphs[char], width)):
+            for x in range(width):
+                if row & (1 << (width - 1 - x)):
+                    image.put(x0 + index * (width + 1) + x, y0 + y, not filled)
+
     result = bytes(image.data)
     if (
         result[:3] != original[:3]
         or any((result[y * 3 + 2] & 31) != (original[y * 3 + 2] & 31) for y in range(8))
-        or result[-3] & 128 != original[-3] & 128
+        or (filled and result[-3:] != original[-3:])
     ):
-        raise ValueError("Menu rendering modifies protected padding")
-    if descender and any(result[y * 3] & 0x80 != original[y * 3] & 0x80 for y in range(1, 8)):
+        raise ValueError("Menu rendering modifies protected frame or padding")
+    if outline and any(result[y * 3] & 0x80 != original[y * 3] & 0x80 for y in range(1, 8)):
         raise ValueError("Menu rendering modifies the open frame")
-    if not descender and shape not in (0x800040, 0x800080, 0x801000) and result[-1] != original[-1]:
-        raise ValueError("Menu rendering modifies the bottom bevel")
     return result
 
 

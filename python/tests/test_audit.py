@@ -49,6 +49,7 @@ class AuditTest(unittest.TestCase):
                 raw = prefix + number + suffix + padding + b"\0"
                 match = next(rule for rule in group if context_matches(rule.pattern, raw))
                 self.assertEqual(match.secondary_translation, translated)
+                self.assertTrue(match.numeric_unit_gap)
                 self.assertEqual(match.secondary_start, len(prefix + number))
                 self.assertEqual(match.secondary_end, len(prefix + number + suffix))
                 residual = uncovered_context_source(match, raw)
@@ -68,6 +69,7 @@ class AuditTest(unittest.TestCase):
                 raw = prefix + number + b"\xe6Ksec\0"
                 match = next(rule for rule in group if context_matches(rule.pattern, raw))
                 self.assertEqual(match.secondary_translation, "微秒")
+                self.assertTrue(match.numeric_unit_gap)
                 self.assertEqual(match.secondary_start, len(prefix) + len(number))
                 self.assertEqual(match.secondary_end, len(prefix) + len(number) + 4)
                 self.assertIn(number, uncovered_context_source(match, raw))

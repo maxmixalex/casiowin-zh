@@ -550,6 +550,7 @@ def mini_renderer(
     emit(0x400B)
     emit(0xE7FF)
     emit(0x6403)
+    emit(0x7402)  # two blank pixels after native digits
     emit(0xE521)
     emit(0x6083)
     emit(0x7F10)

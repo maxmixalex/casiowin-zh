@@ -31,7 +31,7 @@ class MenuEntry:
 DURATION_CALLER = 0x800CEEBC
 DURATION_UNITS = ("天", "时", "分", "秒")
 # A native row is right-aligned in exactly 21 six-pixel cells. The
-# duration layout needs two extra pixels per Chinese unit, supplied by
+# duration layout needs three extra pixels per Chinese unit, supplied by
 # the original leading padding rather than by truncating a number.
 DURATION_PATTERN = re.compile(
     rb"( +)\[(?:\x01{1,5}d)?\x01{1,2}h\x01{2}m\x01{2}(?:\.\x01{1,6})?s\]\x00"
@@ -72,6 +72,19 @@ class ContextRule:
         )
 
     @property
+    def numeric_unit_gap(self) -> bool:
+        """Reserve two pixels before audited E-CON3 numeric unit fields."""
+        return (
+            self.caller in (0x800CEEB0, 0x800CEEBC)
+            and self.x == 0
+            and self.bound == 21
+            and self.pattern.startswith((b" Interval  :", b" Timer    :", b" Warm-up  :"))
+            and self.secondary_translation in ("秒", "分钟", "微秒")
+            and 2 + text_width(self.secondary_translation)
+            <= (self.secondary_end - self.secondary_start) * 6
+        )
+
+    @property
     def duration_layout(self) -> bool:
         """Only the exact padded native sampling duration grammar."""
         match = DURATION_PATTERN.fullmatch(self.pattern)
@@ -83,7 +96,7 @@ class ContextRule:
             and match is not None
             and len(self.pattern) == 22
             and self.start == len(match[1])
-            and self.start * 6 >= units * 2
+            and self.start * 6 >= units * 3
             and self.translation == "".join(DURATION_UNITS[-units:])
             and not self.secondary_translation
         )
@@ -507,10 +520,11 @@ def compile_context(
                     text_offsets[dst],
                     rule.x,
                     rule.bound,
-                    rule.start | (0x80 if rule.date_layout else 0x40 if rule.duration_layout else 0),
+                    rule.start
+                    | (0x80 if rule.date_layout else 0x40 if rule.duration_layout else 0),
                     rule.end,
                     second,
-                    rule.secondary_start,
+                    rule.secondary_start | (0x80 if rule.numeric_unit_gap else 0),
                     rule.secondary_end,
                 )
             )

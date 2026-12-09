@@ -18,7 +18,9 @@ No input method, BASIC encoding extension or emulator is bundled.
 ## Installer candidate and local package
 
 The optional SDK-built `ZHINST.G1A` restores the Chinese installation/removal
-workflow (F1 start, explicit confirmation, F2 check, EXIT cancel). It uses the
+workflow (F1 start, explicit confirmation, F2 check, EXIT cancel). Its three-step
+UI displays status icons, distinct primary and secondary keys, verified sector
+progress, final verification and specific error guidance. It uses the
 previous narrow Macronix CFI/JEDEC, sector-protection and watchdog policy.
 Physical-device admission is still pending: this candidate is not a release.
 `ZHUI.G1A` is the harness-armed virtual UI variant, and the default `ZHCHK.G1A`
@@ -30,7 +32,7 @@ and sector backup. The product consumes `ZH_PAGE.BIN` directly, so it does not
 need `ZH_PATCH.BIN` on the device. Keep `backup/` on the computer. Do not deploy
 candidate builds to hardware until device-specific validation is completed.
 
-For emulator testing, import the four files in `device/` together. F1 detects whether to install or uninstall, then asks for confirmation; F2 only checks, and F6 or EXIT cancels. Cold-restart only after the verified success screen; keep power and backups on failure. The original SYSTEM → LANG menu still selects message language (Chinese-Z10) and menu language (Chinese); restore English before uninstalling. The F3–F5 developer checks are not part of the product workflow.
+For emulator testing, import the four files in `device/` together. F1 detects whether to install or uninstall, then asks for confirmation; F2 only checks, and F6 or EXIT cancels. Failed checks require F2 retry before starting; unsupported hardware permits exit only. Cold-restart only after the verified success screen; keep power and backups on failure. The original SYSTEM → LANG menu still selects message language (Chinese-Z10) and menu language (Chinese); restore English before uninstalling. The F3–F5 developer checks are not part of the product workflow.
 
 ## Compile localization and rehearse the installation
 

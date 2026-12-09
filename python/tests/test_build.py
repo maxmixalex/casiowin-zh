@@ -447,9 +447,10 @@ class BuildTest(unittest.TestCase):
                     (
                         rule.x,
                         rule.bound,
-                        rule.start | (0x80 if rule.date_layout else 0x40 if rule.duration_layout else 0),
+                        rule.start
+                        | (0x80 if rule.date_layout else 0x40 if rule.duration_layout else 0),
                         rule.end,
-                        rule.secondary_start,
+                        rule.secondary_start | (0x80 if rule.numeric_unit_gap else 0),
                         rule.secondary_end,
                     ),
                 )

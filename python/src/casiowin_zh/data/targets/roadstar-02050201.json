@@ -53,8 +53,8 @@
     },
     {
       "offset": 2256896,
-      "length": 860,
-      "before_sha256": "5d5925a16f5fca9c67ff47a67fdd2b49a8a566277b95d4b6332a273c6c7b7449"
+      "length": 896,
+      "before_sha256": "35b1fb2bd4d35a8b83e7f889201389ea311deea7d933153995159f9072e0bb90"
     },
     {
       "offset": 2257920,
@@ -148,8 +148,8 @@
     },
     {
       "offset": 2246144,
-      "length": 760,
-      "before_sha256": "72f27b6ae4c567d6f9e55a5fbf01286e42edc6fba28b5ef44a076478312d444d"
+      "length": 764,
+      "before_sha256": "f074d577b7d3ed1573799dd6c8f19cd11a535657d62702e1b91cd0e47e673ea5"
     },
     {
       "offset": 1360904,
@@ -234,7 +234,7 @@
   "base_version": "0.25",
   "menu_count": 638,
   "menu_sha256": "bd20339749718bee515dc198d5480f4ec90688823c075db72f5d9e42cb071a52",
-  "firmware_sha256": "392e0136e100ce0b82facdcfc72f46e541a69e99d6d08e7cc3e580895a10c7dd",
+  "firmware_sha256": "9b9042018135bf0517bafa157201a0999bf150b1872ece522a2e481759ed42d6",
   "glyph_record_version": 3,
   "pixel_label_count": 10,
   "context_directory_count": 364,

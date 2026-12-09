@@ -687,6 +687,8 @@ def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> 
         tag = "normal1" if first else "normal2"
         literal(1, CURSOR)
         emit(st)
+        if not first:
+            emit(0xC97F)  # strip the secondary-field gap flag
         emit(0x2100)
         emit(0x6083)
         emit(0xCB01)
@@ -700,11 +702,19 @@ def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> 
         literal(1, CURSOR)
         emit(0x21D1)
         emit(st)
+        if not first:
+            emit(0xC97F)
         emit(0x640C)
         emit(0x6043)
         emit(0x4400)
         emit(0x4008)
         emit(0x340C)
+        if not first:
+            emit(st)
+            emit(0xC880)
+            branch("bt", "secondary_position")
+            emit(0x7402)  # independent two-pixel gap, including inverse rows
+            label("secondary_position")
         literal(1, CURSOR + 1)
         emit(0x6510)
         emit(0x655C)
@@ -761,6 +771,7 @@ def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> 
     emit(0x7AFF)  # point at opening bracket
     emit(0x61A3)
     emit(0xE260)
+    emit(0xEC00)  # r12 = unit count; record pointer is no longer needed
     label("duration_validate")
     emit(0x6014)
     emit(0x2008)
@@ -769,12 +780,24 @@ def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> 
     branch("bt", "done")
     emit(0x3026)  # only d/h/m/s exceed 0x60 in the matched grammar
     branch("bf", "duration_validate")
-    emit(0x7BFE)  # each translated unit adds two pixels
+    emit(0x7BFD)  # eight-pixel CJK cell plus one blank pixel, replacing six
+    emit(0x7C01)
     branch("bra", "duration_validate")
     emit(0x9)
     label("duration_clear")
     emit(0x4B11)  # cmp/pz r11: defensive width guard
     branch("bf", "done")
+    # Prefer two blank pixels before every unit. Tight rows fall back to
+    # one; never sacrifice a digit, bracket, or fractional precision.
+    emit(0x3BC2)  # cmp/hs r12,r11: extra padding fits all unit gaps
+    branch("bf", "duration_compact")
+    emit(0x3BC8)  # sub r12,r11
+    emit(0xEC02)
+    branch("bra", "duration_position")
+    emit(0x9)
+    label("duration_compact")
+    emit(0xEC01)
+    label("duration_position")
     literal(1, CURSOR)
     emit(0xE000)
     emit(0x2100)  # clear from the beginning of the duration row
@@ -804,6 +827,7 @@ def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> 
     for unit, address in zip(b"dhms", duration_labels, strict=True):
         label(f"duration_unit_{unit}")
         literal(6, address)
+        emit(0x3BCC)  # independent blank columns before each unit
         branch("bra", "duration_print")
         emit(0xE908)  # delay slot sets the Chinese glyph advance
     label("duration_print")

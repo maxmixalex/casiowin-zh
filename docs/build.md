@@ -1006,3 +1006,42 @@ erase sectors are unchanged. The four added routes extend the LCD corpus to
 the remaining 13 differ only in the sampling duration row. All 80 Python
 tests including owned-ROM reproduction and the host installer test pass.
 No physical calculator was flashed; real-device performance is unmeasured.
+
+
+### Numeric-unit spacing and installer UI
+
+The V8 record retains its 12-byte size. Bit 7 of the secondary start byte
+marks audited E-CON3 interval, timer and warm-up unit fields. The compiler
+only sets this bit where the native field has room for two blank pixels and
+the full translation. The renderer masks the flag before clearing the field.
+Preview intervals use the native numeric advance plus two pixels. Duration
+rows prefer two blank pixels before each CJK unit; if that width does not fit,
+all units use a one-pixel gap. The complete native digit and punctuation rasters,
+right alignment, selection inversion and inactive-locale fallback are retained.
+No catalog rules, language resource, menu resource or erase sectors are added.
+
+The product installer UI uses a standalone, 128x64 monochrome layout with
+step/status headers, icons, high-contrast primary and outlined secondary
+softkeys, separate file/rehearsal/recheck screens, verified-sector progress,
+and a final whole-firmware verification screen. Failed checks require a
+successful F2 retry before F1 can start, and rejected hardware only allows
+exit. The flash worker, immutable profile, explicit confirmation, repeated
+validation, and virtual token policy remain unchanged. UI updates are only
+performed outside busy NOR operations. Failure after possible writes does
+not offer a normal return to the OS.
+
+The host `installer-ui-tests` compiles the actual UI source with a monochrome
+display shim, checks bounds, font coverage, one update per screen, all sector
+progress states, and the absence of action buttons during a write. It covers
+38 layouts; optional PBM output is useful for reviewing real raster spacing:
+
+```sh
+cmake --build build --target installer-ui-tests
+./build/installer-ui-tests local/ui-preview
+```
+
+This is host-rendered UI evidence, not an SH4 execution or hardware test.
+The virtual SDK integration test also covers ignoring F1 on the retry page
+and returning to ready by F2. The calculator candidate still requires
+cross-compiled and virtual full-machine verification, and physical admission
+remains unchanged.

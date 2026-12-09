@@ -241,6 +241,11 @@ def verify_interval_units(emu: Path, stock: Path, localized: Path, work: Path) -
         for yy in range(y, y + 7):
             for xx in range(first, x):
                 require(bit(frame, xx, yy) == bit(original, xx, yy), f"Interval digits: {name}")
+        if name in INTERVAL_PREVIEWS or name in (*selected, *unselected):
+            for yy in range(y, y + 7):
+                for xx in range(x, x + 2):
+                    require(bit(frame, xx, yy) == inverse, f"Interval gap: {name}")
+            x += 2
         for index, char in enumerate(text):
             for row, raster in enumerate(glyphs[char].rows[:7]):
                 for col in range(8):
@@ -262,8 +267,18 @@ def verify_interval_units(emu: Path, stock: Path, localized: Path, work: Path) -
             continue
         source = durations[name]
         old_x = 126 - 6 * len(source)
-        new_x = old_x - 2 * sum(char in units for char in source)
+        unit_count = sum(char in units for char in source)
+        gap = 2 if old_x >= 4 * unit_count else 1
+        new_x = old_x - (2 + gap) * unit_count
         for char in source:
+            if char in units:
+                for row in range(8):
+                    for col in range(gap):
+                        require(
+                            not bit(frame, new_x + col, 32 + row),
+                            f"Duration gap: {name} {char}",
+                        )
+                new_x += gap
             width = 8 if char in units else 6
             for row in range(8):
                 for col in range(width):

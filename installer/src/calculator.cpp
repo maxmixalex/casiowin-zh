@@ -276,8 +276,9 @@ csw::Error execute_runtime() {
     if (checked != csw::Error::ok) {
         return checked;
     }
-    // No filesystem calls, UI callbacks or world switches once the plan is
-    // accepted. Entry is restricted by the caller's virtual or device gate.
+    // No filesystem calls or world switches once the plan is accepted.
+    // UI draws only before and between completed, verified sector operations.
+    // Entry is restricted by the caller's virtual or device gate.
     cpu_atomic_start();
     csw::Error result = csw::Error::ok;
 #ifdef CSW_PRODUCT_UI
@@ -302,6 +303,11 @@ csw::Error execute_runtime() {
 #endif
     }
     cpu_atomic_end();
+#ifdef CSW_PRODUCT_UI
+    if (result == csw::Error::ok) {
+        csw::ui::verifying(runtime_plan.source);
+    }
+#endif
     const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
     const auto target =
         runtime_plan.source == csw::Mode::stock ? csw::Mode::localized : csw::Mode::stock;
@@ -317,17 +323,18 @@ bool supported_hardware() {
 }
 
 #ifdef CSW_PRODUCT_UI
-csw::Error prepare_product() {
+csw::Error prepare_product(bool recheck = false) {
     runtime_plan = {};
     sector_workspace = static_cast<std::uint8_t*>(std::malloc(workspace_size));
     if (sector_workspace == nullptr) {
         return csw::Error::io;
     }
-    csw::ui::checking();
+    csw::ui::checking(recheck ? csw::ui::CheckStage::recheck : csw::ui::CheckStage::files);
     auto error = static_cast<csw::Error>(gint_world_switch(GINT_CALL(prepare_runtime_in_os_world)));
     std::free(sector_workspace);
     sector_workspace = nullptr;
     if (error == csw::Error::ok) {
+        csw::ui::checking(csw::ui::CheckStage::simulation);
         error = rehearse_runtime();
     }
     return error;
@@ -363,22 +370,27 @@ int product_main() {
 #else
     constexpr bool virtual_only = false;
 #endif
+    enum class Page { ready, retry, blocked };
+    auto page = Page::ready;
     csw::ui::home(virtual_only);
     for (;;) {
         const int key = getkey().key;
         if (key == KEY_EXIT || key == KEY_F6) {
             return 0;
         }
-        if (key != KEY_F1 && key != KEY_F2) {
+        if ((key != KEY_F1 && key != KEY_F2) || (key == KEY_F1 && page != Page::ready) ||
+            (key == KEY_F2 && page == Page::blocked)) {
             continue;
         }
         if (!supported_hardware()) {
+            page = Page::blocked;
             csw::ui::unsupported();
             continue;
         }
 #ifdef CSW_VIRTUAL_SDK_TEST
         if (key == KEY_F1 && csw_virtual_arm != virtual_arm_token) {
             csw_virtual_arm = 0;
+            page = Page::retry;
             csw::ui::unarmed();
             continue;
         }
@@ -386,12 +398,14 @@ int product_main() {
         auto error = prepare_product();
         if (error != csw::Error::ok) {
             runtime_plan = {};
+            page = Page::retry;
             csw::ui::rejected(error);
             continue;
         }
 #ifdef CSW_DEVICE_INSTALLER
         if (!hardware_admitted()) {
             runtime_plan = {};
+            page = Page::blocked;
             csw::ui::hardware_rejected();
             continue;
         }
@@ -400,6 +414,7 @@ int product_main() {
         // Never retain physical page mappings across a UI interaction.
         runtime_plan = {};
         if (key == KEY_F2) {
+            page = Page::ready;
             csw::ui::checked(mode);
             continue;
         }
@@ -409,6 +424,7 @@ int product_main() {
 #ifdef CSW_VIRTUAL_SDK_TEST
             csw_virtual_arm = 0;
 #endif
+            page = Page::ready;
             csw::ui::home(virtual_only);
             continue;
         }
@@ -416,20 +432,23 @@ int product_main() {
         const auto armed = csw_virtual_arm;
         csw_virtual_arm = 0;
         if (armed != virtual_arm_token) {
+            page = Page::retry;
             csw::ui::unarmed();
             continue;
         }
 #endif
         // Repeat the complete plan and identity after explicit confirmation.
-        error = prepare_product();
+        error = prepare_product(true);
         if (error != csw::Error::ok || runtime_plan.source != mode) {
             runtime_plan = {};
+            page = Page::retry;
             csw::ui::rejected(error == csw::Error::ok ? csw::Error::firmware : error);
             continue;
         }
 #ifdef CSW_DEVICE_INSTALLER
         if (!hardware_admitted()) {
             runtime_plan = {};
+            page = Page::blocked;
             csw::ui::hardware_rejected();
             continue;
         }

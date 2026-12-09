@@ -328,6 +328,20 @@ void product_transition(emu98::Machine& machine, const Symbols& syms, const Byte
             machine.key("F1");
             machine.run(25'000'000);
             no_write();
+            // The retry page must ignore its hidden F1, even if the harness
+            // supplies the virtual token. F2 explicitly returns to ready.
+            machine.write(syms.arm, 4, token);
+            machine.key("F1");
+            machine.run(25'000'000);
+            no_write();
+            machine.key("F2");
+            machine.set_breakpoint(syms.checked);
+            machine.run(preparation_budget);
+            require(machine.at_breakpoint() && machine.cpu.pc == syms.checked,
+                    "Product retry did not reach checked page");
+            no_write();
+            machine.clear_breakpoint();
+            machine.run(25'000'000);
         }
         confirmation();
         machine.key("F6");

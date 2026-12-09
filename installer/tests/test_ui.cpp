@@ -94,6 +94,9 @@ unsigned row_bits(char32_t ch, int row) {
             {U'[', {14, 8, 8, 8, 8, 8, 14}},      {U']', {14, 2, 2, 2, 2, 2, 14}},
             {U'P', {30, 17, 17, 30, 16, 16, 16}}, {U'U', {17, 17, 17, 17, 17, 17, 14}},
             {U'I', {14, 4, 4, 4, 4, 4, 14}},
+            {U'K', {17, 18, 20, 24, 20, 18, 17}}, {U'i', {4, 0, 12, 4, 4, 4, 14}},
+            {U'f', {6, 8, 8, 30, 8, 8, 8}},       {U'x', {0, 0, 17, 10, 4, 10, 17}},
+            {U'-', {0, 0, 0, 14, 0, 0, 0}},       {U'G', {14, 17, 16, 23, 17, 17, 14}},
         };
         for (const auto& glyph : latin) {
             if (glyph.ch == ch) {
@@ -214,14 +217,16 @@ void check_phase(unsigned active) {
     }
 }
 
-void check_progress(unsigned sector, unsigned pages) {
+void check_progress(unsigned written, unsigned hashed) {
     for (unsigned i = 0; i < 5; ++i) {
         const int x = 4 + static_cast<int>(i * 24u);
         require(at(x, 48) == 1 && at(x + 21, 48) == 1, "Missing segment outline");
-        const auto filled = i < sector ? 18u : i == sector ? pages * 18u / 16u : 0u;
         for (int y = 47; y <= 50; ++y) {
-            for (int dx = 2; dx <= 19; ++dx) {
-                require(at(x + dx, y) == static_cast<unsigned>(dx - 2 < static_cast<int>(filled)),
+            for (unsigned col = 0; col < 18; ++col) {
+                const auto position = i * 18u + col;
+                const bool ink = position < hashed ||
+                                 (position < written && (static_cast<unsigned>(y) + col) % 2 == 0);
+                require(at(x + 2 + static_cast<int>(col), y) == static_cast<unsigned>(ink),
                         "False progress");
             }
         }
@@ -259,8 +264,8 @@ void check_home(csw::Mode mode, bool sh3, bool supported, std::u32string_view ve
     const std::u32string_view status = mode == csw::Mode::stock       ? U"未安装"
                                        : mode == csw::Mode::localized ? U"已安装"
                                                                       : U"未知";
-    check_text(26, 4, U"简体中文");
-    check_text(26, 14, U"安装工具");
+    check_text(26, 4, U"fx-9860G 系");
+    check_text(26, 14, U"简体中文汉化管理器");
     check_text(112 - text_width(version), 26, version);
     check_text(112 - text_width(arch), 35, arch);
     check_text(112 - text_width(status), 44, status);
@@ -306,22 +311,34 @@ int main(int argc, char** argv) {
     }
     home(false, Mode::stock, false, true, {0x02, 0x05, 0x0201, true});
     check_home(Mode::stock, false, true, U"02.05.0201");
-    capture("home", 0, Footer::install);
+    capture("home", 0x23);
     home(false, Mode::localized, false, true, {});
     check_home(Mode::localized, false, true, U"02.05.0201");
-    capture("home-installed", 0, Footer::uninstall);
+    capture("home-installed", 0x23);
     home(false, Mode::unknown, false, true, {0x02, 0x05, 0x0201, true});
     check_home(Mode::unknown, false, true, U"02.05.0201");
-    capture("home-unknown", 0, Footer::exit);
+    capture("home-unknown", 0x22);
     home(false, Mode::unknown, true, false, {0x02, 0x04, 0x0000, true});
     check_home(Mode::unknown, true, false, U"02.04.0000");
-    capture("home-sh3", 0, Footer::exit);
+    capture("home-sh3", 0x22);
     home(false, Mode::unknown, false, false, {0x02, 0xfa, 0, true});
     check_home(Mode::unknown, false, false, U"未知");
-    capture("home-unsupported", 0, Footer::exit);
+    capture("home-unsupported", 0x22);
     home(true, Mode::stock, false, true, {});
     check_home(Mode::stock, false, true, U"02.05.0201");
-    capture("home-test", 0, Footer::install);
+    capture("home-test", 0x23);
+    settings(Mode::stock, false);
+    capture("settings-stock", 0x32);
+    settings(Mode::localized, true);
+    capture("settings-chinese", 0x33);
+    settings(Mode::localized, false);
+    capture("settings-english", 0x33);
+    settings(Mode::unknown, false);
+    capture("settings-unknown", 0x32);
+    for (unsigned page = 0; page < 4; ++page) {
+        help(page);
+        capture("help-" + std::to_string(page), page == 0 ? 0x22 : page == 3 ? 0x21 : 0x23);
+    }
     for (unsigned i = 0; i < 4; ++i) {
         checking(i);
         constexpr std::u32string_view label = U"预检中...";
@@ -337,17 +354,20 @@ int main(int argc, char** argv) {
     for (auto mode : {Mode::stock, Mode::localized}) {
         const std::string suffix = mode == Mode::stock ? "-install" : "-uninstall";
         checked(mode);
+        // Assert a filled check silhouette rather than a decorative frame.
+        require(at(5, 4) == 0 && at(20, 16) == 0 && at(12, 13) == 1,
+                "Unexpected check icon silhouette");
         check_centered(28, mode == Mode::stock ? U"准备安装中文补丁" : U"准备卸载中文补丁");
         check_centered(40, U"请勿断电或重启");
         capture("checked" + suffix, 0x21);
         for (unsigned sector = 0; sector < 5; ++sector) {
             progress(mode, sector, 0, true);
-            check_progress(sector, 0);
+            check_progress(sector * 18u, 0);
             check_right(36, U"准备中");
             capture("prepare" + suffix + "-" + std::to_string(sector), 0, Footer::passive);
             for (unsigned page = 0; page <= csw::ram::page_count; ++page) {
                 progress(mode, sector, page);
-                check_progress(sector, page);
+                check_progress(sector * 18u + page * 18u / 16u, 0);
                 check_phase(1);
                 check_counter(36, std::to_string((sector * csw::ram::page_count + page) *
                                                  csw::ram::page_size) +
@@ -358,11 +378,15 @@ int main(int argc, char** argv) {
                         0, Footer::passive);
             }
         }
-        verifying(mode);
-        check_progress(5, 0);
-        check_phase(2);
-        check_centered(36, U"校验系统完整性");
-        capture("verifying" + suffix, 0, Footer::passive);
+        // Every 32 KiB hash checkpoint plus the final complete digest.
+        for (unsigned kib = 0; kib <= 2368; kib += 32) {
+            verifying(mode, kib * 1024u);
+            check_progress(90, kib * 90u / 2368u);
+            check_phase(2);
+            check_text(4, 36, U"校验中");
+            check_counter(36, std::to_string(kib) + "/2368 KiB");
+            capture("verifying" + suffix + "-" + std::to_string(kib), 0, Footer::passive);
+        }
         finished(mode, true);
         capture("success" + suffix, 0, Footer::restart);
         finished(mode, false);

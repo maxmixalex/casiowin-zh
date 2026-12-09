@@ -329,16 +329,33 @@ csw::Error execute_runtime() {
 #endif
     }
     cpu_atomic_end();
-#ifdef CSW_PRODUCT_UI
-    if (result == csw::Error::ok) {
-        csw::ui::verifying(runtime_plan.source);
+    if (result != csw::Error::ok) {
+        return csw::Error::target;
     }
-#endif
+#ifdef CSW_PRODUCT_UI
+    // Report completed hash input at safe read boundaries. The reader never
+    // accesses user storage or reports final success before digest comparison.
+    csw::ui::verifying(runtime_plan.source, 0);
+    const csw::Reader firmware{
+        nullptr, csw::profile::rom_size,
+        [](void*, std::uint32_t offset, std::span<std::uint8_t> out) {
+            if (offset != 0 && offset % (32u * 1024u) == 0) {
+                csw::ui::verifying(runtime_plan.source, offset);
+            }
+            return read_firmware(nullptr, offset, out);
+        }};
+#else
     const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
+#endif
     const auto target =
         runtime_plan.source == csw::Mode::stock ? csw::Mode::localized : csw::Mode::stock;
-    return result == csw::Error::ok && csw::firmware_mode(firmware) == target ? csw::Error::ok
-                                                                              : csw::Error::target;
+    if (csw::firmware_mode(firmware) != target) {
+        return csw::Error::target;
+    }
+#ifdef CSW_PRODUCT_UI
+    csw::ui::verifying(runtime_plan.source, csw::profile::firmware_size);
+#endif
+    return csw::Error::ok;
 }
 #endif
 
@@ -427,6 +444,45 @@ csw::ui::OsVersion query_version() {
     return detected_version;
 }
 
+// These screens only guide the user to the original language settings. The
+// native menu handoff happens before any preflight or NOR write is started.
+void product_settings(csw::Mode mode) {
+    bool chinese = mode == csw::Mode::localized;
+    for (;;) {
+        csw::ui::settings(mode, chinese);
+        const int key = product_key();
+        if (key == KEY_F6 || key == KEY_EXIT) {
+            return;
+        }
+        if (key == KEY_F1 && mode == csw::Mode::localized) {
+            chinese = true;
+        } else if (key == KEY_F2) {
+            chinese = false;
+        } else if (key == KEY_F5) {
+            // Use gint's documented OS-menu handoff, not private OS settings
+            // writes. If selected again, the Add-in resumes before preflight.
+            gint_osmenu();
+            return;
+        }
+    }
+}
+
+void product_help() {
+    unsigned page = 0;
+    for (;;) {
+        csw::ui::help(page);
+        const int key = product_key();
+        if (key == KEY_F6 || key == KEY_EXIT) {
+            return;
+        }
+        if (key == KEY_F1 && page > 0) {
+            --page;
+        } else if (key == KEY_F2 && page < 3) {
+            ++page;
+        }
+    }
+}
+
 int product_main() {
 #ifdef CSW_VIRTUAL_SDK_TEST
     constexpr bool virtual_only = true;
@@ -456,8 +512,18 @@ int product_main() {
             if (key == KEY_EXIT) {
                 return 0;
             }
-            if (key == KEY_EXE && hardware && mode != csw::Mode::unknown) {
+            if (key == KEY_F1 && hardware && mode != csw::Mode::unknown) {
                 break;
+            }
+            if (key == KEY_F2 || key == KEY_F6) {
+                if (key == KEY_F2) {
+                    product_settings(mode);
+                } else {
+                    product_help();
+                }
+                // Discard any queued actions before returning to HOME.
+                clearevents();
+                csw::ui::home(virtual_only, mode, sh3, hardware, version);
             }
         }
         if (!supported_hardware()) {

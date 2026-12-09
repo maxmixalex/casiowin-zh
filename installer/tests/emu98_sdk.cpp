@@ -63,6 +63,7 @@ struct Symbols {
     Address guard{};
     Address checked{};
     Address finished{};
+    Address verifying{};
     Address home{};
 };
 
@@ -93,6 +94,8 @@ Symbols symbols(const std::filesystem::path& path) {
             result.checked = static_cast<Address>(std::stoul(value, nullptr, 16));
         } else if (name.find("_ZN3csw2ui4homeEbNS_4ModeEbb") != std::string::npos) {
             result.home = static_cast<Address>(std::stoul(value, nullptr, 16));
+        } else if (name.find("_ZN3csw2ui9verifyingENS_4ModeE") != std::string::npos) {
+            result.verifying = static_cast<Address>(std::stoul(value, nullptr, 16));
         } else if (name.ends_with("_ZN3csw2ui8finishedENS_4ModeEb")) {
             result.finished = static_cast<Address>(std::stoul(value, nullptr, 16));
         }
@@ -282,23 +285,33 @@ void verify_product_check(const Bytes& staged, const Symbols& syms,
     emu98::Machine machine(staged, false, profile);
     launch(machine, syms, csw::Mode::stock);
     const auto initial = *machine.nor_status();
-    // HOME no longer has any Fn shortcuts, and MENU must not dispatch into
-    // the original OS. A fresh EXE action is required before confirmation.
+    // HOME F2/F6 are non-writing settings/help pages. MENU and EXE must
+    // not dispatch the OS or enter preflight. A fresh F1 is required.
     const auto home_lcd = machine.lcd;
-    for (auto key : {"F1", "F2", "MENU"}) {
+    for (auto key : {"EXE", "MENU"}) {
         machine.key(key);
         machine.run(25'000'000);
         require(machine.lcd == home_lcd && equal(machine.flash_image(), staged),
                 "Unexpected HOME action");
     }
+    for (auto key : {"F2", "F6"}) {
+        machine.key(key);
+        machine.run(25'000'000);
+        require(machine.lcd != home_lcd && equal(machine.flash_image(), staged),
+                "Missing read-only HOME submenu");
+        machine.key("F6");
+        machine.run(25'000'000);
+        require(machine.lcd == home_lcd && equal(machine.flash_image(), staged),
+                "Submenu did not return to HOME");
+    }
     if (syms.arm != 0) {
         machine.write(syms.arm, 4, token);
     }
-    machine.key("EXE");
+    machine.key("F1");
     machine.set_breakpoint(syms.checked);
     machine.run(preparation_budget);
     require(machine.at_breakpoint() && machine.cpu.r[4] == static_cast<unsigned>(csw::Mode::stock),
-            "EXE preflight did not report the checked stock firmware");
+            "F1 preflight did not report the checked stock firmware");
     machine.clear_breakpoint();
     machine.run(25'000'000);
     const auto confirm_lcd = machine.lcd;
@@ -321,8 +334,20 @@ void verify_product_check(const Bytes& staged, const Symbols& syms,
     require(equal(machine.flash_image(), staged) && machine.cpu.illegal == 0 &&
                 machine.cpu.pc == 0x80010c3cu,
             "HOME EXIT did not return to the original OS menu");
-    std::cout << "PASS: EXE preflight, MENU blocked, cancel and EXIT leave Flash unchanged\n"
+    std::cout << "PASS: F1 preflight, MENU blocked, cancel and EXIT leave Flash unchanged\n"
               << std::flush;
+
+    emu98::Machine settings_machine(staged, false, profile);
+    launch(settings_machine, syms, csw::Mode::stock);
+    settings_machine.key("F2");
+    settings_machine.run(25'000'000);
+    const auto settings_lcd = settings_machine.lcd;
+    settings_machine.key("F5");
+    settings_machine.run(25'000'000);
+    require(settings_machine.lcd != settings_lcd && equal(settings_machine.flash_image(), staged) &&
+                settings_machine.cpu.illegal == 0 && settings_machine.cpu.pc == 0x80010c3cu,
+            "Settings handoff did not enter the original main menu without writes");
+    std::cout << "PASS: settings handoff to native main menu without Flash writes\n" << std::flush;
 }
 
 void product_transition(emu98::Machine& machine, const Symbols& syms, const Bytes& before,
@@ -356,7 +381,7 @@ void product_transition(emu98::Machine& machine, const Symbols& syms, const Byte
         if (syms.arm != 0) {
             machine.write(syms.arm, 4, token);
         }
-        machine.key("EXE");
+        machine.key("F1");
         machine.set_breakpoint(syms.confirmation);
         machine.run(preparation_budget);
         require(machine.at_breakpoint() && machine.cpu.pc == syms.confirmation &&
@@ -368,7 +393,7 @@ void product_transition(emu98::Machine& machine, const Symbols& syms, const Byte
     };
     if (cancel_test) {
         if (syms.arm != 0) {
-            machine.key("EXE");
+            machine.key("F1");
             machine.run(25'000'000);
             no_write();
             // A failure screen has no action even if a virtual token arrives.
@@ -393,7 +418,7 @@ void product_transition(emu98::Machine& machine, const Symbols& syms, const Byte
         machine.clear_breakpoint();
         machine.run(25'000'000);
         no_write();
-        std::cout << "PASS: EXE preflight and cancel leave Flash unchanged\n" << std::flush;
+        std::cout << "PASS: F1 preflight and cancel leave Flash unchanged\n" << std::flush;
     }
     confirmation();
     // The OS-world switch may replace the SDK XYRAM contents. Re-arm only
@@ -452,7 +477,25 @@ void product_transition(emu98::Machine& machine, const Symbols& syms, const Byte
         machine.set_breakpoint(syms.bridge);
     }
     machine.clear_breakpoint();
-    machine.run(1'000'000'000);
+    require(syms.verifying != 0 && syms.finished != 0, "Missing final verification UI symbols");
+    constexpr Address interval = 32u * 1024u;
+    // The actual guest SHA reader, not a timer, drives the black overlay.
+    for (Address bytes = 0; bytes <= csw::profile::firmware_size; bytes += interval) {
+        machine.set_breakpoint(syms.verifying);
+        machine.run(preparation_budget);
+        require(machine.at_breakpoint() && machine.cpu.r[4] == static_cast<Address>(plan.source) &&
+                    machine.cpu.r[5] == bytes,
+                "Unexpected firmware verification progress");
+        require(equal(machine.flash_image(), desired) && !machine.nor_status()->busy,
+                "Verification must not mutate Flash");
+        machine.clear_breakpoint();
+        machine.step();
+    }
+    machine.set_breakpoint(syms.finished);
+    machine.run(preparation_budget);
+    require(machine.at_breakpoint() && machine.cpu.r[5] == 1, "Final digest did not succeed");
+    machine.clear_breakpoint();
+    machine.run(25'000'000);
     require(equal(machine.flash_image(), desired) && machine.cpu.illegal == 0 &&
                 !machine.nor_status()->busy && machine.nor_status()->rejected == 0,
             "product full image mismatch");

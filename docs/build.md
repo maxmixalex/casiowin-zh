@@ -1173,3 +1173,31 @@ confirmation and failure screens, cumulative page progress, and restart
 footer. The external SDK harness now exercises EXE, MENU rejection, cancel,
 failed-preflight gating, and both complete paged transitions. Host compilation
 of the harness is not proof of SH4 execution.
+
+
+### Localization manager: settings, help and two-phase progress
+
+The HOME screen restores native-style F1 installation/removal, F2 settings
+and F6 help. Installation is hidden for unadmitted hardware or an unknown
+firmware digest. F2 selects the desired language instructions, and F5 enters
+the native main menu through `gint_osmenu()` before any preflight or write.
+SYSTEM → F3/LANG selects the G1L message language; F6/MENU within LANG selects
+the G1N function-menu language. The Add-in does not directly mutate either
+setting. English remains the required selection before uninstall. Help
+describes G1L (messages and auxiliary glyph/help data), G1N (function-menu
+labels), and the firmware patch (main menu, built-in strings and rendering).
+
+The new bar distinguishes written/read-back pages (checkerboard) from final
+SHA-256 processing (solid). During final verification the bar represents
+progress through the entire 2368 KiB firmware rather than five separate
+sector checks. The reader publishes the count of previously processed bytes
+at each 32 KiB boundary. Only a complete matching endpoint digest allows the
+last solid frame and success screen. This is not incremental authentication
+of individual segments. No OS settings writes or NOR changes are introduced
+by the progress display.
+
+Firmware identity is a digest of the first 0x250000 bytes including boot code
+and OS; the remaining user-storage bytes are outside this identity. The
+profile is not serialized per calculator. The supported binary/hardware
+variant remains deliberately narrow; additional variants need their own
+verified original/patched digests, hook sites, sector plans and recovery tests.

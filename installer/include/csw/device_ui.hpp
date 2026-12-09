@@ -18,7 +18,9 @@ void checking(unsigned frame);
 void checked(Mode mode);
 // completed_pages is measured in pages actually read back successfully.
 void progress(Mode mode, unsigned sector, unsigned completed_pages, bool preparing = false);
-void verifying(Mode mode);
+void verifying(Mode mode, std::uint32_t hashed_bytes);
+void settings(Mode mode, bool chinese);
+void help(unsigned page);
 void finished(Mode mode, bool success);
 void rejected(Error error);
 void unsupported();

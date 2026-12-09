@@ -45,6 +45,12 @@ constexpr LatinGlyph latin[] = {
     {U'R', {30, 17, 17, 30, 20, 18, 17}}, {U'K', {17, 18, 20, 24, 20, 18, 17}},
     {U'T', {31, 4, 4, 4, 4, 4, 4}},       {U'X', {17, 17, 10, 4, 10, 17, 17}},
     {U'[', {14, 8, 8, 8, 8, 8, 14}},      {U']', {14, 2, 2, 2, 2, 2, 14}},
+    {U'F', {31, 16, 16, 30, 16, 16, 16}}, {U'D', {28, 18, 17, 17, 17, 18, 28}},
+    {U'Y', {17, 17, 10, 4, 4, 4, 4}},     {U'f', {6, 8, 8, 30, 8, 8, 8}},
+    {U'x', {0, 0, 17, 10, 4, 10, 17}},    {U'i', {4, 0, 12, 4, 4, 4, 14}},
+    {U'h', {16, 16, 22, 25, 17, 17, 17}}, {U'n', {0, 0, 22, 25, 17, 17, 17}},
+    {U'e', {0, 0, 14, 17, 31, 16, 14}},   {U's', {0, 0, 15, 16, 14, 1, 30}},
+    {U'g', {0, 0, 15, 17, 15, 1, 14}},    {U'l', {12, 4, 4, 4, 4, 4, 14}},
 };
 
 int width(std::u32string_view value) {
@@ -134,6 +140,20 @@ void checkmark(int x, int y, color_t color) {
     constexpr std::array<int, 7> rows{2, 3, 4, 3, 2, 1, 0};
     for (int i = 0; i < 7; ++i) {
         dpixel(x + i, y + rows[static_cast<std::size_t>(i)], color);
+    }
+}
+
+void bold_check(int x, int y) {
+    // Original compact 16x13 check silhouette, with a heavier rising stroke.
+    constexpr std::array<std::uint16_t, 13> mask{
+        0x0003, 0x0007, 0x000f, 0x001e, 0x003c, 0xc078, 0xe0f0,
+        0xf1e0, 0x7fc0, 0x3f80, 0x1f00, 0x0e00, 0x0400};
+    for (int row = 0; row < 13; ++row) {
+        for (int col = 0; col < 16; ++col) {
+            if ((mask[static_cast<std::size_t>(row)] & (0x8000u >> col)) != 0) {
+                dpixel(x + col, y + row, C_BLACK);
+            }
+        }
     }
 }
 
@@ -242,42 +262,40 @@ std::u32string_view action(Mode mode) {
     return mode == Mode::stock ? U"安装中文" : U"卸载中文";
 }
 
-void progress_bar(unsigned sector, unsigned pages) {
+constexpr unsigned segment_width = 18;
+constexpr unsigned total_columns = sector_count * segment_width;
+constexpr unsigned write_size = sector_count * ram::sector_size;
+
+void progress_bar(unsigned written, unsigned hashed) {
     for (unsigned i = 0; i < sector_count; ++i) {
         const int x = 4 + static_cast<int>(i * 24u);
         outline(x, 45, 22, 8);
-        unsigned filled = 0;
-        if (i < sector) {
-            filled = 18;
-        } else if (i == sector) {
-            filled = std::min<unsigned>(pages, ram::page_count) * 18u / ram::page_count;
-        }
-        if (filled != 0) {
-            drect(x + 2, 47, x + 1 + static_cast<int>(filled), 50, C_BLACK);
+        for (unsigned col = 0; col < segment_width; ++col) {
+            const unsigned position = i * segment_width + col;
+            for (int y = 47; y <= 50; ++y) {
+                if (position < hashed ||
+                    (position < written && (static_cast<unsigned>(y) + col) % 2u == 0)) {
+                    dpixel(x + 2 + static_cast<int>(col), y, C_BLACK);
+                }
+            }
         }
     }
 }
 
-void page_counter(unsigned sector, unsigned pages, bool preparing) {
-    text(4, 36, U"写入中");
-    if (preparing) {
-        right(36, U"准备中");
-        return;
-    }
-    // Aggregate verified bytes, not the number of NOR programming commands.
-    // Include unchanged pages after their readback, and never reset at a sector boundary.
-    std::array<char32_t, 16> value{};
-    constexpr std::u32string_view suffix = U"/327680 B";
-    auto pos = value.size() - suffix.size();
-    std::copy(suffix.begin(), suffix.end(), value.begin() + static_cast<std::ptrdiff_t>(pos));
-    auto bytes = (std::min(sector, sector_count) * ram::page_count +
-                  std::min<unsigned>(pages, ram::page_count)) *
-                 ram::page_size;
+std::uint32_t write_bytes(unsigned sector, unsigned pages) {
+    return (std::min(sector, sector_count) * ram::page_count +
+            std::min<unsigned>(pages, ram::page_count)) * ram::page_size;
+}
+
+void counter(std::uint32_t value, std::u32string_view suffix) {
+    std::array<char32_t, 20> buffer{};
+    auto pos = buffer.size() - suffix.size();
+    std::copy(suffix.begin(), suffix.end(), buffer.begin() + static_cast<std::ptrdiff_t>(pos));
     do {
-        value[--pos] = U'0' + bytes % 10u;
-        bytes /= 10u;
-    } while (bytes != 0);
-    right(36, {value.data() + pos, value.size() - pos});
+        buffer[--pos] = U'0' + value % 10u;
+        value /= 10u;
+    } while (value != 0);
+    right(36, {buffer.data() + pos, buffer.size() - pos});
 }
 
 } // namespace
@@ -285,10 +303,11 @@ void page_counter(unsigned sector, unsigned pages, bool preparing) {
 void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVersion version) {
     dclear(C_WHITE);
     brand();
-    text(26, 4, U"简体中文");
-    text(26, 14, U"安装工具");
+    text(26, 4, U"fx-9860G 系");
+    text(26, 14, U"简体中文汉化管理器");
     if (virtual_only) {
-        right(14, U"模拟");
+        // Preserve the simulation-only distinction without crowding the title.
+        right(4, U"模拟");
     }
     divider(23);
     // Known endpoint hashes establish the exact version even if a read-only
@@ -327,9 +346,11 @@ void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVer
     } else {
         status_icon(117, 44, mode == Mode::localized);
     }
-    centered(56, !hardware_supported || mode == Mode::unknown ? U"按 [EXIT] 退出"
-                 : mode == Mode::stock                        ? U"按 [EXE] 以安装"
-                                                              : U"按 [EXE] 以卸载");
+    if (hardware_supported && mode != Mode::unknown) {
+        key(0, mode == Mode::stock ? U"安装" : U"卸载");
+    }
+    key(1, U"设置");
+    key(5, U"帮助");
     dupdate();
 }
 
@@ -344,8 +365,7 @@ void checking(unsigned frame) {
 
 void checked(Mode mode) {
     dclear(C_WHITE);
-    outline(5, 4, 15, 13);
-    checkmark(9, 8, C_BLACK);
+    bold_check(5, 4);
     text(25, 7, U"检查通过");
     divider(20);
     centered(28, mode == Mode::stock ? U"准备安装中文补丁" : U"准备卸载中文补丁");
@@ -359,18 +379,27 @@ void progress(Mode mode, unsigned sector, unsigned completed_pages, bool prepari
     dclear(C_WHITE);
     text(4, 3, action(mode));
     phase(1);
-    page_counter(sector, completed_pages, preparing);
-    progress_bar(sector, completed_pages);
+    text(4, 36, U"写入中");
+    const auto bytes = write_bytes(sector, completed_pages);
+    if (preparing) {
+        right(36, U"准备中");
+    } else {
+        counter(bytes, U"/327680 B");
+    }
+    progress_bar(bytes * total_columns / write_size, 0);
     centered(56, U"请勿断电或重启");
     dupdate();
 }
 
-void verifying(Mode mode) {
+void verifying(Mode mode, std::uint32_t hashed_bytes) {
     dclear(C_WHITE);
     text(4, 3, action(mode));
     phase(2);
-    centered(36, U"校验系统完整性");
-    progress_bar(sector_count, 0);
+    text(4, 36, U"校验中");
+    const auto bytes = std::min(hashed_bytes, profile::firmware_size);
+    static_assert(profile::firmware_size == 2368u * 1024u);
+    counter(bytes / 1024u, U"/2368 KiB");
+    progress_bar(total_columns, bytes * total_columns / profile::firmware_size);
     centered(56, U"请勿断电或重启");
     dupdate();
 }
@@ -378,13 +407,7 @@ void verifying(Mode mode) {
 void finished(Mode mode, bool success) {
     dclear(C_WHITE);
     if (success) {
-        outline(55, 3, 18, 18);
-        for (int i = 0; i < 4; ++i) {
-            drect(59 + i, 10 + i, 59 + i, 11 + i, C_BLACK);
-        }
-        for (int i = 0; i < 7; ++i) {
-            drect(62 + i, 13 - i, 62 + i, 14 - i, C_BLACK);
-        }
+        bold_check(56, 5);
         centered(24, mode == Mode::stock ? U"安装完成" : U"卸载完成");
         centered(34, U"系统校验通过");
         if (mode == Mode::stock) {
@@ -397,6 +420,64 @@ void finished(Mode mode, bool success) {
         centered(40, U"请保存备份");
         instruction(U"请勿断电或重启");
     }
+    dupdate();
+}
+
+void settings(Mode mode, bool chinese) {
+    dclear(C_WHITE);
+    text(4, 4, U"语言设置");
+    right(4, U"SYSTEM / LANG");
+    divider(15);
+    text(4, 20, U"F3 消息");
+    right(20, chinese ? U"Chinese-Z10" : U"English");
+    text(4, 30, U"F6 菜单");
+    right(30, chinese ? U"Chinese" : U"English");
+    centered(43, U"从主菜单进入");
+    if (mode == Mode::localized) {
+        key(0, U"中文");
+    }
+    key(1, U"英文");
+    key(4, U"菜单");
+    key(5, U"返回");
+    dupdate();
+}
+
+void help(unsigned page) {
+    dclear(C_WHITE);
+    text(4, 4, U"汉化帮助");
+    constexpr std::array<std::u32string_view, 4> page_numbers{U"1/4", U"2/4", U"3/4", U"4/4"};
+    page = std::min(page, 3u);
+    right(4, page_numbers[page]);
+    divider(15);
+    switch (page) {
+    case 0:
+        text(4, 20, U"G1L 消息语言");
+        text(4, 30, U"系统提示及错误消息");
+        text(4, 40, U"字形及帮助文档");
+        break;
+    case 1:
+        text(4, 20, U"G1N 菜单语言");
+        text(4, 30, U"底部功能键标签");
+        text(4, 40, U"对应 F1-F6 菜单");
+        break;
+    case 2:
+        text(4, 20, U"系统固件补丁");
+        text(4, 30, U"主菜单及内置文字");
+        text(4, 40, U"中文绘制与动态文字");
+        break;
+    default:
+        text(4, 20, U"安装后重启并选中文");
+        text(4, 30, U"卸载前切换英文");
+        text(4, 40, U"保存备份及语言文件");
+        break;
+    }
+    if (page > 0) {
+        key(0, U"上页");
+    }
+    if (page < 3) {
+        key(1, U"下页");
+    }
+    key(5, U"返回");
     dupdate();
 }
 

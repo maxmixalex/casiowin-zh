@@ -6,7 +6,7 @@ Simplified Chinese localization for CASIOWIN on monochrome SH4A graphing calcula
 
 ## Compatibility
 
-The supported target is the verified Roadstar fx-9860GII SD SH4A, OS 02.05.0201.
+The only audited target profile is Roadstar fx-9860GII SD SH4A, OS 02.05.0201. SHA-256 covers bytes 0x000000–0x24FFFF (boot code and OS), not the subsequent user storage or a device serial number. Other devices with identical firmware and compatible hardware can pass the gate; binary variants require their own audited profiles.
 The locale includes 638 G1N menu labels, 34 native E-CON3 bitmap labels, 41 active system messages, 1695 contextual
 translation rules, ten exact pixel-print label rules, 19 grid-mini label rules plus two guarded numeric-prefix labels, 118 auxiliary label entries, three guarded interval-unit labels, right-aligned sampling duration units,
 and 14 E-CON3 help documents.
@@ -17,17 +17,17 @@ No input method, BASIC encoding extension or emulator is bundled.
 
 ## Installer candidate and local package
 
-The optional SDK-built `ZHINST.G1A` provides the Chinese patch installation/removal
-workflow: press EXE on the status screen, then F1 on the single successful
-preflight confirmation screen (F6/EXIT cancels). HOME reports the read-only OS
-version, SH3/SH4A architecture and exact fingerprint-based patch state with
-status icons. A matching version number alone is not an admission check.
-The three-stage rail and five-segment bar advance after each verified 4 KiB
-page; the displayed byte count is cumulative across the five sectors, not the
-number of programmed words. The completion band explicitly requests the rear
-RESTART button, not OFF/ON. The product disables gint's automatic MENU and
-power-off dispatch. The narrow Macronix CFI/JEDEC, sector-protection and
-watchdog policy is unchanged.
+The optional SDK-built `ZHINST.G1A` is the fx-9860G Chinese localization manager.
+HOME reports OS version, SH3/SH4A architecture and exact fingerprint-based patch
+state. F1 starts installation/removal (hidden for incompatible targets), F2
+opens language-setting guidance, and F6 opens four help pages. F1 starts
+read-only preflight; a separate F1 on the successful preflight screen confirms
+writing (F6/EXIT cancels). The five-segment bar uses a checkerboard for written
+and read-back 4 KiB pages, then fills solid as the final SHA-256 processes the
+firmware in 32 KiB display updates. A matching digest, not merely a full bar,
+is required for success. The completion band requests the rear RESTART button.
+The product disables automatic MENU and power-off dispatch. The narrow
+Macronix CFI/JEDEC, sector-protection and watchdog policy is unchanged.
 Physical-device admission is still pending: this candidate is not a release.
 `ZHUI.G1A` is the harness-armed virtual UI variant, and the default `ZHCHK.G1A`
 remains read-only.
@@ -38,7 +38,7 @@ and sector backup. The product consumes `ZH_PAGE.BIN` directly, so it does not
 need `ZH_PATCH.BIN` on the device. Keep `backup/` on the computer. Do not deploy
 candidate builds to hardware until device-specific validation is completed.
 
-For emulator testing, import the four files in `device/` together. EXE starts
+For emulator testing, import the four files in `device/` together. F1 starts
 read-only preflight; only a new F1 at the successful preflight screen confirms
 writing. F6 or EXIT returns to HOME, and EXIT on HOME quits. Failed preflight
 returns to HOME without writing. Cold-restart only after the verified success
@@ -49,8 +49,7 @@ firmware sectors and leaves `ZH_CN.G1L`, `ZH_MENU.G1N`, `ZH_PAGE.BIN` and all
 other storage files intact. Remove the two language files manually after a
 verified restore and restart if no longer wanted; keep the recovery archive
 and off-device backup. The installer intentionally does not call native settings
-or filesystem write APIs after altering the running OS. The F2–F5 developer
-checks are not part of the product workflow.
+or filesystem write APIs after altering the running OS. The HOME F2 page explains both native selections (SYSTEM → F3/LANG, then F6/MENU for menu language); F5 hands off to the original main menu before any write. The Add-in does not directly change settings. F6 help describes the three localization layers and the usage order.
 
 ## Compile localization and rehearse the installation
 

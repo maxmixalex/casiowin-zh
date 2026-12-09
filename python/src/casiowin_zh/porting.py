@@ -16,6 +16,7 @@ from pathlib import Path
 from casiowin_zh.bitmap import menu_icon
 from casiowin_zh.build import OS_END, OS_START, select_target
 from casiowin_zh.catalog import LOCALE, TARGET, load_glyphs, load_int_list, load_menus, load_object
+from casiowin_zh.legacy_messages import LEGACY, REFERENCE, compare_active_ids
 from casiowin_zh.native import (
     NATIVE_HEADER,
     Entries,
@@ -169,6 +170,11 @@ def inventory(data: bytes, reference: bytes | None = None) -> dict[str, object]:
             "active_message_candidates": sum(i in msg_map for i in active_ids),
             "unmatched_active_message_ids": [i for i in active_ids if i not in msg_map],
         }
+        if (
+            english_table(old_tables, "message").digest == REFERENCE.digest
+            and english_table(tables, "message").digest == LEGACY.digest
+        ):
+            report["message_port"] = compare_active_ids(reference, data, active_ids)
     return report
 
 

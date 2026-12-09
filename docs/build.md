@@ -1333,3 +1333,36 @@ installer's OS-only digest still detects differences within OS, including any
 customized or per-device data stored there, rather than just a displayed
 version number. Bootcode and user-storage differences are not compared across
 machines. Only an independently audited OS build can enter the full writer.
+
+### Legacy G1L message-resource verification
+
+Two owned 4 MiB 2.02 dumps with different storage contents share the same OS
+and native message-table digests. Of the 41 active 2.05 message IDs, 39 are
+byte-identical at the same index; IDs 336 and 338 retain their meaning but use
+the older plural wording. No active ID requires relocation. Across the entire
+900-slot older table, 867 non-absent entries match 2.05 at the same index.
+The inventory reports exact and separately reviewed wording IDs under
+`message_port` only for the two audited message-table digests; it never marks
+a renderer or installer verified.
+
+An opt-in test builds a 900-slot GY363 format 2.1 G1L with five harmless ASCII
+markers at these existing message IDs. It uses Emu98 native Bfile staging and
+selects the diagnostic language through the original OS. System Manager,
+Message Language and RESET pages are checked against LCD goldens; after
+selecting English, all three match their original rasters byte-for-byte.
+No RESET action is confirmed. Both dumps passed all three routes, with zero
+CPU exceptions or illegal instructions. The staged firmware is unchanged;
+selecting languages leaves the entire staged Flash unchanged. The diagnostic
+resource is generated only locally and is not Chinese localization or a
+physical-device installer. The original ROM stays unchanged.
+
+```sh
+CASIOWIN_TEST_ROM=/path/to/0205-rom.bin CASIOWIN_TEST_PORT_ROM=/path/to/0202-rom.bin poetry run poe python-test
+poetry run python python/tests/port_message_integration.py \
+  --emu98 /path/to/emu98-cli --rom /path/to/0202-rom.bin
+```
+
+The G1L container and the five message call paths are now verified in Emu98.
+The Chinese glyph encoding, grid and pixel renderer hooks, context call-site
+relocation, memory bounds and reversible NOR writer are still separate
+requirements for a complete 2.02 port.

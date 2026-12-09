@@ -19,8 +19,9 @@ No input method, BASIC encoding extension or emulator is bundled.
 
 OS 02.02.0201 has a separate, emulator-verified **menu-only** path: 625 native
 Fn labels, using its own 1,102-entry resource table. It does not patch the OS
-or install Chinese body text. The older message table and renderer require a
-separate port. See [the porting guide](docs/build.md#legacy-resource-porting).
+or install Chinese body text. The older G1L format and five message paths are now verified with an
+ASCII-only diagnostic in two owned ROMs. All 41 active message IDs retain
+their indices; the Chinese renderer still requires a separate port. See [the porting guide](docs/build.md#legacy-resource-porting).
 02.04, 02.09 and 02.11 remain unverified targets. No installable profile is
 created from a version string or a candidate address match.
 

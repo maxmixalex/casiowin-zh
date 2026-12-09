@@ -11,7 +11,7 @@
  
  namespace emu98 {
  namespace {
-@@ -74,6 +78,53 @@
+@@ -74,6 +78,57 @@
          return;
      }
      accept_irq();
@@ -44,6 +44,10 @@
 +                                              ? 0
 +                                              : peek(cpu.r[15] + 44, 4);
 +                    row << ' ' << selector << " - -";
++                } else if (cpu.pc == 0x8014c438 && cpu.pr == 0x800ce900 &&
++                           ptr == cpu.r[15] && cpu.r[7] == 0x10) {
++                    // Proven native interval scratch buffer, not a ROM label or title.
++                    row << " 0 - -";
 +                } else if (cpu.pc == 0x8014c438 &&
 +                           (cpu.pr == 0x801a6866 || cpu.pr == 0x801a68b0 ||
 +                            cpu.pr == 0x801a693e || cpu.pr == 0x801a6970)) {

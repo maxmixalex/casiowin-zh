@@ -947,3 +947,37 @@ to 1,064 frames. Of the original 1,053, 964 remain unchanged and 89 differ in
 reviewed terminology or the language-file size/storage capacity. The original
 five erase sectors and G1N bytes remain unchanged. No physical calculator
 was flashed; dynamic small-font preview units are not addressed by V7.
+
+
+### Dynamic mini interval units
+
+The audited configuration preview call at 0x800CE900 uses the native formatter's
+caller-owned stack buffer, not the title or sensor-name field. The mini hook
+requires the active Chinese resource/trailer and that exact return address and
+buffer relationship. It accepts a bounded digit/dot prefix followed by a full
+NUL-terminated `sec`, `min`, or native `E64B` + `sec` suffix. `E64B` is the
+micro sign, not padding. The numeric prefix is copied to private stack space
+and drawn by stock PrintMini; its returned pixel position locates the translated
+unit. The existing bounded auxiliary-string drawing path is reused. The caller
+buffer and user data remain untouched. Unsupported formats, inactive languages,
+and the original static TRIGGER label retain their existing paths.
+
+The two native grid callers also gain 22 logical microsecond rules (11 shared
+physical records) for numeric prefixes fitting the 21-cell row. The micro sign
+occupies one display cell despite its two-byte encoding. Selected and unselected
+rows preserve the original digits. The existing Fusion Pixel 微 glyph is promoted
+from help-only to context scope; no font raster or NOR sector is added. Trace
+reports show µ explicitly and record the proven interval scratch-buffer selector
+rather than classifying an arbitrary RAM string as translated.
+
+The final catalog contains 1,627 logical rules, 1,002 physical records,
+464 coded glyphs, 18,512/20,480 bytes of combined context data, and a
+9,391-byte auxiliary trailer. The mini hook occupies 760/768 bytes; future
+features need a new allocation or further code-size optimization. All 79
+Python tests (with the owned ROM), the host installer test, and 1,073 LCD
+frames pass. The nine added navigation routes bring the corpus to 867 routes.
+Of the 1,064 previous frames, 948 are identical, 111 change only the audited
+unit field, and five reflect the language-file size/storage capacity. The
+13 interval field checks compare native digit pixels and the complete
+inactive-language LCD. Full image restoration passes; the owned ROM is
+unchanged. No physical calculator was flashed.

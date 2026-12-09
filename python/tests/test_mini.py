@@ -23,6 +23,7 @@ from casiowin_zh.mini import (
     PREVIEW_SENSOR_OFFSETS,
     compile_mini,
     native_help_lines,
+    preview_interval_translation,
 )
 from casiowin_zh.native import COUNTS, HEADER_SIZE, read_native, unpack_resource
 
@@ -34,6 +35,31 @@ class MiniTest(unittest.TestCase):
             [(0, 29, b"A" * 30), (0, 30, b""), (1, 32, b"B"), (2, 33, b"")],
         )
         self.assertEqual(native_help_lines(b"X" * 31), [(0, 29, b"X" * 30), (0, 31, b"X")])
+
+    def test_preview_interval_unit_grammar(self) -> None:
+        for raw, unit in (
+            (b"0.02sec\0", "秒"),
+            (b"123.456sec\0", "秒"),
+            (b"1min\0", "分钟"),
+            (b"12min\0", "分钟"),
+            (b"20\xe6Ksec\0", "微秒"),
+        ):
+            self.assertEqual(preview_interval_translation(raw), unit)
+        for raw in (
+            b"TRIGGER\0",
+            b"sec\0",
+            b".2sec\0",
+            b"12seconds\0",
+            b"12345678sec\0",
+            b"12min",
+            b"12min\0x",
+            b"20\xe6Jsec\0",
+            b"20\xe6Kmin\0",
+            b"20msec\0",
+            b"-2sec\0",
+            b"1e3sec\0",
+        ):
+            self.assertIsNone(preview_interval_translation(raw))
 
     def test_help_uses_full_size_shared_glyphs(self) -> None:
         self.assertEqual(text_width("采样(EA)"), 40)
@@ -114,7 +140,7 @@ class MiniTest(unittest.TestCase):
     def test_help_only_glyphs_rejected_in_body(self) -> None:
         glyphs = load_glyphs()
         extra = [char for char, glyph in glyphs.items() if glyph.scope == "help"]
-        self.assertEqual(len(extra), 102)
+        self.assertEqual(len(extra), 101)
         for char in extra:
             with self.assertRaisesRegex(ValueError, "eligible text glyph"):
                 encode_text(char, glyphs, context=True)
@@ -133,8 +159,8 @@ class MiniTest(unittest.TestCase):
         )
         self.assertLessEqual(len(code), MINI_LIMIT)
         self.assertEqual(trailer.lstrip(b"\0")[:4], MINI_MAGIC)
-        self.assertEqual((count, documents, lines), (102, 14, 359))
-        self.assertEqual(text - glyphs, 1030)
+        self.assertEqual((count, documents, lines), (101, 14, 359))
+        self.assertEqual(text - glyphs, 1020)
         source = load_glyphs()
         catalog = load_object(LOCALE / "help-text.json")
         labels, documents_catalog = catalog["labels"], catalog["documents"]
@@ -148,7 +174,7 @@ class MiniTest(unittest.TestCase):
         self.assertEqual(len(used), 375)
         expected = bytearray()
         help_only = {char for char in used if source[char].scope == "help"}
-        self.assertEqual(len(help_only), 102)
+        self.assertEqual(len(help_only), 101)
         for char in sorted(help_only):
             code_value = source[char].code
             assert code_value is not None

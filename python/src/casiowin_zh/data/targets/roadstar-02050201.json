@@ -3,8 +3,8 @@
   "font_version": "2026.11.10",
   "font_sha256": "9c1b28c87533ec5628bde1a66ef776ab6cf3a3caa05dcf6012424dabed2d2ed7",
   "message_count": 41,
-  "glyph_count": 463,
-  "resource_sha256": "792d8e6d0b9dd22f3978f0467bd1d0ab1a1575887c9a1ac096941b38caecc8be",
+  "glyph_count": 464,
+  "resource_sha256": "c52c595e132bac233e3bbcbbb2b8668cd17061179fa0eb960d1a1e46d91787a9",
   "ranges": [
     {
       "offset": 441700,
@@ -58,13 +58,13 @@
     },
     {
       "offset": 2257920,
-      "length": 11904,
-      "before_sha256": "62ff9395390d459a3413e2c75adc575efd7eeb7abdaeaa4a1b7c07308d0b91c5"
+      "length": 12036,
+      "before_sha256": "e29c66e130c33aa264ab74a8482144c3e81474f7b8a83104fb6b6eeccdd728d8"
     },
     {
       "offset": 2273280,
-      "length": 18300,
-      "before_sha256": "1d062cb74988238ab2844617cece8d8ac2533e365981ea82620664c81582f8e0"
+      "length": 18512,
+      "before_sha256": "2caf1fd23d14996759464b624175a9da86420ce1c015e001964262ef44d0052b"
     },
     {
       "offset": 2240512,
@@ -123,8 +123,8 @@
     },
     {
       "offset": 2247168,
-      "length": 560,
-      "before_sha256": "9da686cb0787ccaa098ae16e3ad53d1933bb24c05878011d4555a0671bd6898e"
+      "length": 570,
+      "before_sha256": "de58087a56655ebf58f5c04bf05978343b042117cb13c84570e4050d2c4273b0"
     },
     {
       "offset": 2241024,
@@ -148,8 +148,8 @@
     },
     {
       "offset": 2246144,
-      "length": 556,
-      "before_sha256": "65aaddbeecb6595f005d77dc9c71a96a57758a731201b03dae258b8d7fe03ab7"
+      "length": 760,
+      "before_sha256": "72f27b6ae4c567d6f9e55a5fbf01286e42edc6fba28b5ef44a076478312d444d"
     },
     {
       "offset": 1360904,
@@ -224,27 +224,27 @@
     576
   ],
   "translation_database_count": 80,
-  "dynamic_rule_count": 1605,
+  "dynamic_rule_count": 1627,
   "dynamic_record_version": 7,
-  "scoped_glyph_count": 279,
-  "two_field_rules": 321,
+  "scoped_glyph_count": 280,
+  "two_field_rules": 343,
   "dynamic_grid": true,
   "context_menu": true,
   "version": "0.26",
   "base_version": "0.25",
   "menu_count": 638,
   "menu_sha256": "bd20339749718bee515dc198d5480f4ec90688823c075db72f5d9e42cb071a52",
-  "firmware_sha256": "c0858497be08dbad62951bfede0d162e5c2f3a72d1c59cd79415b0271f014b7c",
+  "firmware_sha256": "22f1826cf29733998045289432173bda24f334d9bebd759bb735917ff67aec6a",
   "glyph_record_version": 3,
   "pixel_label_count": 10,
   "context_directory_count": 364,
-  "glyph_extension_count": 55,
-  "context_record_count": 991,
+  "glyph_extension_count": 56,
+  "context_record_count": 1002,
   "raw_menu_count": 34,
   "mini_label_count": 118,
-  "mini_trailer_size": 9388,
-  "mini_glyph_count": 102,
-  "help_only_glyph_count": 102,
+  "mini_trailer_size": 9391,
+  "mini_glyph_count": 101,
+  "help_only_glyph_count": 101,
   "help_document_count": 14,
   "help_line_count": 359,
   "grid_mini_label_count": 19

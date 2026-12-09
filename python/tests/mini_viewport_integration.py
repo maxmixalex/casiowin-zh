@@ -166,3 +166,75 @@ def verify_sensor_preview_glyphs(work: Path) -> None:
                 require(actual == inverse, f"Sensor chooser mixed-script gap: {name}")
                 checks += 1
     print(f"PASS: {len(names)} sensor previews, {checks} glyph and spacing pixels")
+
+
+# The stock mini routine advances four pixels for each numeric character.
+# These routes include user-edited values rather than only mode defaults.
+INTERVAL_PREVIEWS = {
+    "preview": (4, "秒"),
+    "preview-realtime": (1, "秒"),
+    "preview-fast": (2, "微秒"),
+    "preview-extended": (1, "分钟"),
+    "preview-sound": (2, "微秒"),
+    "preview-edited-seconds": (2, "秒"),
+    "preview-edited-minutes": (2, "分钟"),
+}
+
+
+def verify_interval_units(emu: Path, stock: Path, localized: Path, work: Path) -> None:
+    """Check native digits, exact shared glyphs and inactive-language fallback."""
+    routes = econ_navigation()
+    glyphs = load_glyphs()
+    selected = ("sample-fast-selected", "sample-sound-selected")
+    unselected = ("sample-fast", "sample-sound")
+    names = (*INTERVAL_PREVIEWS, "preview-clock", "preview-period", *selected, *unselected)
+    native = [
+        "wait 25000000",
+        *keys("EXE", "2", "+", "3", "EXE"),
+        *keys("MENU", "DOWN", "DOWN", "DOWN", "RIGHT", "EXE", "MENU", "RIGHT", "RIGHT", "EXE"),
+        *keys("MENU"),
+        "snapshot-save menu.snap",
+        "status",
+    ]
+    for mode, image in (("stock", stock), ("localized", localized)):
+        folder = work / f"interval-{mode}"
+        folder.mkdir()
+        replay(emu, image, folder, native)
+        for name in names:
+            replay(
+                emu,
+                image,
+                folder,
+                ["snapshot-load menu.snap", *keys(*routes[name]), f"shot {name}.pbm", "status"],
+            )
+
+    def bit(frame: bytes, x: int, y: int) -> bool:
+        return bool(frame[y * 16 + x // 8] & (128 >> (x % 8)))
+
+    for name in names:
+        original = pixels(work / "interval-stock" / f"{name}.pbm")
+        inactive = pixels(work / "interval-localized" / f"{name}.pbm")
+        require(original == inactive, f"Inactive interval locale changed LCD: {name}")
+        frame = pixels(work / f"econ-{name}.pbm")
+        if name in INTERVAL_PREVIEWS:
+            count, text = INTERVAL_PREVIEWS[name]
+            x, y, first, inverse = 55 + count * 4, 33, 55, False
+        elif name in (*selected, *unselected):
+            text = "微秒"
+            x, y, first, inverse = 84, 16, 72, name in selected
+        else:
+            # Static trigger text is handled by the existing exact pointer rule.
+            text = "触发"
+            x, y, first, inverse = 55, 33, 55, False
+        for yy in range(y, y + 7):
+            for xx in range(first, x):
+                require(bit(frame, xx, yy) == bit(original, xx, yy), f"Interval digits: {name}")
+        for index, char in enumerate(text):
+            for row, raster in enumerate(glyphs[char].rows[:7]):
+                for col in range(8):
+                    expected = bool(raster & (128 >> col)) != inverse
+                    require(
+                        bit(frame, x + index * 8 + col, y + row) == expected,
+                        f"Interval unit glyph: {name} {char}",
+                    )
+    print(f"PASS: {len(names)} interval fields, native digits and inactive-locale frames")

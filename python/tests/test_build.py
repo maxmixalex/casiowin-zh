@@ -117,22 +117,22 @@ class BuildTest(unittest.TestCase):
         glyphs = load_glyphs()
         self.assertEqual(len(load_object(LOCALE / "messages.json")), 80)
         self.assertEqual(
-            sum(g.code is not None and g.scope != "help" for g in glyphs.values()), 463
+            sum(g.code is not None and g.scope != "help" for g in glyphs.values()), 464
         )
-        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 279)
-        self.assertEqual(sum(g.scope == "help" for g in glyphs.values()), 102)
+        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 280)
+        self.assertEqual(sum(g.scope == "help" for g in glyphs.values()), 101)
 
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 1605)
-        self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 321)
+        self.assertEqual(len(rules), 1627)
+        self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 343)
         records, pool, directory = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 11904)
+        self.assertEqual(len(records), 12036)
         self.assertEqual(len(directory), 2920)
-        self.assertEqual(len(pool), 17649)
+        self.assertEqual(len(pool), 17860)
         primary, extension = compile_glyphs(glyphs)
-        self.assertEqual((len(primary), len(extension)), (4090, 560))
+        self.assertEqual((len(primary), len(extension)), (4090, 570))
 
     def test_stat_graph_switch_preserves_colon_and_states(self) -> None:
         callers = {0x80187C0A, 0x80187C16}
@@ -409,7 +409,9 @@ class BuildTest(unittest.TestCase):
         packed = {b"AA\x04\x06tail\0", b"BB\x04\x06tail\0", b"tail\0"}
         pool, offsets, _ = compile_context_pool(packed, set())
         for pattern, offset in offsets.items():
-            self.assertEqual(self.decode_context_pattern(pool, offset), self.expand_pattern(pattern))
+            self.assertEqual(
+                self.decode_context_pattern(pool, offset), self.expand_pattern(pattern)
+            )
         with self.assertRaisesRegex(ValueError, "Non-backward"):
             self.decode_context_pattern(b"\0\x06\x00\x01", 1)
         with self.assertRaisesRegex(ValueError, "Invalid context suffix"):
@@ -807,21 +809,21 @@ class BuildTest(unittest.TestCase):
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 1605)
+        self.assertEqual(recipe["dynamic_rule_count"], 1627)
         self.assertEqual(recipe["menu_count"], 638)
         self.assertEqual(recipe["dynamic_record_version"], 7)
-        self.assertEqual(recipe["context_record_count"], 991)
+        self.assertEqual(recipe["context_record_count"], 1002)
         self.assertEqual(recipe["context_directory_count"], 364)
         self.assertEqual(recipe["glyph_record_version"], 3)
-        self.assertEqual(recipe["glyph_extension_count"], 55)
+        self.assertEqual(recipe["glyph_extension_count"], 56)
         self.assertEqual(recipe["pixel_label_count"], 10)
         self.assertEqual(recipe["grid_mini_label_count"], 19)
         self.assertEqual(recipe["raw_menu_count"], 34)
         self.assertEqual(recipe["help_document_count"], 14)
         self.assertEqual(recipe["help_line_count"], 359)
         self.assertEqual(recipe["mini_label_count"], 118)
-        self.assertEqual(recipe["mini_glyph_count"], 102)
-        self.assertEqual(recipe["help_only_glyph_count"], 102)
+        self.assertEqual(recipe["mini_glyph_count"], 101)
+        self.assertEqual(recipe["help_only_glyph_count"], 101)
         self.assertNotIn("xor_hex", TARGET.read_text(encoding="utf-8"))
 
     def test_source_label_changes_bitmap(self) -> None:

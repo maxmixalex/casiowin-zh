@@ -49,6 +49,8 @@ HELP_OFFSETS = frozenset(
 # sensor ID at caller SP+44, copies its display name to SP+52 and passes
 # that buffer to PrintMini. Custom probes use IDs 2001..2099, never these IDs.
 PREVIEW_SENSOR_CALLER = 0x800CE898
+PREVIEW_INTERVAL_CALLER = 0x800CE900
+PREVIEW_INTERVAL_UNITS = ((b"sec\0", "秒"), (b"min\0", "分钟"), (b"\xe6Ksec\0", "微秒"))
 PREVIEW_SENSOR_OFFSETS = {
     0: 0x1DD234,
     2: 0x1F56A0,
@@ -176,6 +178,20 @@ MINI_LABEL_SITES = frozenset(
 )
 
 
+def preview_interval_translation(source: bytes) -> str | None:
+    """Mirror the bounded numeric prefix and complete unit match in the native hook."""
+    for suffix, translation in PREVIEW_INTERVAL_UNITS:
+        if source.endswith(suffix):
+            number = source[: -len(suffix)]
+            if (
+                1 <= len(number) <= 7
+                and 48 <= number[0] <= 57
+                and all(48 <= byte <= 57 or byte == 46 for byte in number)
+            ):
+                return translation
+    return None
+
+
 def native_help_lines(source: bytes) -> list[tuple[int, int, bytes]]:
     """Return (logical line, source end index, rendered source bytes).
 
@@ -204,6 +220,7 @@ def mini_renderer(
     line_base: int,
     text_base: int,
     line_bytes: int,
+    interval_offsets: tuple[int, int, int],
 ) -> bytes:
     """Exact native call sites only; leave all other mini-print calls untouched.
 
@@ -241,6 +258,19 @@ def mini_renderer(
         literal(0, caller)
         emit(0x3200)
         branch("bt", "help")
+    # The interval formatter writes to the caller's own stack buffer.
+    # Never treat a title, a custom sensor name, or the static TRIGGER
+    # label as a numeric unit. The latter still uses the pointer table.
+    literal(0, PREVIEW_INTERVAL_CALLER)
+    emit(0x3200)
+    branch("bf", "interval_skip")
+    emit(0x60F3)
+    emit(0x700C)
+    emit(0x3600)
+    branch("bf", "interval_skip")
+    branch("bra", "interval")
+    emit(0x0009)
+    label("interval_skip")
     # Default selector is the immutable stock string pointer. Only the
     # preview sensor caller may instead select by the native stack's ID.
     emit(0x6763)  # mov r6,r7; original mode is saved on the stack
@@ -426,6 +456,109 @@ def mini_renderer(
     emit(0x7F0C)
     emit(0xB)
     emit(0x9)
+    label("interval")
+    # At this point the active language/trailer and exact caller/stack
+    # source were checked. Limit the numeric prefix to seven bytes and
+    # accept the original two-byte micro sign only before a seconds unit.
+    # The audited call at 800CE8FC itself fixes x=55, y=34.
+    emit(0x6163)
+    emit(0xE209)
+    emit(0x6010)
+    emit(0x70D0)
+    emit(0x3026)  # cmp/hi r2,r0 (unsigned digit range)
+    branch("bt", "interval_miss")
+    emit(0xE308)
+    label("interval_scan")
+    emit(0x6014)
+    emit(0x882E)
+    branch("bt", "interval_more")
+    emit(0x88E6)
+    branch("bt", "interval_micro")
+    emit(0x8873)
+    branch("bt", "interval_sec")
+    emit(0x886D)
+    branch("bt", "interval_min")
+    emit(0x70D0)
+    emit(0x3026)
+    branch("bt", "interval_miss")
+    label("interval_more")
+    emit(0x4310)  # dt r3
+    branch("bf", "interval_scan")
+    label("interval_miss")
+    branch("bra", "fallback")
+    emit(0x0009)
+    label("interval_micro")
+    emit(0x6313)
+    emit(0x73FF)
+    emit(0x6014)
+    emit(0x884B)
+    branch("bf", "interval_miss")
+    emit(0x6014)
+    emit(0x8873)
+    branch("bf", "interval_miss")
+    literal(2, interval_offsets[2])
+    branch("bra", "interval_seconds")
+    emit(0x0009)
+    label("interval_sec")
+    emit(0x6313)
+    emit(0x73FF)
+    literal(2, interval_offsets[0])
+    label("interval_seconds")
+    emit(0x6014)
+    emit(0x8865)
+    branch("bf", "interval_miss")
+    emit(0x6014)
+    emit(0x8863)
+    branch("bf", "interval_miss")
+    branch("bra", "interval_end")
+    emit(0x0009)
+    label("interval_min")
+    emit(0x6313)
+    emit(0x73FF)
+    emit(0x6014)
+    emit(0x8869)
+    branch("bf", "interval_miss")
+    emit(0x6014)
+    emit(0x886E)
+    branch("bf", "interval_miss")
+    literal(2, interval_offsets[1])
+    label("interval_end")
+    emit(0x6010)
+    emit(0x2008)
+    branch("bf", "interval_miss")
+    # Copy just the original numeric bytes into a private stack buffer.
+    # Do not rewrite the caller's string, and use native PrintMini for
+    # its digits and decimal point. Its return is the
+    # next pixel column, so no guessed ASCII advance is involved.
+    emit(0x2F86)
+    emit(0x4F22)
+    emit(0x6823)
+    emit(0x7FF4)
+    emit(0x61F3)
+    emit(0x6263)
+    label("interval_copy")
+    emit(0x6024)
+    emit(0x2100)
+    emit(0x7101)
+    emit(0x3230)
+    branch("bf", "interval_copy")
+    emit(0xE000)
+    emit(0x2100)
+    emit(0x66F3)
+    emit(0x2F76)
+    literal(0, BASE + MINI_PRINT + 16)
+    emit(0x400B)
+    emit(0xE7FF)
+    emit(0x6403)
+    emit(0xE521)
+    emit(0x6083)
+    emit(0x7F10)
+    emit(0x4F26)
+    emit(0x68F6)
+    emit(0x66F3)
+    emit(0x760C)  # restore the original buffer for the checked draw/fallback path
+    branch("bra", "draw")
+    emit(0x0009)
     code = a.finish()
     if len(code) > MINI_LIMIT:
         raise ValueError("Mini renderer exceeds its code slot")
@@ -537,6 +670,11 @@ def compile_mini(
     if seen_documents != HELP_OFFSETS:
         raise ValueError("Incomplete help document catalog")
     group_table.extend(bytes(HELP_GROUP.size))
+    interval_offsets = (
+        intern(PREVIEW_INTERVAL_UNITS[0][1]),
+        intern(PREVIEW_INTERVAL_UNITS[1][1]),
+        intern(PREVIEW_INTERVAL_UNITS[2][1]),
+    )
     padding = bytes((-native_table_len) % 4)
     trailer_base = native_table_len + len(padding)
     group_base = trailer_base + 8 + len(label_table)
@@ -557,7 +695,9 @@ def compile_mini(
     if len(trailer) > MINI_TRAILER_LIMIT:
         raise ValueError("Mini text data exceeds its target allocation")
     table_len = trailer_base + len(trailer)
-    code = mini_renderer(table_len, trailer_base, group_base, line_base, text_base, len(line_table))
+    code = mini_renderer(
+        table_len, trailer_base, group_base, line_base, text_base, len(line_table), interval_offsets
+    )
     return (
         code,
         padding + trailer,

@@ -40,8 +40,10 @@ from casiowin_zh.mini import (
     HELP_CALLERS,
     HELP_PADDING_CALLER,
     MINI_PRINT,
+    PREVIEW_INTERVAL_CALLER,
     PREVIEW_SENSOR_CALLER,
     native_help_lines,
+    preview_interval_translation,
 )
 from casiowin_zh.native import COUNTS, NATIVE_HEADER, OFFSETS, read_native, sha256
 from casiowin_zh.renderer import BASE, PRINT, PRINT_GRID
@@ -74,14 +76,17 @@ def source_bytes(rom: bytes, offset: int, limit: int = 1024) -> bytes | None:
     return rom[offset : end + 1]
 
 
-def ascii_projection(source: bytes) -> bytes:
+def ascii_projection(source: bytes, *, display_micro: bool = False) -> bytes:
     """Do not interpret a native two-byte glyph's second byte as an ASCII word."""
     result = bytearray()
     i = 0
     while i < len(source):
         byte = source[i]
         if byte >= 0xE5 and i + 1 < len(source) and source[i + 1] != 0:
-            result.extend(b"  ")
+            if display_micro and source[i : i + 2] == b"\xe6K":
+                result.append(0xB5)  # Latin-1 micro sign, only in the displayed report
+            else:
+                result.extend(b"  ")
             i += 2
             continue
         result.append(byte if 32 <= byte <= 126 else 32)
@@ -90,7 +95,9 @@ def ascii_projection(source: bytes) -> bytes:
 
 
 def text_preview(source: bytes) -> str:
-    return ascii_projection(source).decode("ascii").strip()
+    # Display the audited native micro sign without changing exact-byte matching
+    # or the ASCII-only search/priority heuristic.
+    return ascii_projection(source, display_micro=True).decode("latin-1").strip()
 
 
 def text_candidate(source: bytes) -> bool:
@@ -581,6 +588,14 @@ class CatalogIndex:
                 translation = self.mini.get((event.caller, offset, event.r4, event.r5))
                 if translation is not None:
                     return "mini-pointer-rule", translation
+            if (
+                event.caller == PREVIEW_INTERVAL_CALLER
+                and event.selector == 0
+                and (event.r4, event.r5) == (55, 34)
+            ):
+                unit = preview_interval_translation(raw)
+                if unit is not None:
+                    return "mini-interval-unit", unit
             if event.caller == PREVIEW_SENSOR_CALLER:
                 if event.selector is None:
                     return "sensor-id-required", ""

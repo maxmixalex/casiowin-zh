@@ -14,6 +14,7 @@ from casiowin_zh.audit import (
     parse_trace,
     static_references,
     text_candidate,
+    text_preview,
     uncovered_context_source,
 )
 from casiowin_zh.build import OS_START, require_rom
@@ -56,6 +57,21 @@ class AuditTest(unittest.TestCase):
             for raw in (b" Interval  :testsec\0", b" Timer    :7seconds\0"):
                 match = next(rule for rule in group if context_matches(rule.pattern, raw))
                 self.assertFalse(match.secondary_translation)
+
+    def test_microsecond_grid_cells(self) -> None:
+        self.assertEqual(text_preview(b"20\xe6Ksec\0"), "20µsec")
+        self.assertEqual(text_preview(b"\xe5\xe6Ksec\0"), "Ksec")
+        prefix = b" Interval  :"
+        for caller in (0x800CEEB0, 0x800CEEBC):
+            group = [rule for rule in load_context() if rule.caller == caller]
+            for number in (b"1", b"20", b"100", b"12.5", b"12345"):
+                raw = prefix + number + b"\xe6Ksec\0"
+                match = next(rule for rule in group if context_matches(rule.pattern, raw))
+                self.assertEqual(match.secondary_translation, "微秒")
+                self.assertEqual(match.secondary_start, len(prefix) + len(number))
+                self.assertEqual(match.secondary_end, len(prefix) + len(number) + 4)
+                self.assertIn(number, uncovered_context_source(match, raw))
+                self.assertNotIn(b"sec", uncovered_context_source(match, raw))
 
     def test_partial_context_retains_uncovered_cells(self) -> None:
         rule = ContextRule(1, 0, 21, 0, 7, b" CH 1  :\x02", " 通道1", 0, 0, "")
@@ -163,6 +179,17 @@ class AuditTest(unittest.TestCase):
         user_data = parse_trace("T 8014be42 80112998 1 88022a68 15 0 0 2 5b444154415d00")
         assert user_data is not None
         self.assertEqual(catalog.classify(user_data)[0], "unmatched")
+        # New trace marker proves the interval source is the caller's own scratch buffer.
+        for caller, marker, result in (
+            ("800ce900", "0", "mini-interval-unit"),
+            ("800ce900", "-", "unmatched"),
+            ("800ce838", "0", "unmatched"),
+        ):
+            event = parse_trace(
+                f"T2 8014c438 {caller} 37 22 88023408 10 14 6 3230e64b73656300 {marker} - -"
+            )
+            assert event is not None
+            self.assertEqual(catalog.classify(event)[0], result)
 
 
 if __name__ == "__main__":

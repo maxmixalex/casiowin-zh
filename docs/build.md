@@ -835,3 +835,43 @@ LOWER= and UPPER= dynamic numeric fields remain native pending a separate
 verified solution. There are now 1,446 contextual rules, 1,014 physical
 records and 18,240/20,480 bytes used in the combined text allocation. All 931
 previous LCD goldens remain identical; sixteen additional frames give 947.
+
+### Batch field audit and sensor-range localization
+
+Reclassifying the existing 741 trace files now masks the translated grid
+cells (both fields when applicable), with complete financial-date rewrites
+excluded. The schema-2 report exposes `context-partial-review`,
+`uncovered_source` and `uncovered_source_hex` for remaining English-like
+words. This is intentionally conservative: a sensor name after a translated
+channel label, a filename, a native list reference or a unit may be reported.
+It is not proof of a translation omission and must never authorize replacing
+user data. Exact source and caller matching in the firmware is unchanged.
+The two guarded integral-prefix sites have their own `grid-bound-rule` state.
+
+The same 63,468 captured records give 3,027 observed instances, including
+385 partial-field review instances and 556 total review candidates under the
+updated catalog. Twenty-four new context rules cover eleven exact sensor
+range/mode strings in both selected and unselected drawing paths and two
+channel hints. Original +/- signs, voltage ranges and unit abbreviations are
+retained. The two integral result labels use caller, coordinate, rendering
+mode, prefix and locale guards; stock still draws the original numeric
+fields. The lower prefix is 22 pixels wide because native W is six pixels;
+the upper prefix is 20 pixels. The translated labels use rows 49..55 so the
+following integral value does not erase a glyph row. The original equals,
+numbers, integral value and plot pixels remain identical in integer, negative
+and fractional bound comparisons. Unsupported sites keep the stock path.
+
+The new 196-byte guarded numeric-prefix renderer occupies an audited blank
+slot within the existing five NOR sectors. The combined context allocation
+uses 18,552/20,480 bytes (1,928 free); 1,470 contextual rules occupy 1,087
+physical records. G1L, G1N and the glyph inventory are unchanged. All 963 LCD
+frames pass, including sixteen new frames. Of the 947 previous frames, 944
+are identical and three change only in the targeted areas. The opt-in check
+compares 36 inactive-locale fallback frames and 4,648 grid-mini raster pixels,
+including 672 integral-bound glyph pixels and the untouched numerical/plot
+regions. All 107 sensor previews, 318 help-scroll transitions, 42 relocated-bank
+frames, 73 owned-ROM Python tests and complete virtual image restoration pass.
+No physical-device tests were performed. Prior audit-module lint, formatting
+and strict typing diagnostics were addressed without changing the original
+static-reference matching semantics. The final CI outcome must be checked
+separately.

@@ -29,7 +29,13 @@ from casiowin_zh.catalog import (
     read_tsv,
     text_value,
 )
-from casiowin_zh.grid_mini import GRID_MINI
+from casiowin_zh.grid_mini import (
+    BOUND_LABELS,
+    BOUND_PREFIXES,
+    GRID_MINI,
+    LOWER_BOUND_CALLER,
+    UPPER_BOUND_CALLER,
+)
 from casiowin_zh.mini import (
     HELP_CALLERS,
     HELP_PADDING_CALLER,
@@ -142,7 +148,7 @@ def literal_long(rom: bytes, pc: int, op: int) -> int | None:
     address = ((pc + 4) & ~3) + 4 * (op & 255)
     if address + 4 > min(OS_END, len(rom)):
         return None
-    return struct.unpack_from(">I", rom, address)[0]
+    return int(struct.unpack_from(">I", rom, address)[0])
 
 
 def is_branch(op: int) -> bool:
@@ -198,18 +204,20 @@ def track(rom: bytes, pc: int, op: int, regs: list[int | None]) -> None:
     elif op >> 12 == 5:
         # mov.l @(disp,Rm),Rn
         offset = rom_offset(regs[m])
-        address = None if offset is None else offset + 4 * (op & 15)
+        slot_address = None if offset is None else offset + 4 * (op & 15)
         regs[n] = (
-            struct.unpack_from(">I", rom, address)[0]
-            if address is not None and address + 4 <= min(OS_END, len(rom))
+            struct.unpack_from(">I", rom, slot_address)[0]
+            if slot_address is not None and slot_address + 4 <= min(OS_END, len(rom))
             else None
         )
     elif op & 0xF00F in (0x2004, 0x2005, 0x2006):
         # mov.[bwl] Rm,@-Rn modifies the destination address register.
         regs[n] = None
-    elif op >> 12 == 6 or op & 0xF00F in (0x3008, 0x300A, 0x300E, 0x2009, 0x200A, 0x200B):
-        regs[n] = None
-    elif op & 0xF0FF in (0x4000, 0x4001, 0x4008, 0x4009, 0x4018, 0x4019, 0x4028, 0x4029):
+    elif (
+        op >> 12 == 6
+        or op & 0xF00F in (0x3008, 0x300A, 0x300E, 0x2009, 0x200A, 0x200B)
+        or op & 0xF0FF in (0x4000, 0x4001, 0x4008, 0x4009, 0x4018, 0x4019, 0x4028, 0x4029)
+    ):
         regs[n] = None
     elif op >> 8 in (0x84, 0x85, 0xC4, 0xC5, 0xC6):
         regs[0] = None
@@ -366,7 +374,9 @@ def parse_trace(line: str) -> Observation | None:
     if any(v is not None and not 0 <= v <= 0xFFFFFFFF for v in extra):
         return None
     selector, line_index, visible_row = extra if extra else (None, None, None)
-    return Observation(entry, caller, r4, r5, r6, r7, x, y, source, selector, line_index, visible_row)
+    return Observation(
+        entry, caller, r4, r5, r6, r7, x, y, source, selector, line_index, visible_row
+    )
 
 
 def normalized_source(raw: bytes) -> bytes:
@@ -379,6 +389,29 @@ def normalized_source(raw: bytes) -> bytes:
     while value.startswith(b"\xf9\xc9"):
         value = value[2:]
     return value.strip(b" ")
+
+
+def uncovered_context_source(rule: ContextRule, source: bytes) -> bytes:
+    """Conservatively mask translated cells, retaining native text for review.
+
+    This is a source-level heuristic, not evidence that a field is visible.
+    In particular, unmatched suffixes may be user data or deliberate tokens.
+    """
+    if rule.date_layout:
+        return b""
+    fields = [(rule.start, rule.end)]
+    if rule.secondary_translation:
+        fields.append((rule.secondary_start, rule.secondary_end))
+    result = bytearray()
+    i, cell = 0, rule.x
+    limit = min(21, rule.bound or 21)
+    while i < len(source) and source[i] and cell < limit:
+        width = 2 if source[i] >= 0xE5 and i + 1 < len(source) and source[i + 1] else 1
+        covered = any(start <= cell < end for start, end in fields)
+        result.extend(b" " if covered else source[i : i + width])
+        i += width
+        cell += 1
+    return bytes(result).strip(b" ")
 
 
 class CatalogIndex:
@@ -488,16 +521,28 @@ class CatalogIndex:
             self.source_cache[raw] = sorted(translations)
         return self.source_cache[raw]
 
+    def matching_context(self, event: Observation) -> ContextRule | None:
+        if event.kind != "grid" or event.r4 not in (0, 1, 10, 11):
+            return None
+        return next(
+            (
+                rule
+                for rule in self.by_caller.get(event.caller, ())
+                if (rule.x, rule.bound) == (event.x, event.r6)
+                and context_matches(rule.pattern, event.source)
+            ),
+            None,
+        )
+
     def classify(self, event: Observation) -> tuple[str, str]:
         """Candidate classification; does not assert that English was visible."""
         raw = event.source
-        if event.kind == "grid" and event.r4 in (0, 1, 10, 11):
-            for rule in self.by_caller.get(event.caller, ()):
-                if (rule.x, rule.bound) == (event.x, event.r6) and context_matches(
-                    rule.pattern, raw
-                ):
-                    return "context-rule", rule.translation
-        elif event.kind == "pixel" and event.r7 == 0:
+        rule = self.matching_context(event)
+        if rule is not None:
+            if text_candidate(uncovered_context_source(rule, raw)):
+                return "context-partial-review", rule.translation
+            return "context-rule", rule.translation
+        if event.kind == "pixel" and event.r7 == 0:
             for pixel in self.pixel:
                 if (pixel.caller, pixel.x, pixel.y, pixel.source) == (
                     event.caller,
@@ -507,6 +552,18 @@ class CatalogIndex:
                 ):
                     return "pixel-rule", pixel.translation
         elif event.kind == "grid-mini":
+            for caller, x, prefix, label in zip(
+                (LOWER_BOUND_CALLER, UPPER_BOUND_CALLER),
+                (1, 17),
+                BOUND_PREFIXES,
+                BOUND_LABELS,
+                strict=True,
+            ):
+                if (
+                    (event.caller, event.r4, event.r5, event.r7) == (caller, x, 7, 0x20)
+                    and raw.startswith(prefix[:-1])
+                ):
+                    return "grid-bound-rule", label.rstrip()
             for row in self.grid_mini:
                 if (
                     int(row["caller"], 16),
@@ -580,7 +637,11 @@ def make_report(rom: bytes, traces: list[Path]) -> dict[str, object]:
                 "source": text_preview(source),
                 "source_hex": source.hex(),
                 "state": (
-                    "active-message" if i in catalog.active else "known-source" if known else "unreviewed"
+                    "active-message"
+                    if i in catalog.active
+                    else "known-source"
+                    if known
+                    else "unreviewed"
                 ),
                 "priority": priority(source),
                 "known_translations": known,
@@ -630,30 +691,33 @@ def make_report(rom: bytes, traces: list[Path]) -> dict[str, object]:
             event = parse_trace(line)
             if event is not None:
                 valid_events += 1
-            if event is not None and text_candidate(event.source):
-                # Ignore calls from our own hook code; retain native callers.
-                if BASE + OS_START <= event.caller < BASE + 0x223000:
-                    # Preserve the parameters used by the actual dispatchers,
-                    # not unrelated register/stack values that vary per replay.
-                    signature = (
-                        event.entry,
-                        event.caller,
-                        event.coords,
-                        event.r4 if event.kind == "grid" else event.r7,
-                        event.r6 if event.kind == "grid" else 0,
-                        (
-                            event.pointer
-                            if event.kind == "mini" and rom_offset(event.pointer) is not None
-                            else 0
-                        ),
-                        event.source,
-                        event.selector,
-                        event.line_index,
-                        event.visible_row,
-                    )
-                    if signature not in observed:
-                        observed[signature] = (event, set())
-                    observed[signature][1].add(str(path))
+            # Ignore calls from our own hook code; retain native callers.
+            if (
+                event is not None
+                and text_candidate(event.source)
+                and BASE + OS_START <= event.caller < BASE + 0x223000
+            ):
+                # Preserve the parameters used by the actual dispatchers,
+                # not unrelated register/stack values that vary per replay.
+                signature = (
+                    event.entry,
+                    event.caller,
+                    event.coords,
+                    event.r4 if event.kind == "grid" else event.r7,
+                    event.r6 if event.kind == "grid" else 0,
+                    (
+                        event.pointer
+                        if event.kind == "mini" and rom_offset(event.pointer) is not None
+                        else 0
+                    ),
+                    event.source,
+                    event.selector,
+                    event.line_index,
+                    event.visible_row,
+                )
+                if signature not in observed:
+                    observed[signature] = (event, set())
+                observed[signature][1].add(str(path))
     observations: list[dict[str, object]] = []
     review: list[tuple[int, int, int, dict[str, object]]] = []
     states: Counter[str] = Counter()
@@ -678,7 +742,13 @@ def make_report(rom: bytes, traces: list[Path]) -> dict[str, object]:
         status, translation = catalog.classify(event)
         states[status] += 1
         known = catalog.known_source(event.source)
-        prio = priority(event.source)
+        residual = b""
+        if status == "context-partial-review":
+            rule = catalog.matching_context(event)
+            assert rule is not None
+            residual = uncovered_context_source(rule, event.source)
+            known = catalog.known_source(residual.strip(b" :") + b"\0")
+        prio = priority(residual or event.source)
         row: dict[str, object] = {
             "entry": event.kind,
             "caller": f"{event.caller:08X}",
@@ -699,14 +769,23 @@ def make_report(rom: bytes, traces: list[Path]) -> dict[str, object]:
             "priority": prio,
             "routes": sorted(routes),
         }
+        if residual:
+            row["uncovered_source"] = text_preview(residual)
+            row["uncovered_source_hex"] = residual.hex()
         observations.append(row)
-        if status in ("unmatched", "known-source-new-site", "sensor-unmapped-id", "help-context-mismatch"):
+        if status in (
+            "unmatched",
+            "known-source-new-site",
+            "context-partial-review",
+            "sensor-unmapped-id",
+            "help-context-mismatch",
+        ):
             # Rank literal UI wording, then reusable translations and repeated
             # observations. This never authorizes patching a user data field.
             review.append((int(prio == "ui-like"), int(bool(known)), len(routes), row))
     review.sort(key=lambda row: row[:3], reverse=True)
     return {
-        "schema": 1,
+        "schema": 2,
         "rom_sha256": sha256(rom),
         "summary": {
             "native_message_slots": len(catalog.messages),

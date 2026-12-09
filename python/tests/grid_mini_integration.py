@@ -44,6 +44,23 @@ LABELS = {
 }
 
 
+BOUND_RESULTS = (
+    "graph-integral-result",
+    "graph-integral-result-negative",
+    "graph-integral-result-decimal",
+)
+
+
+def lcd_pixels(frame: bytes) -> bytes:
+    header = b"P4\n128 64\n"
+    require(frame.startswith(header) and len(frame) == len(header) + 1024, "Invalid LCD")
+    return frame[len(header) :]
+
+
+def pixel_at(pixels: bytes, x: int, y: int) -> bool:
+    return bool(pixels[y * 16 + x // 8] & (128 >> (x % 8)))
+
+
 def verify_grid_mini(emu: Path, stock: Path, localized: Path, work: Path) -> None:
     glyphs = load_glyphs()
     count = 0
@@ -61,6 +78,16 @@ def verify_grid_mini(emu: Path, stock: Path, localized: Path, work: Path) -> Non
                     expected = bool(glyphs[char].rows[row] & (128 >> col))
                     require(actual == expected, f"Grid-mini glyph mismatch: {name} {char}")
                     count += 1
+    for name in BOUND_RESULTS:
+        pixels = lcd_pixels((work / f"coverage-{name}.pbm").read_bytes())
+        for x, text in ((0, "下限"), (64, "上限")):
+            for i, char in enumerate(text):
+                for row in range(7):
+                    for col in range(8):
+                        actual = pixel_at(pixels, x + i * 8 + col, 49 + row)
+                        expected = bool(glyphs[char].rows[row] & (128 >> col))
+                        require(actual == expected, f"Integral bound glyph mismatch: {name} {char}")
+                        count += 1
     # The original English language remains active. Reproduce the system-menu
     # starting cursor without choosing either of the installed Chinese resources.
     native = [
@@ -76,16 +103,30 @@ def verify_grid_mini(emu: Path, stock: Path, localized: Path, work: Path) -> Non
         folder = work / f"grid-mini-{mode}"
         folder.mkdir()
         replay(emu, image, folder, native)
-        for name in LABELS:
+        for name in (*LABELS, *BOUND_RESULTS):
             replay(
                 emu,
                 image,
                 folder,
                 ["snapshot-load menu.snap", *keys(*routes[name]), f"shot {name}.pbm", "status"],
             )
-    for name in LABELS:
+    for name in (*LABELS, *BOUND_RESULTS):
         a = (work / "grid-mini-stock" / f"{name}.pbm").read_bytes()
         b = (work / "grid-mini-patched" / f"{name}.pbm").read_bytes()
         require(a == b, f"Inactive-locale grid-mini mismatch: {name}")
         require(a != (work / f"coverage-{name}.pbm").read_bytes(), f"Inactive-locale test: {name}")
-    print(f"PASS: {count} grid-mini glyph pixels, {len(LABELS)} native fallback frames")
+        if name in BOUND_RESULTS:
+            stock_pixels = lcd_pixels(a)
+            localized_pixels = lcd_pixels((work / f"coverage-{name}.pbm").read_bytes())
+            for y in range(64):
+                for x in range(128):
+                    if 49 <= y < 56 and (x < 22 or 64 <= x < 84):
+                        continue
+                    require(
+                        pixel_at(stock_pixels, x, y) == pixel_at(localized_pixels, x, y),
+                        f"Integral numeric or graph pixel changed: {name} ({x}, {y})",
+                    )
+    print(
+        f"PASS: {count} grid-mini glyph pixels, "
+        f"{len(LABELS) + len(BOUND_RESULTS)} native fallback frames"
+    )

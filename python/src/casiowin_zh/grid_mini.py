@@ -20,6 +20,12 @@ GRID_MINI_SUPPORT_LIMIT = 0xC0
 GRID_MINI_DRAW = 0x2258C0
 GRID_MINI_STOCK = 0x2258E0
 GRID_MINI_TABLE_LIMIT = 0x200
+GRID_BOUND_CODE = 0x225F20
+GRID_BOUND_LIMIT = 0xE0
+LOWER_BOUND_CALLER = 0x80136AA0
+UPPER_BOUND_CALLER = 0x80136ACA
+BOUND_PREFIXES = (b"LOWER=\0", b"UPPER=\0")
+BOUND_LABELS = ("下限 ", "上限 ")
 GRID_RECORD = struct.Struct(">IBBBBII")
 GRAPH_CALLER = 0x8013592A
 STAT_CALLER = 0x8018687E
@@ -152,6 +158,10 @@ def grid_mini_code(table_address: int) -> bytes:
     a = Assembler(BASE + GRID_MINI_CODE)
     emit, literal, branch, label = a.op, a.lit, a.branch, a.label
     emit(0x022A)  # sts pr,r2
+    for caller in (LOWER_BOUND_CALLER, UPPER_BOUND_CALLER):
+        literal(0, caller)
+        emit(0x3200)
+        branch("bt", "bound")
     literal(0, GRAPH_CALLER)
     emit(0x3200)
     branch("bt", "enter")
@@ -222,7 +232,118 @@ def grid_mini_code(table_address: int) -> bytes:
     literal(0, BASE + GRID_MINI_STOCK)
     emit(0x402B)
     emit(0x0009)
+    label("bound")
+    literal(0, BASE + GRID_BOUND_CODE)
+    emit(0x402B)
+    emit(0x0009)
     result = a.finish()
     if len(result) > GRID_MINI_CODE_LIMIT:
         raise ValueError("Grid-mini dispatcher exceeds its slot")
     return result
+
+
+def grid_bound_code(prefixes: tuple[int, int], labels: tuple[int, int]) -> bytes:
+    """Replace only LOWER/UPPER; preserve the original equals and numeric suffix.
+
+    At the audited callers the field starts at x=1 or x=17 (4px cells),
+    y=7, mode 0x20. The suffix retains exactly its original pixel position
+    and native return value. The caller supplies a NUL-terminated native buffer.
+    """
+    a = Assembler(BASE + GRID_BOUND_CODE)
+    emit, literal, branch, label = a.op, a.lit, a.branch, a.label
+    emit(0x6053)
+    emit(0x8807)
+    branch("bf", "stock")
+    emit(0x6073)
+    emit(0x8820)
+    branch("bf", "stock")
+    emit(0x2668)
+    branch("bt", "stock")
+    literal(0, LOWER_BOUND_CALLER)
+    emit(0x3200)
+    branch("bf", "upper")
+    emit(0x6043)
+    emit(0x8801)
+    branch("bf", "stock")
+    literal(1, prefixes[0])
+    branch("bra", "match")
+    emit(0x0009)
+    label("upper")
+    emit(0x6043)
+    emit(0x8811)
+    branch("bf", "stock")
+    literal(1, prefixes[1])
+    label("match")
+    emit(0x6363)
+    label("compare")
+    emit(0x6014)
+    emit(0x2008)
+    branch("bt", "guard")
+    emit(0x6234)
+    emit(0x3020)
+    branch("bf", "stock")
+    branch("bra", "compare")
+    emit(0x0009)
+    label("guard")
+    emit(0x4F22)
+    literal(0, BASE + GRID_MINI_SUPPORT)
+    emit(0x400B)
+    emit(0x0009)
+    emit(0x4F26)
+    emit(0x2008)
+    branch("bt", "stock")
+    emit(0x4F22)
+    for register in range(4, 8):
+        emit(0x2F06 | register << 4)
+    # Draw the original field first: its clipping/clear behavior includes
+    # the blank scanlines above the miniature raster. Then cover just the
+    # five-letter prefix and redraw the untouched suffix with stock code.
+    literal(0, BASE + GRID_MINI_STOCK)
+    emit(0x400B)
+    emit(0x0009)
+    emit(0x2F06)  # preserve original native return value
+    for register in range(4, 8):
+        emit(0x50F0 | register << 8 | (8 - register))
+    emit(0x6043)
+    emit(0x8801)
+    branch("bf", "upper_label")
+    literal(6, labels[0])
+    branch("bra", "draw")
+    emit(0x0009)
+    label("upper_label")
+    literal(6, labels[1])
+    label("draw")
+    emit(0x4408)
+    emit(0x74FC)
+    emit(0x4508)
+    emit(0x4500)
+    # The following integral-value row clears y=56. Use the full seven
+    # rows at y=49..55, without touching the graph or the numeric suffix.
+    emit(0x75F9)
+    literal(0, PRINT)
+    emit(0x400B)
+    emit(0xE700)
+    emit(0x62F6)
+    for register in reversed(range(4, 8)):
+        emit(0x60F6 | register << 8)
+    emit(0x4F26)
+    # LOWER uses a variable-width native W: its '=' begins at x=22,
+    # exactly beyond the translated 22-pixel field. Do not re-render it.
+    # UPPER uses five four-pixel letters; redraw its original suffix to
+    # restore the two pixels temporarily covered by the trailing blank.
+    emit(0x6043)
+    emit(0x8801)
+    branch("bf", "upper_suffix")
+    emit(0x000B)
+    emit(0x6023)
+    label("upper_suffix")
+    emit(0x7405)
+    emit(0x7605)
+    label("stock")
+    literal(0, BASE + GRID_MINI_STOCK)
+    emit(0x402B)
+    emit(0x0009)
+    code = a.finish()
+    if len(code) > GRID_BOUND_LIMIT:
+        raise ValueError(f"Grid-bound renderer exceeds its slot: {len(code)}")
+    return code

@@ -59,6 +59,8 @@ def econ_navigation() -> dict[str, tuple[str, ...]]:
         "channel-vernier-barometer-inch": (*channel, "F2", "DOWN", "EXE", "DOWN"),
         "channel-vernier-barometer-mbar": (*channel, "F2", "DOWN", "EXE", "DOWN", "DOWN"),
         "channel-casio-temperature": (*channel, "F1", "DOWN", "EXE", "EXE"),
+        "sensor-optical-hint": (*channel, "F1", "DOWN", "DOWN", "EXE"),
+        "sensor-gate-hint": (*channel, "F2", *("DOWN",) * 15, "EXE", "EXE"),
         "channel-casio-optical": (*channel, "F1", "DOWN", "DOWN", "EXE", "EXE"),
         "channel-vernier-barometer": (*channel, "F2", "DOWN", "EXE", "EXE"),
         "channel-cma-temperature": (*channel, "F3", "DOWN", "EXE", "EXE"),
@@ -214,6 +216,8 @@ def econ_navigation() -> dict[str, tuple[str, ...]]:
         selection = (*channel, f"F{brand}", *("DOWN",) * index, "EXE")
         if sensor_id in (15, 23, 28, 30, 32, 58, 84, 313, 316, 322, 328, 330, 334, 350):
             result[f"sensor-title-{sensor_id:04}"] = selection
+        if sensor_id in (28, 29, 30, 76, 77, 89, 92, 93, 300, 301, 308, 309):
+            result[f"sensor-range-{sensor_id:04}"] = (*selection, *("DOWN",) * subchoice)
         if subchoice >= 0:
             selection = (*selection, *("DOWN",) * subchoice, "EXE")
         result[f"preview-sensor-{sensor_id:04}"] = (*selection, *preview_exit)

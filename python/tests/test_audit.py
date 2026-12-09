@@ -14,8 +14,10 @@ from casiowin_zh.audit import (
     parse_trace,
     static_references,
     text_candidate,
+    uncovered_context_source,
 )
 from casiowin_zh.build import OS_START, require_rom
+from casiowin_zh.catalog import ContextRule
 from casiowin_zh.renderer import BASE, PRINT_GRID
 
 
@@ -32,6 +34,15 @@ class AuditTest(unittest.TestCase):
         self.assertTrue(context_matches(b"\xf9\xc9Done\0", b"\xf9\xc9Done\0"))
         self.assertFalse(context_matches(b"\xf9\xc9Done\0", b"  Done\0"))
 
+    def test_partial_context_retains_uncovered_cells(self) -> None:
+        rule = ContextRule(1, 0, 21, 0, 7, b" CH 1  :\x02", " 通道1", 0, 0, "")
+        raw = b" CH 1  :Photogate\0"
+        self.assertEqual(uncovered_context_source(rule, raw), b":Photogate")
+        complete = ContextRule(1, 0, 21, 0, 7, raw, " 通道1", 8, 21, "光电门")
+        self.assertEqual(uncovered_context_source(complete, raw), b":")
+        native = ContextRule(1, 2, 0, 3, 6, b"\x02", "名", 0, 0, "")
+        self.assertEqual(uncovered_context_source(native, b"\xf9\xc9ABCDEF\0"), b"\xf9\xc9   DEF")
+
     def test_normalization_is_only_a_lookup_key(self) -> None:
         self.assertEqual(normalized_source(b"\xf9\xc9\xf9\xc9  Conductivity  \0"), b"Conductivity")
         self.assertEqual(normalized_source(b"CO\xe5\xcf Gas\0"), b"CO\xe5\xcf Gas")
@@ -47,7 +58,9 @@ class AuditTest(unittest.TestCase):
         # An independent literal reference to an aligned pointer table.
         struct.pack_into(">H", rom, OS_START + 0x08, 0xD108)
         struct.pack_into(">I", rom, OS_START + 0x2C, BASE + OS_START + 0x40)
-        struct.pack_into(">II", rom, OS_START + 0x40, BASE + OS_START + 0x60, BASE + OS_START + 0x70)
+        struct.pack_into(
+            ">II", rom, OS_START + 0x40, BASE + OS_START + 0x60, BASE + OS_START + 0x70
+        )
         rom[OS_START + 0x60 : OS_START + 0x67] = b"Delete\0"
         rom[OS_START + 0x70 : OS_START + 0x77] = b"Cancel\0"
         refs = static_references(bytes(rom))
@@ -71,7 +84,9 @@ class AuditTest(unittest.TestCase):
     def test_trace_register_conventions_and_validation(self) -> None:
         row = parse_trace("T 8014be42 8013dedc 1 88022a68 13 e6 0 2 456e74657200")
         assert row is not None
-        self.assertEqual((row.kind, row.pointer, row.coords, row.r6), ("grid", 0x88022A68, (0, 2), 19))
+        self.assertEqual(
+            (row.kind, row.pointer, row.coords, row.r6), ("grid", 0x88022A68, (0, 2), 19)
+        )
         row = parse_trace("T 8014c408 8013592a 1b 7 88022aa8 10 13 3 20555050455200")
         assert row is not None
         self.assertEqual((row.kind, row.pointer, row.coords), ("grid-mini", 0x88022AA8, (27, 7)))
@@ -96,6 +111,14 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(catalog.classify(matched), ("grid-mini-rule", "上限"))
         self.assertEqual(catalog.classify(other)[0], "known-source-new-site")
         self.assertIn("电导率", catalog.known_source(b"Conductivity\0"))
+        partial = parse_trace(
+            "T 8014be42 800ceeb0 b 88022a68 15 0 0 1 204348203120203a50686f746f6761746500"
+        )
+        assert partial is not None
+        self.assertEqual(catalog.classify(partial), ("context-partial-review", " 通道1"))
+        bound = parse_trace("T 8014c408 80136aa0 1 7 88022aa8 20 0 0 4c4f5745523d2d312e3500")
+        assert bound is not None
+        self.assertEqual(catalog.classify(bound), ("grid-bound-rule", "下限"))
         user_data = parse_trace("T 8014be42 80112998 1 88022a68 15 0 0 2 5b444154415d00")
         assert user_data is not None
         self.assertEqual(catalog.classify(user_data)[0], "unmatched")

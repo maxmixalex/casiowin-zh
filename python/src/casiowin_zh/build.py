@@ -33,12 +33,17 @@ from casiowin_zh.catalog import (
     text_width,
 )
 from casiowin_zh.grid_mini import (
+    BOUND_LABELS,
+    BOUND_PREFIXES,
+    GRID_BOUND_CODE,
+    GRID_BOUND_LIMIT,
     GRID_MINI,
     GRID_MINI_CODE,
     GRID_MINI_CODE_LIMIT,
     GRID_MINI_SUPPORT,
     GRID_MINI_SUPPORT_LIMIT,
     compile_grid_mini,
+    grid_bound_code,
     grid_mini_code,
     grid_mini_support,
 )
@@ -81,11 +86,11 @@ OS_SHA256 = "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da"
 BOOT_SHA256 = "3d2d463ad7bd912e9a87b9303ad59f2ac610259273ae592996f0b288aa29a837"
 LANG_SHA256 = "11d91a71c451b243199cbfdd9011a8189cdfd5beed9266c013c6993b5ff6c18c"
 MENU_SHA256 = "bd20339749718bee515dc198d5480f4ec90688823c075db72f5d9e42cb071a52"
-PATCHED_FIRMWARE_SHA256 = "0eae86392e1d8dd3d5ae45f64b21b517c9ab0500f96be6acf81129fb7df9f148"
+PATCHED_FIRMWARE_SHA256 = "754062bbe6625484e1ff4b4748fcafed32855a5417dfeaf9e4d63c5cb87333bb"
 ALLOWED_SECTORS = frozenset({0x60000, 0x80000, 0x140000, 0x220000, 0x240000})
 
 
-MANIFEST_SHA256 = "a1a57970b678fb2850d05f144c3129439ca7a899c2a06de21f4b220fa2cc65fe"
+MANIFEST_SHA256 = "b56b6dd8d42200aeef7b23db97a37458245b5cb462e44a0ba886a86cc833c5c0"
 
 
 @dataclass(frozen=True)
@@ -166,7 +171,8 @@ SLOTS = {
     0x225400: 1088,
     0x14C04C: 4,
     0x14BF30: 12,
-    PIXEL_LABEL_CODE: 0x500,
+    PIXEL_LABEL_CODE: 0x420,
+    GRID_BOUND_CODE: GRID_BOUND_LIMIT,
     0x14BE42: 10,
     CONTEXT_DIRECTORY: CONTEXT_GROUP_LIMIT,
     0x227000: 0x400,
@@ -279,6 +285,13 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
             offset = len(pool)
             pool += encoded
         date_addresses.append(BASE + CONTEXT_TEXT + offset)
+    bound_addresses: list[int] = []
+    for encoded in (*BOUND_PREFIXES, *(encode_text(t, glyphs, context=True) for t in BOUND_LABELS)):
+        offset = pool.find(encoded, 1)
+        if offset < 0:
+            offset = len(pool)
+            pool += encoded
+        bound_addresses.append(BASE + CONTEXT_TEXT + offset)
     # The grid-mini table now grows in the existing context allocation, after
     # all text. It is word-aligned and excluded from the painter's text bounds.
     context_text_len = len(pool)
@@ -335,6 +348,10 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         0x22B000: pool,
         GRID_MINI: bytes.fromhex("d001402b00090009") + struct.pack(">I", BASE + GRID_MINI_CODE),
         GRID_MINI_CODE: grid_mini_code(grid_table_address),
+        GRID_BOUND_CODE: grid_bound_code(
+            (bound_addresses[0], bound_addresses[1]),
+            (bound_addresses[2], bound_addresses[3]),
+        ),
         GRID_MINI_SUPPORT: grid_mini_support(table_len),
         MINI_PRINT: bytes.fromhex("d001402b00090009") + struct.pack(">I", BASE + MINI_CODE),
         MINI_CODE: mini_code,

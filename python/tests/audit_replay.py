@@ -25,18 +25,17 @@ from casiowin_zh.build import (
 from casiowin_zh.catalog import object_dict
 from casiowin_zh.native import sha256
 from casiowin_zh.packet import make_packet
+from coverage_navigation import coverage_navigation
+from deep_navigation import deep_navigation
+from econ_navigation import econ_navigation, sensor_scenarios
 from emu98_integration import execute, keys, replay, require
+from extended_navigation import extended_navigation
+from feedback_navigation import feedback_navigation
 from setup_integration import (
     application_navigation,
     catalog_navigation,
-    coverage_navigation,
-    deep_navigation,
-    econ_navigation,
-    extended_navigation,
-    feedback_navigation,
     language_selection,
     scenarios,
-    sensor_scenarios,
     variable_scenarios,
 )
 
@@ -165,19 +164,24 @@ def main() -> None:
     traces = []
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         futures = [
-            pool.submit(collect, emu, image, work, name, cmds)
-            for name, cmds in routes.items()
+            pool.submit(collect, emu, image, work, name, cmds) for name, cmds in routes.items()
         ]
         for i, future in enumerate(as_completed(futures), 1):
             traces.append(future.result())
             if i % 50 == 0 or i == len(routes):
                 print(f"Collected {i}/{len(routes)} routes", flush=True)
     require(
-        any(parse_trace(line) is not None for path in traces for line in path.read_text().splitlines()),
+        any(
+            parse_trace(line) is not None
+            for path in traces
+            for line in path.read_text().splitlines()
+        ),
         "No native draw events: use the audit trace build",
     )
     report = make_report(rom, sorted(traces))
-    (work / "audit.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (work / "audit.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     print(json.dumps(report["summary"], indent=2), flush=True)
 
 

@@ -787,7 +787,7 @@ def pixel_label_code(table_len: int, callers: tuple[int, ...], table: bytes) -> 
     emit(0x9)
     code = a.finish()
     offset = PIXEL_LABEL_TABLE - PIXEL_LABEL_CODE
-    if len(code) > offset or len(table) > 0x300:
+    if len(code) > offset or len(table) > 0x220:
         raise ValueError("Pixel label renderer exceeds its slot")
     return code.ljust(offset, b"\xff") + table
 

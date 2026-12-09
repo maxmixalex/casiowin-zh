@@ -58,13 +58,13 @@
     },
     {
       "offset": 2257920,
-      "length": 12180,
-      "before_sha256": "3300686ce66c0a36f072784094b62a96e5235615bdbadb8f11ec70df28fe1901"
+      "length": 13056,
+      "before_sha256": "d5e9fdb58863ae9370da47ab9bb02b46cbedd5ca4e2d58fa6e0edf42eb23f09b"
     },
     {
       "offset": 2273280,
-      "length": 18240,
-      "before_sha256": "3be0260a3eeb1543dafff58b3e1ec82ee2d3d2dc1d0ad20fd35657f2c1f7fb4e"
+      "length": 18552,
+      "before_sha256": "dc360e5c88568af1dc9c50032988dce0882434efeb5deaf49dc492ae4084aa9f"
     },
     {
       "offset": 2240512,
@@ -158,13 +158,18 @@
     },
     {
       "offset": 2251312,
-      "length": 176,
-      "before_sha256": "e0f927b817cce657b4a9967ca2b69f164bd9129f1e5de56c379c4e5f5c4b91c7"
+      "length": 204,
+      "before_sha256": "dc6c9c43af3a1e4a3102286e5784afbd26f393dabf9b59b4cf3b74e9b6dce2ee"
     },
     {
       "offset": 2250816,
       "length": 184,
       "before_sha256": "ba151f705f188cd9fcab95d6d24c0da135a4f334778b139684f38b8b4fbe728f"
+    },
+    {
+      "offset": 2252576,
+      "length": 196,
+      "before_sha256": "3d0b3dca249bd1df25779d65db277be994634971b1c8fdcc971fcf7c400fa8c0"
     },
     {
       "offset": 2424824,
@@ -219,7 +224,7 @@
     576
   ],
   "translation_database_count": 80,
-  "dynamic_rule_count": 1446,
+  "dynamic_rule_count": 1470,
   "dynamic_record_version": 6,
   "scoped_glyph_count": 277,
   "two_field_rules": 191,
@@ -229,12 +234,12 @@
   "base_version": "0.25",
   "menu_count": 638,
   "menu_sha256": "bd20339749718bee515dc198d5480f4ec90688823c075db72f5d9e42cb071a52",
-  "firmware_sha256": "0eae86392e1d8dd3d5ae45f64b21b517c9ab0500f96be6acf81129fb7df9f148",
+  "firmware_sha256": "754062bbe6625484e1ff4b4748fcafed32855a5417dfeaf9e4d63c5cb87333bb",
   "glyph_record_version": 3,
   "pixel_label_count": 10,
   "context_directory_count": 364,
   "glyph_extension_count": 53,
-  "context_record_count": 1014,
+  "context_record_count": 1087,
   "raw_menu_count": 34,
   "mini_label_count": 117,
   "mini_trailer_size": 8898,

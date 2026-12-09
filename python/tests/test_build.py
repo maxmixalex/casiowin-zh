@@ -124,12 +124,12 @@ class BuildTest(unittest.TestCase):
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 1446)
+        self.assertEqual(len(rules), 1470)
         self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 191)
         records, pool, directory = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 12180)
+        self.assertEqual(len(records), 13056)
         self.assertEqual(len(directory), 2920)
-        self.assertEqual(len(pool), 17615)
+        self.assertEqual(len(pool), 17900)
         primary, extension = compile_glyphs(glyphs)
         self.assertEqual((len(primary), len(extension)), (4090, 540))
 
@@ -480,10 +480,14 @@ class BuildTest(unittest.TestCase):
         selected, unselected = (
             [r for r in rules if r.caller == caller] for caller in (0x801B36AE, 0x801B36CE)
         )
-        self.assertEqual(len(selected), 49)
-        self.assertEqual([replace(r, caller=0x801B36CE) for r in selected], unselected)
+        self.assertEqual(len(selected), 60)
+        self.assertEqual([replace(r, caller=0x801B36CE) for r in selected[:49]], unselected[:49])
+        self.assertCountEqual(
+            [replace(r, caller=0x801B36CE) for r in selected[49:]], unselected[49:]
+        )
         for rule in selected:
-            self.assertEqual((rule.x, rule.bound, rule.start, rule.end), (2, 0, 3, 18))
+            start = 10 if rule.translation == "(差分)" else 3
+            self.assertEqual((rule.x, rule.bound, rule.start, rule.end), (2, 0, start, 18))
             self.assertFalse(rule.secondary_translation)
         self.assertIn("二氧化碳", {r.translation for r in selected})
         self.assertIn("热电偶", {r.translation for r in selected})
@@ -746,10 +750,10 @@ class BuildTest(unittest.TestCase):
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 1446)
+        self.assertEqual(recipe["dynamic_rule_count"], 1470)
         self.assertEqual(recipe["menu_count"], 638)
         self.assertEqual(recipe["dynamic_record_version"], 6)
-        self.assertEqual(recipe["context_record_count"], 1014)
+        self.assertEqual(recipe["context_record_count"], 1087)
         self.assertEqual(recipe["context_directory_count"], 364)
         self.assertEqual(recipe["glyph_record_version"], 3)
         self.assertEqual(recipe["glyph_extension_count"], 53)

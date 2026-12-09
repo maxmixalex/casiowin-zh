@@ -565,6 +565,8 @@ def context_code(table_len: int) -> bytes:
     branch("bt", "space_run")
     emit(0x8805)
     branch("bt", "padding_run")
+    emit(0x8806)
+    branch("bt", "suffix")
     emit(0x6324)
     emit(0x633C)
     emit(0x3030)
@@ -627,6 +629,20 @@ def context_code(table_len: int) -> bytes:
     branch("bf", "next")
     emit(0x4310)
     branch("bf", "padding_pair")
+    branch("bra", "compare")
+    emit(0x9)
+    # Terminal suffix link: big-endian pool-relative byte offset. The
+    # compiler only links backward to an unlinked pattern token boundary.
+    # The source pointer r2 and current record r12 remain untouched.
+    label("suffix")
+    emit(0x6014)  # mov.b @r1+,r0
+    emit(0x600C)  # extu.b r0,r0
+    emit(0x4018)  # shll8 r0
+    emit(0x6314)  # mov.b @r1+,r3
+    emit(0x633C)  # extu.b r3,r3
+    emit(0x203B)  # or r3,r0
+    literal(1, BASE + CONTEXT_TEXT)
+    emit(0x310C)  # add r0,r1
     branch("bra", "compare")
     emit(0x9)
     label("next")

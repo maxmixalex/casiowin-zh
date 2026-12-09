@@ -114,7 +114,7 @@ class MiniTest(unittest.TestCase):
     def test_help_only_glyphs_rejected_in_body(self) -> None:
         glyphs = load_glyphs()
         extra = [char for char, glyph in glyphs.items() if glyph.scope == "help"]
-        self.assertEqual(len(extra), 103)
+        self.assertEqual(len(extra), 102)
         for char in extra:
             with self.assertRaisesRegex(ValueError, "eligible text glyph"):
                 encode_text(char, glyphs, context=True)
@@ -133,8 +133,8 @@ class MiniTest(unittest.TestCase):
         )
         self.assertLessEqual(len(code), MINI_LIMIT)
         self.assertEqual(trailer.lstrip(b"\0")[:4], MINI_MAGIC)
-        self.assertEqual((count, documents, lines), (103, 14, 359))
-        self.assertEqual(text - glyphs, 1040)
+        self.assertEqual((count, documents, lines), (102, 14, 359))
+        self.assertEqual(text - glyphs, 1030)
         source = load_glyphs()
         catalog = load_object(LOCALE / "help-text.json")
         labels, documents_catalog = catalog["labels"], catalog["documents"]
@@ -148,7 +148,7 @@ class MiniTest(unittest.TestCase):
         self.assertEqual(len(used), 375)
         expected = bytearray()
         help_only = {char for char in used if source[char].scope == "help"}
-        self.assertEqual(len(help_only), 103)
+        self.assertEqual(len(help_only), 102)
         for char in sorted(help_only):
             code_value = source[char].code
             assert code_value is not None

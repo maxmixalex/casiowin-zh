@@ -84,13 +84,13 @@ PROTECTED_START = 0x231AA8
 CHECKSUM = 0x24FFF8
 OS_SHA256 = "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da"
 BOOT_SHA256 = "3d2d463ad7bd912e9a87b9303ad59f2ac610259273ae592996f0b288aa29a837"
-LANG_SHA256 = "0f66e5bffd8b80d4fb606733a4f7ba3471f9062c4831cbf6306d11157185f8de"
+LANG_SHA256 = "792d8e6d0b9dd22f3978f0467bd1d0ab1a1575887c9a1ac096941b38caecc8be"
 MENU_SHA256 = "bd20339749718bee515dc198d5480f4ec90688823c075db72f5d9e42cb071a52"
-PATCHED_FIRMWARE_SHA256 = "83fff5e1317daefaa7a5814f7943523e494044df1e2a019f55d6796c9d5155fa"
+PATCHED_FIRMWARE_SHA256 = "c0858497be08dbad62951bfede0d162e5c2f3a72d1c59cd79415b0271f014b7c"
 ALLOWED_SECTORS = frozenset({0x60000, 0x80000, 0x140000, 0x220000, 0x240000})
 
 
-MANIFEST_SHA256 = "4487c44cae7632af94a3fcd3a5c12e1824768e6264bf9d1fe1e1320a1abad01b"
+MANIFEST_SHA256 = "7b5210e235eba8e3dece87bc897a1fd65a6ac9232a3649f51545ae77123baab6"
 
 
 @dataclass(frozen=True)
@@ -381,7 +381,7 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         translation_database_count=len(messages),
         dynamic_rule_count=len(rules),
         context_record_count=len(records) // CONTEXT_RECORD.size - 1,
-        dynamic_record_version=6,
+        dynamic_record_version=7,
         glyph_record_version=3,
         glyph_extension_count=len(extension_glyphs) // 10 - 1,
         context_directory_count=len({rule.caller for rule in rules}),

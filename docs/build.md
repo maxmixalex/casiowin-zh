@@ -919,3 +919,31 @@ The catalog contains 1,603 logical rules and 988 of 1,172 physical records.
 The 1,053-frame regression inventory is unchanged: 955 frames remain identical
 and 98 reflect intended sensor, time-unit, graph-label or storage-capacity
 changes. No new erase sector, renderer, or physical-device write was added.
+
+
+### V7 suffix sharing and financial terminology
+
+The V7 pattern compiler stores drawing strings verbatim in a separate first
+portion of the context pool. Packed match strings can reuse a complete suffix
+at a token boundary, or use a three-byte terminal opcode 06 and a big-endian
+16-bit pool-relative offset. References point backward to an unlinked pattern;
+there are no chains or cycles. Run counts cannot be referenced as opcodes.
+The 12-byte record, caller directory, matching precedence and drawing-string
+ABI are unchanged. An independent decoder verifies every logical record and
+both translations; synthetic tests cover reserved bytes and invalid links.
+The renderer is 668 bytes in its existing 1 KiB slot. The compression-only
+build reproduces all 1,053 earlier LCD frames byte-for-byte and reduces the
+combined context allocation from 19,644 to 18,280 bytes.
+
+The cost/margin calculation result caller now translates Cst= and Mrg= as
+well as Sel=, preserving the original equals sign and result pixels. Seventeen
+existing rules improve confidence level, amortization, annual payment frequency,
+function-expression visibility, axis zoom factors and fixed decimal entry.
+The 7x7 raster for 倍 is promoted from help-only to context scope and reused by
+both renderers. The final catalog has 1,605 logical rules, 991 physical records,
+463 coded glyphs, 18,300/20,480 bytes of combined context data and a 9,388-byte
+auxiliary trailer. The 11 new finance navigation routes extend the LCD corpus
+to 1,064 frames. Of the original 1,053, 964 remain unchanged and 89 differ in
+reviewed terminology or the language-file size/storage capacity. The original
+five erase sectors and G1N bytes remain unchanged. No physical calculator
+was flashed; dynamic small-font preview units are not addressed by V7.

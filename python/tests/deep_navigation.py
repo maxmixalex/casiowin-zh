@@ -8,6 +8,7 @@ def deep_navigation() -> dict[str, tuple[str, ...]]:
     graph = ("UP", "UP", "LEFT", "LEFT", "LEFT", "EXE")
     equation = ("UP", "LEFT", "LEFT", "EXE")
     finance = ("UP", "EXE")
+    cost = (*finance, "F6", "F1")
     program = ("UP", "LEFT", "EXE")
     data = (
         *stat,
@@ -99,6 +100,17 @@ def deep_navigation() -> dict[str, tuple[str, ...]]:
         "vwin-store-2": (*vwin, "F4"),
         "vwin-mem": (*vwin, "F5"),
         "solver-nosolution": (*equation, "F3", "XTT", "SQUARE", "+", "1", "EXE", "F6"),
+        "fin-root": finance,
+        "fin-root2": (*finance, "F6"),
+        "fin-amort": (*finance, "F4"),
+        "fin-amort-last": (*finance, "F4", *("DOWN",) * 7),
+        "fin-convert": (*finance, "F5"),
+        "fin-depr": (*finance, "F6", "F3"),
+        "fin-bond": (*finance, "F6", "F4"),
+        "fin-cost-entry": cost,
+        "fin-cost-result": (*cost, "DOWN", "1", "0", "0", "EXE", "2", "0", "EXE", "F1"),
+        "fin-sell-result": (*cost, "8", "0", "EXE", "DOWN", "2", "0", "EXE", "F2"),
+        "fin-margin-result": (*cost, "8", "0", "EXE", "1", "0", "0", "EXE", "F3"),
         "fin-f3": (*finance, "F3"),
         "fin-simple-si": (
             *finance,

@@ -359,15 +359,18 @@ GLYPH_PRIMARY_CAPACITY = GLYPH_TABLE_LIMIT // GLYPH_RECORD_SIZE - 1
 GLYPH_EXTENSION_CAPACITY = GLYPH_EXTENSION_LIMIT // GLYPH_RECORD_SIZE - 1
 
 
-# V6 pattern-only opcodes. These bytes have no meaning in native source
+# Pattern-only opcodes. These bytes have no meaning in native source
 # patterns; unlike the digit and letter wildcards, a run matches every byte.
 PATTERN_SPACE_RUN = 4
 PATTERN_PADDING_RUN = 5
+PATTERN_SUFFIX = 6
 
 
 def pack_context_pattern(pattern: bytes) -> bytes:
     """Losslessly encode repeated ASCII spaces and stock F9C9 padding."""
-    if PATTERN_SPACE_RUN in pattern or PATTERN_PADDING_RUN in pattern:
+    if not pattern or pattern[-1] not in (0, 2) or 0 in pattern[:-1] or 2 in pattern[:-1]:
+        raise ValueError("Invalid context pattern terminator")
+    if any(op in pattern for op in (PATTERN_SPACE_RUN, PATTERN_PADDING_RUN, PATTERN_SUFFIX)):
         raise ValueError("Reserved context pattern opcode in source")
     packed = bytearray()
     i = 0
@@ -386,33 +389,76 @@ def pack_context_pattern(pattern: bytes) -> bytes:
     return bytes(packed)
 
 
-def compile_context(
-    rules: list[ContextRule], glyphs: dict[str, Glyph]
-) -> tuple[bytes, bytes, bytes]:
-    """V6: 12-byte records, caller directory and lossless pattern run encoding.
+def context_token_offsets(pattern: bytes) -> list[int]:
+    """Token boundaries of a run-packed pattern, not its count bytes."""
+    offsets = []
+    index = 0
+    while index < len(pattern):
+        offsets.append(index)
+        index += 2 if pattern[index] in (PATTERN_SPACE_RUN, PATTERN_PADDING_RUN) else 1
+    return offsets
 
-    Rules for a single caller retain their source order. A directory entry
-    bounds the record scan to exactly that caller. Identical ordered groups
-    (including aligned contiguous subgroups) share immutable record storage.
+
+def compile_context_pool(
+    patterns: set[bytes], translations: set[bytes]
+) -> tuple[bytes, dict[bytes, int], dict[bytes, int]]:
+    """Intern text verbatim and share long match-only suffixes.
+
+    A suffix reference is a three-byte terminal instruction containing a
+    big-endian offset into an earlier, unlinked pattern. References are never
+    nested and can only target token boundaries. Translation strings remain
+    contiguous, NUL-terminated native strings and contain no new instructions.
     """
-    # Offset zero means no secondary field. Pack longest strings first so that
-    # exact byte substrings can reuse storage without changing match order.
     pool = bytearray(b"\0")
-    cache: dict[bytes, int] = {}
-    values: set[bytes] = set()
-    for rule in rules:
-        values.add(pack_context_pattern(rule.pattern))
-        values.add(encode_text(rule.translation, glyphs, context=True))
-        if rule.secondary_translation:
-            values.add(encode_text(rule.secondary_translation, glyphs, context=True))
-    for value in sorted(values, key=lambda item: (-len(item), item)):
+    text_offsets: dict[bytes, int] = {}
+    pattern_offsets: dict[bytes, int] = {}
+    suffixes: dict[bytes, int] = {}
+    for value in sorted(translations, key=lambda item: (-len(item), item)):
         offset = pool.find(value, 1)
         if offset < 0:
             offset = len(pool)
             pool.extend(value)
-        cache[value] = offset
+        text_offsets[value] = offset
     if len(pool) > CONTEXT_POOL_LIMIT:
         raise ValueError("Context text pool exceeds its target allocation")
+    for value in sorted(patterns, key=lambda item: (-len(item), item)):
+        if value in suffixes:
+            pattern_offsets[value] = suffixes[value]
+            continue
+        offset = len(pool)
+        positions = context_token_offsets(value)
+        # Only references that reduce size; prefer the longest existing suffix.
+        split = next((i for i in positions if len(value) - i > 3 and value[i:] in suffixes), None)
+        if split is None:
+            pool.extend(value)
+            for i in positions:
+                suffixes.setdefault(value[i:], offset + i)
+        else:
+            pool.extend(value[:split])
+            pool.append(PATTERN_SUFFIX)
+            pool.extend(suffixes[value[split:]].to_bytes(2, "big"))
+        if len(pool) > CONTEXT_POOL_LIMIT:
+            raise ValueError("Context text pool exceeds its target allocation")
+        pattern_offsets[value] = offset
+    return bytes(pool), pattern_offsets, text_offsets
+
+
+def compile_context(
+    rules: list[ContextRule], glyphs: dict[str, Glyph]
+) -> tuple[bytes, bytes, bytes]:
+    """Ordered 12-byte records with caller-scoped scans and packed patterns.
+
+    Identical ordered groups (including aligned contiguous subgroups) share
+    immutable record storage. Offset zero means no secondary field.
+    """
+    patterns = {pack_context_pattern(rule.pattern) for rule in rules}
+    translations = {encode_text(rule.translation, glyphs, context=True) for rule in rules}
+    translations.update(
+        encode_text(rule.secondary_translation, glyphs, context=True)
+        for rule in rules
+        if rule.secondary_translation
+    )
+    pool, pattern_offsets, text_offsets = compile_context_pool(patterns, translations)
     groups: dict[int, list[ContextRule]] = {}
     for rule in rules:
         groups.setdefault(rule.caller, []).append(rule)
@@ -426,11 +472,11 @@ def compile_context(
             dst = encode_text(rule.translation, glyphs, context=True)
             second = 0
             if rule.secondary_translation:
-                second = cache[encode_text(rule.secondary_translation, glyphs, context=True)]
+                second = text_offsets[encode_text(rule.secondary_translation, glyphs, context=True)]
             buffer.extend(
                 CONTEXT_RECORD.pack(
-                    cache[pack_context_pattern(rule.pattern)],
-                    cache[dst],
+                    pattern_offsets[pack_context_pattern(rule.pattern)],
+                    text_offsets[dst],
                     rule.x,
                     rule.bound,
                     rule.start | (0x80 if rule.date_layout else 0),

@@ -421,8 +421,8 @@ physical-device safety or verify real external sensors.
 ### E-CON3 scrolling help and auxiliary language resources
 
 The native message offset table is preserved. `ZH_CN.G1L` appends an aligned
-`ZHM4` auxiliary trailer (11,625 bytes including alignment padding). The full
-file is 33,143 bytes. The compiler verifies the native table round trip and
+`ZHM5` auxiliary trailer (8,908 bytes including alignment padding). The full
+file is 30,426 bytes. The compiler verifies the native table round trip and
 exact trailer; the normal reader rejects unexpected trailing bytes. The
 installer binds the resource length and digest.
 
@@ -434,16 +434,17 @@ record (0xffff), since the native viewer reuses its byte-index register for
 padding. Sixteen model-name lines remain native. The shim validates the active
 locale, trailer header, native caller/document pair, bounded line and text
 offsets and NUL termination. Other native mini-print calls use the original
-path. Old ZHM1/ZHM2/ZHM3 resources do not activate the new translation path.
+path. Old ZHM1/ZHM2/ZHM3/ZHM4 resources do not activate the new translation path.
 
 All translated help and checklist text uses unscaled 7x7 Fusion Pixel glyphs
 from the shared catalog, with the same eight-pixel CJK advance and native
 six-pixel ASCII advance as normal body text. The independently maintained
 small-font catalog and six-pixel CJK drawing branch have been removed. The
-376 auxiliary glyph records are generated directly from the shared source,
-including 104 help-only glyphs that cannot be encoded into ordinary messages
-or context strings. Their separate compiled bank preserves pointer scope and
-does not consume body glyph slots. The compiler checks each mixed-width line
+104 auxiliary glyph records cover only the help-exclusive characters that
+cannot be encoded into ordinary messages or context strings. The other 272
+auxiliary characters reuse the existing two firmware glyph banks after the
+verified trailer and text-pointer checks; no bitmap is duplicated. The
+separate help-only bank preserves pointer scope without consuming body slots. The compiler checks each mixed-width line
 and label against the 128-pixel LCD. The expert-mode label is right-aligned.
 
 The help viewer retains eight rows of eight pixels with a one-pixel separator.
@@ -663,3 +664,35 @@ Both native language files are byte-identical to the preceding revision; no
 new glyphs, NOR erase sectors, or write paths are introduced. The public CI
 checks remain separate from these local emulator and host-image tests, which
 are not physical-device certification.
+
+
+### Shared glyph banks and statistical graph selection
+
+ZHM5 removes 272 redundant ten-byte auxiliary glyph records, retaining only
+104 help-exclusive characters. After the active locale, trailer marker and
+auxiliary text range are validated, the pixel painter can fall back to the
+shared firmware banks, including context-scoped glyphs. Native-resource and
+context-pointer paths retain their existing restrictions. The painter still
+fits its original 512-byte slot. The two firmware glyph banks and G1N remain
+byte-identical. The compiler independently verifies every auxiliary glyph
+record and rejects old resource formats at the native shim. G1L shrinks from
+33,146 to 30,426 bytes; its trailer shrinks from 11,628 to 8,908 bytes, leaving
+3,380 bytes of the existing 12 KiB trailer allocation. Of 882 old LCD frames,
+870 are identical and twelve differ only in storage-file size/free-space
+numbers. The complete eleven-document, 318-scroll, 592,088-pixel help test and
+107 sensor preview checks pass. Five additional auxiliary scenarios also
+pass with the shared glyph records relocated across the two firmware banks,
+bringing the cross-bank regression to 36 frames. Disposable old-ZHM4 resource
+images retain native rendering in the tested help and preview text regions.
+
+The 133-route audit also found the untranslated STAT graph-selection list.
+Twelve exact contextual rules cover StatGraph1/2/3 and DrawOn/DrawOff at both
+audited callers. Two-field replacements preserve the original colon, selected
+row and function keys. Twelve new LCD goldens exercise both states and cursor
+movement for all three graphs. The resulting 894-frame suite, 62 owned-ROM
+Python tests, C++ installer tests and full virtual-image restoration pass.
+There are now 1,430 logical rules, 998 physical records, 364 caller groups and
+17,494 of 20,480 bytes of combined context storage. No erase sector is added.
+These tests do not constitute physical-device admission. Graph-analysis result
+abbreviations at the distinct native small-text entry and the list SUB header
+remain outside this revision's coverage.

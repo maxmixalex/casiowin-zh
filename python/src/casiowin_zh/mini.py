@@ -19,7 +19,7 @@ from casiowin_zh.renderer import ACTIVE, BASE, PRINT, guard
 MINI_PRINT = 0x14C438
 MINI_CODE = 0x224600
 MINI_LIMIT = 0x300
-MINI_MAGIC = b"ZHM4"
+MINI_MAGIC = b"ZHM5"
 MINI_TRAILER_LIMIT = 0x3000
 MINI_LABEL = struct.Struct(">IIBBBBH2x")
 HELP_GROUP = struct.Struct(">IHH")
@@ -542,7 +542,8 @@ def compile_mini(
     line_base = group_base + len(group_table)
     glyph_base = line_base + len(line_table)
     compact = bytearray()
-    for char in sorted(used_glyphs):
+    auxiliary_glyphs = {char for char in used_glyphs if glyphs[char].scope == "help"}
+    for char in sorted(auxiliary_glyphs):
         glyph = glyphs[char]
         if glyph.code is None:
             raise ValueError("Missing coded mini glyph")
@@ -561,7 +562,7 @@ def compile_mini(
         padding + trailer,
         text_base,
         glyph_base,
-        len(used_glyphs),
+        len(auxiliary_glyphs),
         len(documents),
         len(line_table) // HELP_LINE.size,
     )

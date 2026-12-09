@@ -124,14 +124,36 @@ class BuildTest(unittest.TestCase):
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 1418)
-        self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 179)
+        self.assertEqual(len(rules), 1430)
+        self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 191)
         records, pool, directory = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 11916)
-        self.assertEqual(len(directory), 2904)
-        self.assertEqual(len(pool), 17303)
+        self.assertEqual(len(records), 11988)
+        self.assertEqual(len(directory), 2920)
+        self.assertEqual(len(pool), 17426)
         primary, extension = compile_glyphs(glyphs)
         self.assertEqual((len(primary), len(extension)), (4090, 490))
+
+    def test_stat_graph_switch_preserves_colon_and_states(self) -> None:
+        callers = {0x80187C0A, 0x80187C16}
+        rules = [rule for rule in load_context() if rule.caller in callers]
+        self.assertEqual(len(rules), 12)
+        expected = {
+            (caller, f"StatGraph{number}  :{state}".encode() + b"\0"): (
+                f"统计图{number}",
+                label,
+            )
+            for caller in callers
+            for number in range(1, 4)
+            for state, label in (("DrawOn", "开"), ("DrawOff", "关"))
+        }
+        for rule in rules:
+            self.assertEqual((rule.x, rule.bound, rule.start, rule.end), (0, 21, 0, 12))
+            self.assertEqual((rule.secondary_start, rule.secondary_end), (13, 21))
+            self.assertEqual(
+                (rule.translation, rule.secondary_translation),
+                expected.pop((rule.caller, rule.pattern)),
+            )
+        self.assertFalse(expected)
 
     def test_exam_confirmation_and_sensor_padding(self) -> None:
         rules = load_context()
@@ -724,11 +746,11 @@ class BuildTest(unittest.TestCase):
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 1418)
+        self.assertEqual(recipe["dynamic_rule_count"], 1430)
         self.assertEqual(recipe["menu_count"], 638)
         self.assertEqual(recipe["dynamic_record_version"], 6)
-        self.assertEqual(recipe["context_record_count"], 992)
-        self.assertEqual(recipe["context_directory_count"], 362)
+        self.assertEqual(recipe["context_record_count"], 998)
+        self.assertEqual(recipe["context_directory_count"], 364)
         self.assertEqual(recipe["glyph_record_version"], 3)
         self.assertEqual(recipe["glyph_extension_count"], 48)
         self.assertEqual(recipe["pixel_label_count"], 10)
@@ -736,7 +758,7 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(recipe["help_document_count"], 14)
         self.assertEqual(recipe["help_line_count"], 359)
         self.assertEqual(recipe["mini_label_count"], 117)
-        self.assertEqual(recipe["mini_glyph_count"], 376)
+        self.assertEqual(recipe["mini_glyph_count"], 104)
         self.assertEqual(recipe["help_only_glyph_count"], 104)
         self.assertNotIn("xor_hex", TARGET.read_text(encoding="utf-8"))
 

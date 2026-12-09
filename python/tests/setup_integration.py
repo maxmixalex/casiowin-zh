@@ -506,6 +506,11 @@ def run(emu: Path, installer: Path, rom: Path, work: Path) -> None:
                 "probe-new",
                 "wizard-duration",
                 "bond-d1-10-selected",
+                "preview",
+                "preview-sensor-0354",
+                "help-main",
+                "help-trigger-threshold",
+                "help-probe-editor-last",
             )
         }
     )

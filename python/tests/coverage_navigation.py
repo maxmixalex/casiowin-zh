@@ -44,7 +44,8 @@ def coverage_navigation() -> dict[str, tuple[str, ...]]:
     sheet_clear = (*sheet, "1", "EXE", "UP", "F3", "F3")
     table_app = ("UP", "UP", "LEFT", "EXE")
     dynamic_app = ("UP", "UP", "LEFT", "LEFT", "EXE")
-    return {
+    stat_switch = ("UP", "UP", "UP", "LEFT", "LEFT", "EXE", "F1", "F4")
+    result: dict[str, tuple[str, ...]] = {
         "graph-parametric": (*graph_app, "F3", "F3"),
         "graph-parametric-next": (*graph_app, "F3", "F3", "DOWN"),
         "table-parametric": (*table_app, "F3", "F3"),
@@ -183,3 +184,10 @@ def coverage_navigation() -> dict[str, tuple[str, ...]]:
         "sys-reset-sd": (*reset_next, "F3"),
         "sys-reset-cancel": (*reset, "F1", "F6"),
     }
+    for row in range(3):
+        for state, key in (("on", "F1"), ("off", "F2")):
+            route = (*stat_switch, *("DOWN",) * row, key)
+            name = f"stat-graph-{row + 1}-{state}"
+            result[name] = route
+            result[f"{name}-next"] = (*route, "DOWN" if row < 2 else "UP")
+    return result

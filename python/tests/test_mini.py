@@ -109,8 +109,8 @@ class MiniTest(unittest.TestCase):
         )
         self.assertLessEqual(len(code), MINI_LIMIT)
         self.assertEqual(trailer.lstrip(b"\0")[:4], MINI_MAGIC)
-        self.assertEqual((count, documents, lines), (376, 14, 359))
-        self.assertEqual(text - glyphs, 3770)
+        self.assertEqual((count, documents, lines), (104, 14, 359))
+        self.assertEqual(text - glyphs, 1050)
         source = load_glyphs()
         catalog = load_object(LOCALE / "help-text.json")
         labels, documents_catalog = catalog["labels"], catalog["documents"]
@@ -123,7 +123,9 @@ class MiniTest(unittest.TestCase):
         used = {char for value in strings for char in value if ord(char) >= 128}
         self.assertEqual(len(used), 376)
         expected = bytearray()
-        for char in sorted(used):
+        help_only = {char for char in used if source[char].scope == "help"}
+        self.assertEqual(len(help_only), 104)
+        for char in sorted(help_only):
             code_value = source[char].code
             assert code_value is not None
             expected.extend(struct.pack(">H", code_value) + source[char].rows)

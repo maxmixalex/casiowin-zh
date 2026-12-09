@@ -58,13 +58,13 @@
     },
     {
       "offset": 2257920,
-      "length": 12852,
-      "before_sha256": "1e692b319adb01b534893bb65a9b78bc399cab6aa6bb40687f3dc25d005e3895"
+      "length": 12864,
+      "before_sha256": "e12ab2e3adf3386eb7f82fcf99712aca006e156abe8cb995043a43e40a8a93a1"
     },
     {
       "offset": 2273280,
-      "length": 19608,
-      "before_sha256": "be5e606efd8a71ad33b0dea621ddbcd90ec7dfe791542ccb096b8a4303b57b99"
+      "length": 19620,
+      "before_sha256": "f71350254e0d5fcd3b0c95c9f35e77e7c0e515e1b79a8391657a855f10cdac3d"
     },
     {
       "offset": 2240512,
@@ -118,8 +118,8 @@
     },
     {
       "offset": 2252800,
-      "length": 2984,
-      "before_sha256": "2857fff2e0b68392dd1837eec8387c77222768d63298371402543decf16e7041"
+      "length": 2992,
+      "before_sha256": "2fbcce5a80ba4112d1d82d67feb38b5b5edbcdd4edd2dda93470eb57beea2234"
     },
     {
       "offset": 2247168,
@@ -224,7 +224,7 @@
     576
   ],
   "translation_database_count": 80,
-  "dynamic_rule_count": 1695,
+  "dynamic_rule_count": 1696,
   "dynamic_record_version": 8,
   "scoped_glyph_count": 280,
   "two_field_rules": 343,
@@ -234,12 +234,12 @@
   "base_version": "0.25",
   "menu_count": 638,
   "menu_sha256": "f618c58a7a0964fc06c947c0f9f856e5df0465769006bd86056b54d7f805f828",
-  "firmware_sha256": "ab8666ff549769504deabc50e1796ef39011f5f3dd47006cb9a5537ee6ae0957",
+  "firmware_sha256": "b38b50e827569d51f22c2723ac9615ae72cd3150144be68718323d190883c025",
   "glyph_record_version": 3,
   "pixel_label_count": 10,
-  "context_directory_count": 372,
+  "context_directory_count": 373,
   "glyph_extension_count": 56,
-  "context_record_count": 1070,
+  "context_record_count": 1071,
   "raw_menu_count": 34,
   "mini_label_count": 118,
   "mini_trailer_size": 9391,

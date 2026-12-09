@@ -92,11 +92,12 @@ void device_identity() {
         }
         require(state.finish() == a, "Identity normalization depends on chunk size");
     }
-    for (const auto neighbor : {offset - 1u, offset + size}) {
+    for (const auto neighbor : {0x1000u, offset - 1u, offset + size}) {
         second.data[neighbor] ^= 1;
-        require(csw::hash_firmware(second.reader(), b) && b != a, "Adjacent byte excluded");
-        second.data[neighbor] ^= 1;
+        require(csw::hash_firmware(second.reader(), b) && b == a, "Bootcode affected OS identity");
     }
+    second.data[csw::profile::os_start] ^= 1;
+    require(csw::hash_firmware(second.reader(), b) && b != a, "OS byte excluded");
 }
 
 void firmware_gate() {

@@ -12,6 +12,7 @@ from casiowin_zh.catalog import (
     CONTEXT_POOL_LIMIT,
     CONTEXT_RECORD,
     CONTEXT_RECORD_LIMIT,
+    DATA,
     DURATION_UNITS,
     GLYPH_EXTENSION_LIMIT,
     LOCALE,
@@ -84,14 +85,13 @@ OS_END = 0x250000
 PROTECTED_START = 0x231AA8
 CHECKSUM = 0x24FFF8
 OS_SHA256 = "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da"
-BOOT_SHA256 = "d42c7789385cbf3e80573efc77a48e1ed9b12fca0fcb6065b9f5376284bb1f83"
 LANG_SHA256 = "c52c595e132bac233e3bbcbbb2b8668cd17061179fa0eb960d1a1e46d91787a9"
 MENU_SHA256 = "f618c58a7a0964fc06c947c0f9f856e5df0465769006bd86056b54d7f805f828"
-PATCHED_FIRMWARE_SHA256 = "ab8666ff549769504deabc50e1796ef39011f5f3dd47006cb9a5537ee6ae0957"
+PATCHED_FIRMWARE_SHA256 = "b38b50e827569d51f22c2723ac9615ae72cd3150144be68718323d190883c025"
 ALLOWED_SECTORS = frozenset({0x60000, 0x80000, 0x140000, 0x220000, 0x240000})
 
 
-MANIFEST_SHA256 = "7b455d31108de0f1e15ab418083f80c1b59eeb79d5367d38ed936a0d43c97b01"
+MANIFEST_SHA256 = "40ffd1b99dd849616fe78be6b3e210c9dadd6ed69c9cbb7ebdf44dae2022a49a"
 
 
 @dataclass(frozen=True)
@@ -106,20 +106,42 @@ DEVICE_ID_SIZE = 8
 
 
 def firmware_digest(data: bytes) -> str:
-    """Normalize the documented per-device Product ID, not executable code."""
-    end = DEVICE_ID_OFFSET + DEVICE_ID_SIZE
-    if len(data) < end:
-        raise ValueError("Firmware identity requires the boot region")
-    return sha256(data[:DEVICE_ID_OFFSET] + bytes(DEVICE_ID_SIZE) + data[end:])
+    """Hash the OS region only; bootcode and device identity are not targets."""
+    if len(data) != OS_END:
+        raise ValueError("Expected the complete firmware region")
+    return sha256(data[OS_START:])
+
+
+@dataclass(frozen=True)
+class FirmwareTarget:
+    name: str
+    recipe: Path
+    profile: Path
+
+
+TARGETS = {
+    OS_SHA256: FirmwareTarget(
+        "roadstar-02050201", TARGET, DATA / "targets" / "roadstar-installer.json"
+    ),
+    "918360b026a1a05f71bbecd7ad782d1125bd68a6552cd5e78c9643ea6c8feb7b": FirmwareTarget(
+        "casio-02050201",
+        DATA / "targets" / "casio-02050201.json",
+        DATA / "targets" / "casio-02050201-installer.json",
+    ),
+}
+
+
+def select_target(rom: bytes) -> FirmwareTarget:
+    if len(rom) != ROM_SIZE:
+        raise ValueError("A complete 4 MiB SH4A ROM is required")
+    target = TARGETS.get(firmware_digest(rom[:OS_END]))
+    if target is None:
+        raise ValueError("Unsupported CASIOWIN OS fingerprint")
+    return target
 
 
 def require_rom(rom: bytes) -> None:
-    if len(rom) != ROM_SIZE:
-        raise ValueError("A complete 4 MiB SH4A ROM is required")
-    if firmware_digest(rom[:OS_START]) != BOOT_SHA256:
-        raise ValueError("Unsupported Bootcode fingerprint")
-    if sha256(rom[OS_START:OS_END]) != OS_SHA256:
-        raise ValueError("Unsupported CASIOWIN OS fingerprint")
+    select_target(rom)
 
 
 def checked_digest(data: bytes, expected: str, name: str) -> None:
@@ -270,8 +292,9 @@ def checked_overlay(
 
 
 def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = False) -> BuildResult:
-    require_rom(rom)
-    recipe = load_object(TARGET)
+    target = select_target(rom)
+    recipe = load_object(target.recipe)
+    profile = load_object(target.profile)
     glyphs = load_glyphs(locale / "glyphs.json")
     messages = load_object(locale / "messages.json")
     ids = load_int_list(recipe["active_ids"])
@@ -432,11 +455,13 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
     if preview:
         manifest["preview_only"] = True
     else:
-        checked_digest(language, LANG_SHA256, "language")
-        checked_digest(menu, MENU_SHA256, "menu")
-        if firmware_hash != PATCHED_FIRMWARE_SHA256:
+        checked_digest(language, text_value(profile["language_sha256"]), "language")
+        checked_digest(menu, text_value(profile["menu_sha256"]), "menu")
+        if firmware_hash != text_value(profile["patched_firmware_sha256"]):
             raise ValueError(f"Patched firmware digest mismatch: {firmware_hash}")
         checked_digest(
-            (json.dumps(manifest, indent=2) + "\n").encode(), MANIFEST_SHA256, "manifest"
+            (json.dumps(manifest, indent=2) + "\n").encode(),
+            text_value(profile["manifest_sha256"]),
+            "manifest",
         )
     return BuildResult(language, menu, manifest)

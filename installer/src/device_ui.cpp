@@ -259,7 +259,7 @@ void failure_title() {
 }
 
 std::u32string_view action(Mode mode) {
-    return mode == Mode::stock ? U"安装中文" : U"卸载中文";
+    return mode == Mode::stock ? U"正在安装" : U"正在卸载";
 }
 
 constexpr unsigned segment_width = 18;
@@ -301,7 +301,8 @@ void counter(std::uint32_t value, std::u32string_view suffix) {
 
 } // namespace
 
-void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVersion version) {
+void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVersion version,
+          bool restart_required) {
     dclear(C_WHITE);
     brand();
     text(26, 4, U"fx-9860G 系列");
@@ -337,21 +338,30 @@ void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVer
                  version.valid ? std::u32string_view(number.data(), number.size()) : U"未知",
                  mode != Mode::unknown);
     status_field(35, U"CPU", sh3 ? U"SH3" : U"SH4A", hardware_supported);
-    const auto status = mode == Mode::stock       ? U"未安装"
+    const auto status = restart_required ? U"需要重启"
+                        : mode == Mode::stock       ? U"未安装"
                         : mode == Mode::localized ? U"已安装"
                                                   : U"未知";
     text(4, 44, U"状态");
     text(112 - width(status), 44, status);
-    if (mode == Mode::stock) {
+    if (restart_required) {
+        outline(117, 44, 7, 7);
+        drect(120, 45, 120, 47, C_BLACK);
+        dpixel(120, 49, C_BLACK);
+    } else if (mode == Mode::stock) {
         outline(117, 44, 7, 7);
     } else {
         status_icon(117, 44, mode == Mode::localized);
     }
-    if (hardware_supported && mode != Mode::unknown) {
-        key(0, mode == Mode::stock ? U"安装" : U"卸载");
-        key(1, U"设置");
+    if (restart_required) {
+        instruction(U"按机背 RESTART");
+    } else {
+        if (hardware_supported && mode != Mode::unknown) {
+            key(0, mode == Mode::stock ? U"安装" : U"卸载");
+            key(1, U"设置");
+        }
+        key(5, U"帮助");
     }
-    key(5, U"帮助");
     dupdate();
 }
 
@@ -397,10 +407,10 @@ void verifying(Mode mode, std::uint32_t hashed_bytes) {
     text(4, 3, action(mode));
     phase(2);
     text(4, 36, U"校验中");
-    const auto bytes = std::min(hashed_bytes, profile::firmware_size);
-    static_assert(profile::firmware_size == 2368u * 1024u);
-    counter(bytes / 1024u, U"/2368 KiB");
-    progress_bar(total_columns, bytes * total_columns / profile::firmware_size);
+    const auto bytes = std::min(hashed_bytes, profile::os_size);
+    static_assert(profile::os_size == 2304u * 1024u);
+    counter(bytes / 1024u, U"/2304 KiB");
+    progress_bar(total_columns, bytes * total_columns / profile::os_size);
     centered(56, U"请勿断电或重启");
     dupdate();
 }
@@ -438,77 +448,108 @@ std::u32string_view language_name(Language language) {
     }
 }
 
-// Each topic is a real scrollable document. One line is at most 116 pixels;
-// the right-hand column is reserved for the scroll position indicator.
-constexpr std::u32string_view message_help[]{
-    U"G1L 是消息语言资源。",
-    U"它保存原厂应用中的提示、",
-    U"错误消息及部分对话框。",
-    U"本项目的中文字形和帮助",
-    U"文档也存放在该文件内。",
+// Wrap text by glyph advance at compile time. Keep ASCII tokens together
+// when they fit, and avoid beginning a line with Chinese closing punctuation.
+struct HelpDocument {
+    std::array<std::u32string_view, 64> lines{};
+    unsigned count{};
+};
+
+constexpr int help_width = 120;
+constexpr int advance(char32_t ch) {
+    return ch == U' ' ? 4 : ch < 128 ? 6 : 8;
+}
+
+constexpr bool ascii_token(char32_t ch) {
+    return ch < 128 && ch != U' ';
+}
+
+constexpr bool closing(char32_t ch) {
+    return ch == U'。' || ch == U'，' || ch == U'、' || ch == U'！' || ch == U'？';
+}
+
+template <std::size_t N>
+consteval HelpDocument wrap_help(const std::array<std::u32string_view, N>& paragraphs) {
+    HelpDocument result;
+    for (auto paragraph : paragraphs) {
+        while (!paragraph.empty()) {
+            unsigned count = 0;
+            int used = 0;
+            while (count < paragraph.size() && used + advance(paragraph[count]) <= help_width) {
+                used += advance(paragraph[count++]);
+            }
+            if (count < paragraph.size() && count != 0) {
+                if (ascii_token(paragraph[count - 1]) && ascii_token(paragraph[count])) {
+                    auto split = count;
+                    while (split != 0 && ascii_token(paragraph[split - 1])) {
+                        --split;
+                    }
+                    if (split != 0) {
+                        count = split;
+                    }
+                } else if (closing(paragraph[count]) && count > 1) {
+                    --count;
+                }
+            }
+            auto line = paragraph.substr(0, count);
+            while (!line.empty() && line.back() == U' ') {
+                line.remove_suffix(1);
+            }
+            result.lines[result.count++] = line;
+            paragraph.remove_prefix(count);
+            while (!paragraph.empty() && paragraph.front() == U' ') {
+                paragraph.remove_prefix(1);
+            }
+        }
+    }
+    return result;
+}
+
+constexpr auto message_help = wrap_help(std::array<std::u32string_view, 6>{
+    U"G1L 是消息语言资源。它保存原厂应用中的提示、错误消息及部分对话框。",
+    U"本项目的中文字形和帮助文档也存放在该文件内。",
     U"文件名 ZH_CN.G1L",
-    U"安装补丁后，进入设置，",
-    U"选择消息语言为简体中文。",
-    U"只修改消息语言不会改变",
-    U"底部功能键的菜单语言。",
+    U"安装补丁后，进入设置，选择消息语言为简体中文。",
+    U"只修改消息语言不会改变底部功能键的菜单语言。",
     U"缺少资源时请重新传入。",
-};
-constexpr std::u32string_view menu_help[]{
-    U"G1N 是功能菜单资源。",
-    U"屏幕底部六个功能键的",
-    U"文字和图标由它提供。",
+});
+constexpr auto menu_help = wrap_help(std::array<std::u32string_view, 6>{
+    U"G1N 是功能菜单资源。屏幕底部六个功能键的文字和图标由它提供。",
     U"文件名 ZH_MENU.G1N",
-    U"安装后在设置中选择",
-    U"菜单语言为简体中文。",
+    U"安装后在设置中选择菜单语言为简体中文。",
     U"该选项独立于消息语言。",
-    U"公式、变量及程序命令",
-    U"仍使用原厂规定的符号。",
+    U"公式、变量及程序命令仍使用原厂规定的符号。",
     U"卸载前恢复英文菜单。",
-};
-constexpr std::u32string_view patch_help[]{
-    U"系统补丁修改原厂系统，",
-    U"提供内置文字、主菜单及",
-    U"动态字段的中文绘制。",
-    U"不会修改引导代码或",
-    U"用户存储区。设备识别码",
-    U"不作为安装限制。",
-    U"预检核对系统代码和资源，",
-    U"确认各区的数据来源。",
-    U"写入后逐页回读，再校验",
-    U"完整系统，确认补丁正确。",
-    U"点阵表示已写入并回读，",
-    U"纯黑表示最终校验进度。",
-    U"校验通过才可重启。",
-    U"不同版本需要适用补丁。",
-};
-constexpr std::u32string_view usage_help[]{
-    U"先保存电脑端完整备份。",
-    U"传入管理器、G1L、G1N",
-    U"和 ZH_PAGE.BIN。",
-    U"选择安装并通过预检，",
-    U"确认后请勿断电或重启。",
+});
+constexpr auto patch_help = wrap_help(std::array<std::u32string_view, 6>{
+    U"系统补丁修改原厂系统，提供内置文字、主菜单及动态字段的中文绘制。",
+    U"不会修改引导代码或用户存储区。设备识别码和引导代码不作为安装限制。",
+    U"预检核对系统代码和资源，确认各区的数据来源。",
+    U"写入后逐页回读，再校验完整系统，确认补丁正确。",
+    U"点阵表示已写入并回读，纯黑表示最终校验进度。",
+    U"校验通过才可重启。不同版本需要适用补丁。",
+});
+constexpr auto usage_help = wrap_help(std::array<std::u32string_view, 8>{
+    U"先保存电脑端完整备份。传入管理器、G1L、G1N 和 ZH_PAGE.BIN。",
+    U"选择安装并通过预检，确认后请勿断电或重启。",
     U"完成时按机背 RESTART。",
-    U"再次进入管理器的设置，",
-    U"分别选择两项中文语言。",
-    U"如需卸载，先切换两项",
-    U"语言为英文，再选卸载。",
-    U"完成并重启后可删除",
-    U"G1L 和 G1N 资源。",
+    U"再次进入管理器的设置，分别选择两项中文语言。",
+    U"如需卸载，先切换两项语言为英文，再选卸载。",
+    U"完成并重启后可删除 G1L 和 G1N 资源。",
     U"请保留恢复文件和备份。",
-    U"写入失败时不要断电，",
-    U"保留备份并检查原因。",
-};
+    U"写入失败时不要断电，保留备份并检查原因。",
+});
 
 std::span<const std::u32string_view> help_lines(unsigned topic) {
     switch (topic) {
     case 0:
-        return message_help;
+        return std::span(message_help.lines).first(message_help.count);
     case 1:
-        return menu_help;
+        return std::span(menu_help.lines).first(menu_help.count);
     case 2:
-        return patch_help;
+        return std::span(patch_help.lines).first(patch_help.count);
     default:
-        return usage_help;
+        return std::span(usage_help.lines).first(usage_help.count);
     }
 }
 } // namespace
@@ -557,16 +598,18 @@ void help(unsigned topic, unsigned offset) {
     right(4, titles[topic]);
     divider(12);
     const auto lines = help_lines(topic);
-    const auto max_offset = help_line_count(topic) - help_visible_lines;
+    const auto max_offset = lines.size() > help_visible_lines
+                                ? static_cast<unsigned>(lines.size()) - help_visible_lines
+                                : 0u;
     offset = std::min(offset, max_offset);
-    for (unsigned i = 0; i < help_visible_lines; ++i) {
+    for (unsigned i = 0; i < help_visible_lines && offset + i < lines.size(); ++i) {
         text(4, 14 + static_cast<int>(i) * 8, lines[offset + i]);
     }
     // A narrow track and thumb communicate that UP/DOWN scroll the document.
     constexpr int track = 39;
-    const auto thumb = static_cast<int>(help_visible_lines * track / lines.size());
-    const auto top = 14 + static_cast<int>(offset) * (track - thumb) /
-                              static_cast<int>(max_offset);
+    const auto thumb = std::min(track, static_cast<int>(help_visible_lines * track / lines.size()));
+    const auto top = max_offset == 0 ? 14 : 14 + static_cast<int>(offset) * (track - thumb) /
+                                                   static_cast<int>(max_offset);
     for (int y = 14; y < 14 + track; y += 2) {
         dpixel(126, y, C_BLACK);
     }

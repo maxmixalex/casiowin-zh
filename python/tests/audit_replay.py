@@ -17,13 +17,12 @@ from casiowin_zh.audit import make_report, parse_trace
 from casiowin_zh.build import (
     OS_END,
     OS_START,
-    PATCHED_FIRMWARE_SHA256,
     ROM_SIZE,
     build_localization,
     firmware_digest,
-    require_rom,
+    select_target,
 )
-from casiowin_zh.catalog import object_dict
+from casiowin_zh.catalog import load_object, object_dict, text_value
 from casiowin_zh.packet import make_packet
 from coverage_navigation import coverage_navigation
 from deep_navigation import deep_navigation
@@ -141,7 +140,8 @@ def main() -> None:
     if args.installer is not None and (args.image is not None or args.snapshots is not None):
         parser.error("Choose fresh staging or existing snapshots, not both")
     rom = args.rom.read_bytes()
-    require_rom(rom)
+    target = select_target(rom)
+    profile = load_object(target.profile)
     work = args.out.resolve()
     work.mkdir(parents=True, exist_ok=False)
     emu = args.emu98_trace.resolve()
@@ -155,7 +155,7 @@ def main() -> None:
     require(
         len(data) == ROM_SIZE
         and data[:OS_START] == rom[:OS_START]
-        and firmware_digest(data[:OS_END]) == PATCHED_FIRMWARE_SHA256,
+        and firmware_digest(data[:OS_END]) == text_value(profile["patched_firmware_sha256"]),
         "Localized firmware does not match this catalog",
     )
     routes = {name: cmds for name, cmds in corpus().items() if re.search(args.filter, name)}

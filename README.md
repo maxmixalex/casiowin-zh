@@ -6,8 +6,8 @@ Simplified Chinese localization for CASIOWIN on monochrome SH4A graphing calcula
 
 ## Compatibility
 
-The only audited target profile is Roadstar fx-9860GII SD SH4A, OS 02.05.0201. The compatibility SHA-256 covers bytes 0x000000–0x24FFFF (boot code and OS), with only the per-device Product ID at 0xFFD0–0xFFD7 replaced by zeros in the hash input. Subsequent user storage is excluded. The raw local boot sector is also compared before/after installation or removal; the actual Product ID is never rewritten. Other devices with identical firmware and compatible hardware can pass the gate; binary variants require their own audited profiles.
-The locale includes 638 G1N menu labels, 34 native E-CON3 bitmap labels, 41 active system messages, 1695 contextual
+Two OS 02.05.0201 build profiles are maintained: the customized Roadstar build and a separate stock SH4A reference build. The compatibility SHA-256 covers only the OS (0x10000–0x24FFFF, 2304 KiB), not bootcode, per-device identity or user storage. The local boot sector is still compared before and after writing; only the five audited OS sectors may be written. The Python compiler detects the OS profile. CMake defaults to Roadstar; set `-DPROFILE_FILE=/absolute/path/to/python/src/casiowin_zh/data/targets/casio-02050201-installer.json` for the second build. Do not mix installers and archives for different profiles.
+The locale includes 638 G1N menu labels, 34 native E-CON3 bitmap labels, 41 active system messages, 1696 contextual
 translation rules, ten exact pixel-print label rules, 19 grid-mini label rules plus two guarded numeric-prefix labels, 118 auxiliary label entries, three guarded interval-unit labels, right-aligned sampling duration units,
 and 14 E-CON3 help documents.
 Body and help use the same unscaled 7x7 Fusion Pixel glyphs; help retains an eight-row scrolling viewport.
@@ -48,7 +48,7 @@ firmware sectors and leaves `ZH_CN.G1L`, `ZH_MENU.G1N`, `ZH_PAGE.BIN` and all
 other storage files intact. Remove the two language files manually after a
 verified restore and restart if no longer wanted; keep the recovery archive
 and off-device backup. The installer intentionally does not call native settings
-or filesystem write APIs after altering the running OS. After restarting, reopen the manager. F2 reads native message/menu language selections, UP/DOWN selects the field, F1 selects Chinese (localized firmware and exact language resource required), and F2 selects English. The original selector API is called in the OS world and checked by reading back its selection; resource indices are enumerated and checked, not assumed. A write locks settings until restart. F6 help selects topics with F1–F4, scrolling with UP/DOWN.
+or filesystem write APIs after altering the running OS. After restarting, reopen the manager. F2 reads native message/menu language selections, UP/DOWN selects the field, F1 selects Chinese (localized firmware and exact language resource required), and F2 selects English. The original selector API is called in the OS world and checked by reading back its selection; resource indices are enumerated and checked, not assumed. A write locks settings until restart. EXIT after success opens a locked HOME marked restart required, never the native OS. F6 help selects topics with F1–F4, scrolling with UP/DOWN.
 
 ## Compile localization and rehearse the installation
 
@@ -83,8 +83,8 @@ Before experiments on a virtual flash, create a locally verified recovery archiv
 
 `recover-localized` restores the localized endpoint instead. The archive contains
 both complete variants of the five affected sectors (640 KiB plus a 16-byte header).
-The host tool verifies both known firmware fingerprints, rejects damage outside
-those sectors, and preserves current storage bytes. Keep this archive private:
+The host tool verifies both known OS fingerprints, rejects OS damage outside
+those sectors, and preserves the boot sector and current storage bytes. Keep this archive private:
 it contains original firmware bytes. The optional `compact` command produces a
 random-access deduplicated `ZH_PAGE.BIN` (336 KiB for the audited baseline). Both
 archive formats can restore either endpoint. Keep the original backup off-device.

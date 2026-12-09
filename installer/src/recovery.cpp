@@ -32,7 +32,7 @@ Reader projected_sector(Reader current, Reader archive, std::uint32_t offset, Mo
 Error project_hash(Reader current, Reader archive, Mode mode) {
     std::array<std::uint8_t, chunk_size> workspace{};
     Sha256 hash_state;
-    for (std::uint32_t offset = 0; offset < profile::firmware_size;
+    for (std::uint32_t offset = profile::os_start; offset < profile::firmware_size;
          offset += profile::sector_size) {
         std::uint32_t source_offset{};
         const auto source = projected_sector(current, archive, offset, mode, source_offset);

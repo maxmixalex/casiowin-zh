@@ -4,7 +4,7 @@
 import json
 import struct
 
-from casiowin_zh.build import BuildResult, checked_digest, firmware_digest, require_rom
+from casiowin_zh.build import BuildResult, checked_digest, firmware_digest, select_target
 from casiowin_zh.catalog import DATA, load_object, object_dict, text_value
 
 PROFILE = DATA / "targets" / "roadstar-installer.json"
@@ -19,8 +19,7 @@ def integer(value: object) -> int:
 
 def make_packet(rom: bytes, result: BuildResult) -> bytes:
     """Never package preview or unaudited localization data for installation."""
-    require_rom(rom)
-    profile = load_object(PROFILE)
+    profile = load_object(select_target(rom).profile)
     if firmware_digest(rom[: integer(profile["firmware_size"])]) != text_value(
         profile["stock_firmware_sha256"]
     ):

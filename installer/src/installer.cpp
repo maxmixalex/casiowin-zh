@@ -142,24 +142,18 @@ bool verify(Reader reader, std::uint32_t size, std::string_view expected) {
 }
 
 void update_firmware_hash(Sha256& state, std::uint32_t offset, std::span<const std::uint8_t> bytes) {
-    constexpr auto first = profile::device_id_offset;
-    constexpr auto last = first + profile::device_id_size;
-    if (offset >= last || bytes.size() <= (offset < first ? first - offset : 0u)) {
-        state.update(bytes);
-        return;
-    }
-    const auto prefix = offset < first ? first - offset : 0u;
-    const auto masked = std::min<std::size_t>(bytes.size() - prefix, last - (offset + prefix));
-    constexpr std::array<std::uint8_t, profile::device_id_size> zeros{};
-    state.update(bytes.first(prefix));
-    state.update(std::span(zeros).first(masked));
-    state.update(bytes.subspan(prefix + masked));
+    // Compatibility is an OS property. Bootcode (including all device data)
+    // is outside the patch and independently protected during writes.
+    const auto skip = offset < profile::os_start
+                          ? std::min<std::size_t>(bytes.size(), profile::os_start - offset)
+                          : 0u;
+    state.update(bytes.subspan(skip));
 }
 
 bool hash_firmware(Reader reader, Digest& digest) {
     Sha256 state;
     if (reader.size != profile::rom_size ||
-        !feed(reader, 0, profile::firmware_size, state, true)) {
+        !feed(reader, profile::os_start, profile::os_size, state)) {
         return false;
     }
     digest = state.finish();

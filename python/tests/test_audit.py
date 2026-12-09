@@ -35,6 +35,16 @@ class AuditTest(unittest.TestCase):
         self.assertTrue(context_matches(b"\xf9\xc9Done\0", b"\xf9\xc9Done\0"))
         self.assertFalse(context_matches(b"\xf9\xc9Done\0", b"  Done\0"))
 
+    def test_native_root_is_not_a_user_directory(self) -> None:
+        rules = [rule for rule in load_context() if rule.caller == 0x80113BF6]
+        self.assertEqual(len(rules), 1)
+        self.assertEqual(rules[0].translation, "根目录")
+        self.assertEqual((rules[0].x, rules[0].bound), (2, 19))
+        self.assertTrue(context_matches(rules[0].pattern, b" ROOT".ljust(21) + b"\0"))
+        for name in (b" DATA", b" ROAD", b" ROOT2"):
+            self.assertFalse(context_matches(rules[0].pattern, name.ljust(21) + b"\0"))
+        self.assertFalse(any(rule.caller == 0x80113C00 for rule in load_context()))
+
     def test_numeric_unit_fields_preserve_values(self) -> None:
         rules = load_context()
         for caller in (0x800CEEB0, 0x800CEEBC):

@@ -1,0 +1,35 @@
+{
+  "rom_size": 4194304,
+  "firmware_size": 2424832,
+  "sector_size": 65536,
+  "stock_firmware_sha256": "918360b026a1a05f71bbecd7ad782d1125bd68a6552cd5e78c9643ea6c8feb7b",
+  "patched_firmware_sha256": "a1ec57a432d545fef272c1e184b525b16f5a1bf95d2e021bf561f62684c10b36",
+  "language_size": 30909,
+  "language_sha256": "c52c595e132bac233e3bbcbbb2b8668cd17061179fa0eb960d1a1e46d91787a9",
+  "menu_size": 29124,
+  "menu_sha256": "f618c58a7a0964fc06c947c0f9f856e5df0465769006bd86056b54d7f805f828",
+  "manifest_sha256": "cbd772be25dfb0c426902f391498532add92e6d611b748a1674ea39859bb57ce",
+  "patch_size": 95676,
+  "patch_sha256": "c0c1813b19adccaa5feab0f3382de40605e539d40377cdb8791b9761b143a29a",
+  "range_count": 34,
+  "protected_start": 2300584,
+  "checksum_offset": 2424824,
+  "install_order": [
+    2228224,
+    393216,
+    524288,
+    1310720,
+    2359296
+  ],
+  "uninstall_order": [
+    393216,
+    524288,
+    1310720,
+    2228224,
+    2359296
+  ],
+  "device_id_offset": 65488,
+  "device_id_size": 8,
+  "packed_size": 299008,
+  "packed_sha256": "2ffb937d8516a9aff9ba9252aaf572f0c457fb10ae6359dce933337e346ef5ca"
+}

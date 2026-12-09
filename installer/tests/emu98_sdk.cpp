@@ -521,7 +521,7 @@ void product_transition(emu98::Machine& machine, const Symbols& syms, const Byte
     require(syms.verifying != 0 && syms.finished != 0, "Missing final verification UI symbols");
     constexpr Address interval = 32u * 1024u;
     // The actual guest SHA reader, not a timer, drives the black overlay.
-    for (Address bytes = 0; bytes <= csw::profile::firmware_size; bytes += interval) {
+    for (Address bytes = 0; bytes <= csw::profile::os_size; bytes += interval) {
         machine.set_breakpoint(syms.verifying);
         machine.run(preparation_budget);
         require(machine.at_breakpoint() && machine.cpu.r[4] == static_cast<Address>(plan.source) &&

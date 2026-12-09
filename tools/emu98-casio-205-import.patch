@@ -1,0 +1,23 @@
+--- a/core/storage.cpp
++++ b/core/storage.cpp
+@@ -6,6 +6,8 @@
+ namespace {
+ constexpr std::string_view os_digest =
+     "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da";
++constexpr std::string_view casio_os_digest =
++    "918360b026a1a05f71bbecd7ad782d1125bd68a6552cd5e78c9643ea6c8feb7b";
+ constexpr u32 table = 0x801cdca4, return_pc = 0xdead0000;
+ std::string upper(std::string s) {
+     for (auto& c : s)
+@@ -81,8 +83,10 @@
+     if (max_g1a_size < 128 * 1024 || max_g1a_size > 768 * 1024)
+         throw Fault("invalid G1A research size limit");
+-    if (image.size() != gii_sh4a.flash_bytes ||
+-        sha256(image.subspan(0x10000, 0x240000)) != os_digest)
++    if (image.size() != gii_sh4a.flash_bytes)
++        throw Fault("native import requires the validated CASIOWIN 2.05 OS fingerprint");
++    const auto digest = sha256(image.subspan(0x10000, 0x240000));
++    if (digest != os_digest && digest != casio_os_digest)
+         throw Fault("native import requires the validated CASIOWIN 2.05 OS fingerprint");
+     if (files.empty() || files.size() > 16)
+         throw Fault("native import accepts 1..16 files");

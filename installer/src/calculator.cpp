@@ -270,7 +270,11 @@ csw::Error rehearse_runtime(bool animate = false) {
             return csw::Error::target;
         }
     }
+#ifdef CSW_PRODUCT_UI
+    return csw::Error::ok;
+#else
     return csw::revalidate_runtime(firmware, raw, runtime_plan);
+#endif
 }
 
 #if defined(CSW_VIRTUAL_SDK_TEST) || defined(CSW_DEVICE_INSTALLER)
@@ -285,10 +289,12 @@ csw::Error execute_runtime() {
                 16384)) {
         return csw::Error::firmware;
     }
+#ifndef CSW_PRODUCT_UI
     const auto checked = rehearse_runtime();
     if (checked != csw::Error::ok) {
         return checked;
     }
+#endif
     // No filesystem calls or world switches once the plan is accepted.
     // The product redraws only between verified page operations in array mode.
     // There are no display calls in the RAM worker or while NOR is busy.
@@ -344,8 +350,10 @@ csw::Error execute_runtime() {
     csw::ui::verifying(runtime_plan.source, 0);
     const csw::Reader firmware{nullptr, csw::profile::rom_size,
                                [](void*, std::uint32_t offset, std::span<std::uint8_t> out) {
-                                   if (offset != 0 && offset % (32u * 1024u) == 0) {
-                                       csw::ui::verifying(runtime_plan.source, offset);
+                                   if (offset > csw::profile::os_start &&
+                                       offset % (32u * 1024u) == 0) {
+                                       csw::ui::verifying(runtime_plan.source,
+                                                          offset - csw::profile::os_start);
                                    }
                                    return read_firmware(nullptr, offset, out);
                                }};
@@ -360,7 +368,7 @@ csw::Error execute_runtime() {
         return csw::Error::target;
     }
 #ifdef CSW_PRODUCT_UI
-    csw::ui::verifying(runtime_plan.source, csw::profile::firmware_size);
+    csw::ui::verifying(runtime_plan.source, csw::profile::os_size);
 #endif
     return csw::Error::ok;
 }
@@ -399,9 +407,7 @@ bool hardware_admitted() {
     cpu_atomic_start();
     const auto status = csw_ram_call(&probe_job, probe_stack + sizeof(probe_stack), csw_nor_guard);
     cpu_atomic_end();
-    const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
-    const csw::Reader raw{nullptr, csw::profile::rom_size, read_flash};
-    return status == 0 && csw::revalidate_runtime(firmware, raw, runtime_plan) == csw::Error::ok;
+    return status == 0;
 }
 #endif
 
@@ -677,13 +683,14 @@ int product_main() {
             continue;
         }
 #endif
-        // Never retain physical page mappings across a UI interaction. Discard
-        // queued keystrokes before displaying the only confirmation screen.
-        runtime_plan = {};
+        // The confirmation handler uses GETKEY_NONE and never enters the OS
+        // world. Retain the validated plan, but recheck the live archive,
+        // mapping and OS immediately before the first write.
         clearevents();
         csw::ui::checked(mode);
         const auto decision = csw_confirm_key();
         if (decision != KEY_F1) {
+            runtime_plan = {};
 #ifdef CSW_VIRTUAL_SDK_TEST
             csw_virtual_arm = 0;
 #endif
@@ -693,13 +700,17 @@ int product_main() {
         const auto armed = csw_virtual_arm;
         csw_virtual_arm = 0;
         if (armed != virtual_arm_token) {
+            runtime_plan = {};
             csw::ui::unarmed();
             wait_back();
             continue;
         }
 #endif
-        // Repeat the complete plan and identity after explicit confirmation.
-        error = prepare_product();
+        // No OS-world calls since the first preparation; avoid a second
+        // full archive search and projection. Revalidate actual live bytes.
+        const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
+        const csw::Reader raw{nullptr, csw::profile::rom_size, read_flash};
+        error = csw::revalidate_runtime(firmware, raw, runtime_plan);
         if (error != csw::Error::ok || runtime_plan.source != mode) {
             runtime_plan = {};
             csw::ui::rejected(error == csw::Error::ok ? csw::Error::firmware : error);
@@ -718,8 +729,16 @@ int product_main() {
         error = execute_runtime();
         runtime_plan = {};
         csw::ui::finished(mode, error == csw::Error::ok);
-        // No return to a potentially modified OS or stale cache. Cold restart
-        // is required even on failure after a write may have begun.
+        // EXIT may dismiss a successful result to a locked HOME, never the OS.
+        // No setting calls, file operations or task switching before RESTART.
+        if (error == csw::Error::ok) {
+            clearevents();
+            while (product_key() != KEY_EXIT) {
+            }
+            const auto installed = mode == csw::Mode::stock ? csw::Mode::localized
+                                                           : csw::Mode::stock;
+            csw::ui::home(virtual_only, installed, sh3, hardware, version, true);
+        }
         for (;;) {
             sleep();
         }

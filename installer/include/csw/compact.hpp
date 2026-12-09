@@ -21,8 +21,8 @@ class CompactRecovery {
     [[nodiscard]] std::uint32_t unique_pages() const {
         return unique_;
     }
-    // The caller must first verify_recovery() and verify the entire packed
-    // byte stream against the immutable raw storage mapping.
+    // The caller must authenticate the entire archive (a known canonical digest
+    // or verify_recovery) and verify the immutable raw storage mapping.
     [[nodiscard]] bool sector_pages(std::uint32_t sector, Mode target, std::uint32_t raw_base,
                                     std::span<std::uint32_t, pages_per_sector> result) const;
 

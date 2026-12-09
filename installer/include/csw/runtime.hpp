@@ -13,7 +13,8 @@ struct SectorSource {
 };
 
 // Ephemeral plan. No file handles or pointers are retained; storage offsets
-// are invalidated on any return to the UI or another OS world switch.
+// may be retained across a key-only confirmation; cancel or an OS world
+// switch invalidates the plan.
 struct RuntimePlan {
     Mode source{Mode::unknown};
     std::uint32_t base{};

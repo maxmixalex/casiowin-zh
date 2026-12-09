@@ -12,7 +12,8 @@ struct OsVersion {
     std::uint16_t release{};
     bool valid{};
 };
-void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVersion version);
+void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVersion version,
+          bool restart_required = false);
 // Advance the ellipsis only from the ordinary UI context, never an ISR or OS world.
 void checking(unsigned frame);
 void checked(Mode mode);

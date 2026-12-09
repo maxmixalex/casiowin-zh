@@ -19,8 +19,9 @@ inline constexpr std::uint32_t recovery_size =
                                     std::span<std::uint8_t> archive);
 
 // Reconstruct both known firmware endpoints from the unaffected parts of
-// `current` and the archive. Both full SHA-256 fingerprints must match.
-// A damaged target sector is permitted; damage elsewhere fails closed.
+// `current` and the archive. Both OS SHA-256 fingerprints must match.
+// A damaged target sector is permitted; damage elsewhere in the OS fails closed.
+// Bootcode and storage are preserved without comparing them to a reference.
 [[nodiscard]] Error verify_recovery(Reader current, Reader archive);
 
 // Offline-only recovery into a separate output image. No physical NOR API.

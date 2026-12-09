@@ -162,10 +162,10 @@ void rejection_tests(Bytes& stock, Bytes& archive) {
             "invalid header accepted");
     auto unrelated = stock;
     unrelated[0x1000] ^= 1;
-    require(csw::recover_image(view(unrelated), view(archive), csw::Mode::localized, output) !=
+    require(csw::recover_image(view(unrelated), view(archive), csw::Mode::stock, output) ==
                     csw::Error::ok &&
-                output == sentinel,
-            "corrupt Bootcode accepted or output modified");
+                output == unrelated,
+            "Distinct Bootcode was not preserved");
     unrelated = stock;
     unrelated[0x20000] ^= 1;
     require(csw::verify_recovery(view(unrelated), view(archive)) != csw::Error::ok,
@@ -208,6 +208,7 @@ int main(int argc, char** argv) {
         for (std::uint32_t i = 0; i < csw::profile::device_id_size; ++i) {
             other[csw::profile::device_id_offset + i] ^= 0x5a;
         }
+        other[0x1000] ^= 1;
         Bytes other_localized(other.size()), restored(other.size());
         require(csw::rehearse_image(view(other), view(language), view(menu), view(patch),
                                     csw::Mode::stock, other_localized).error == csw::Error::ok,

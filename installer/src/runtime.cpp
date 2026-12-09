@@ -38,8 +38,8 @@ Error prepare_compact_runtime(Reader firmware, Reader raw, Reader language, Read
     }
     CompactRecovery decoded;
     auto error = decoded.open(packed);
-    if (error == Error::ok) {
-        error = verify_recovery(firmware, decoded.reader());
+    if (error == Error::ok && packed.size != profile::packed_size) {
+        error = Error::packet;
     }
     RuntimePlan candidate;
     if (error == Error::ok) {
@@ -49,8 +49,14 @@ Error prepare_compact_runtime(Reader firmware, Reader raw, Reader language, Read
         return error;
     }
     candidate.length = packed.size;
-    if (!valid_bounds(raw, candidate) || !hash(packed, packed.size, candidate.packed_digest)) {
+    if (!valid_bounds(raw, candidate)) {
         return Error::io;
+    }
+    Slice mapped{raw, candidate.base};
+    if (!hash({&mapped, candidate.length, Slice::read}, candidate.length,
+              candidate.packed_digest) ||
+        !matches(candidate.packed_digest, profile::packed_sha256)) {
+        return Error::source;
     }
     const auto& order = mode == Mode::stock ? profile::install_order : profile::uninstall_order;
     const auto target = mode == Mode::stock ? Mode::localized : Mode::stock;
@@ -131,7 +137,7 @@ Error revalidate_runtime(Reader firmware, Reader raw, const RuntimePlan& plan) {
     if (!hash({&source, plan.length, Slice::read}, plan.length, actual)) {
         return Error::io;
     }
-    if (actual != plan.packed_digest) {
+    if (actual != plan.packed_digest || !matches(actual, profile::packed_sha256)) {
         return Error::source;
     }
     // Reconstruct the page table from the live, digest-matched archive, not

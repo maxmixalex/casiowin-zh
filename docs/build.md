@@ -1236,3 +1236,38 @@ hook addresses, native setting ABI, NOR geometry/sector plan and recovery
 validation. The current executable and localization compiler still target the
 single audited Roadstar 02.05.0201 code layout; selecting a JSON file alone
 cannot port a new OS or remove those constraints.
+
+## OS-only compatibility and second 2.05 build
+
+The installer and compiler identify the OS region (0x10000–0x24FFFF), not
+bootcode or device identification. The raw local boot sector is compared
+before/after the write. The canonical compact archive is checked against a
+profile-specific digest generated offline after validating both endpoints.
+The confirmation handler retains its validated plan only across key-only
+interaction; cancel or OS-world switches invalidate it. Revalidate the live
+OS, archive and page map immediately before writing. Page readback and the
+final full OS digest remain mandatory. The installer progress total is 2304
+KiB (OS only); EXIT after success shows a restart-required HOME with no keys.
+
+The compiler's target registry chooses either `roadstar-02050201` or
+`casio-02050201` from OS content. Both share the 2.05 rendering addresses and
+catalog. Their code/resource overlay source bytes match across 33 ranges;
+the checksum word differs. The second target has its own source, result,
+manifest, packet and canonical archive digests. Use the matching profile with
+CMake (`-DPROFILE_FILE=/absolute/path/to/.../casio-02050201-installer.json`)
+and the matching locally generated resources. The Add-in is still built for
+one profile at a time; no automatic multi-profile NOR writer is claimed.
+The alternative reference was tested on a disposable full-size image made
+from its OS region and the baseline boot/storage regions. Emu98 native import
+needed its exact reference OS digest in the test allowlist; the syscall table
+and native code were compared before staging. Do not distribute the ROM.
+
+The previously dumped Roadstar 02.02.0201 images have identical OS bytes and
+valid native checksums. Their system region boundaries match 2.05, but only
+24 of the 34 patch source spans match at the same addresses. The 2.02 menu
+resource header at 0x5D28C is version 2.0 with 1102 slots (versus 1119 in 2.05);
+its four non-English message tables have 900 slots and version 2.1. A separate
+resource-index and hook-address mapping is required; 2.02 is not installable
+with either of the two 2.05 profiles. The ROM-independent tests cover native
+ROOT versus user directory names; the added ROOT rule applies only to the
+fixed pseudo-root call site, not the adjacent folder-name call site.

@@ -37,7 +37,7 @@ struct Result {
 };
 
 [[nodiscard]] bool hash(Reader reader, std::uint32_t length, Digest& digest);
-// The per-device Product ID is normalized only for compatibility comparisons.
+// Compatibility hashes cover only OS bytes, never device-specific bootcode.
 // Raw archive/resource hashes and all physical reads/writes are unchanged.
 void update_firmware_hash(Sha256& state, std::uint32_t offset, std::span<const std::uint8_t> bytes);
 [[nodiscard]] bool hash_firmware(Reader reader, Digest& digest);

@@ -327,6 +327,9 @@ int main(int argc, char** argv) {
     home(true, Mode::stock, false, true, {});
     check_home(Mode::stock, false, true, U"02.05.0201");
     capture("home-test", 0x23);
+    home(false, Mode::localized, false, true, {0x02, 0x05, 0x0201, true}, true);
+    check_text(112 - text_width(U"需要重启"), 44, U"需要重启");
+    capture("home-restart", 0, Footer::restart);
     Languages stock_languages;
     stock_languages.rows.fill({Language::english, true, false});
     settings(Mode::stock, stock_languages, 0);
@@ -398,6 +401,7 @@ int main(int argc, char** argv) {
                 check_counter(36, std::to_string((sector * csw::ram::page_count + page) *
                                                  csw::ram::page_size) +
                                       "/327680 B");
+                check_text(4, 3, mode == Mode::stock ? U"正在安装" : U"正在卸载");
                 check_text(4, 36, U"写入中");
                 capture("progress" + suffix + "-" + std::to_string(sector) + "-" +
                             std::to_string(page),
@@ -405,12 +409,12 @@ int main(int argc, char** argv) {
             }
         }
         // Every 32 KiB hash checkpoint plus the final complete digest.
-        for (unsigned kib = 0; kib <= 2368; kib += 32) {
+        for (unsigned kib = 0; kib <= 2304; kib += 32) {
             verifying(mode, kib * 1024u);
-            check_progress(90, kib * 90u / 2368u);
+            check_progress(90, kib * 90u / 2304u);
             check_phase(2);
             check_text(4, 36, U"校验中");
-            check_counter(36, std::to_string(kib) + "/2368 KiB");
+            check_counter(36, std::to_string(kib) + "/2304 KiB");
             capture("verifying" + suffix + "-" + std::to_string(kib), 0, Footer::passive);
         }
         finished(mode, true);

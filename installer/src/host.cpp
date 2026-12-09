@@ -103,6 +103,7 @@ void package(const fs::path& output, const fs::path& addin_path, Buffer& rom, Bu
     packed.bytes.resize(written);
     csw::CompactRecovery decoded;
     if (decoded.open(packed.view()) != csw::Error::ok ||
+        !csw::verify(packed.view(), csw::profile::packed_size, csw::profile::packed_sha256) ||
         csw::verify_recovery(rom.view(), decoded.reader()) != csw::Error::ok) {
         throw std::runtime_error("Compact archive verification failed");
     }

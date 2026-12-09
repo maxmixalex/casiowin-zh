@@ -26,6 +26,7 @@ extern "C" std::uint32_t csw_sdk_worker(void*);
 #endif
 #ifdef CSW_PRODUCT_UI
 #include "csw/device_ui.hpp"
+extern "C" int csw_os_version(std::uint8_t*, std::uint8_t*, std::uint16_t*, std::uint16_t*);
 #endif
 #ifdef CSW_DEVICE_INSTALLER
 #include "csw/nor_guard.hpp"
@@ -221,7 +222,10 @@ bool inside(std::uintptr_t address, std::size_t size, std::uint32_t base, std::u
     return address >= base && address - base <= length && size <= length - (address - base);
 }
 
-csw::Error rehearse_runtime() {
+csw::Error rehearse_runtime(bool animate = false) {
+#ifndef CSW_PRODUCT_UI
+    (void)animate;
+#endif
     // Fail closed if the linked SDK layout is not the expected SH4A on-chip
     // memory placement. Never switch BL with a mapped stack or control data.
     if (!inside(reinterpret_cast<std::uintptr_t>(&csw_ram_call), 2, 0xe5200000, 4096) ||
@@ -241,7 +245,15 @@ csw::Error rehearse_runtime() {
     }
     const auto original = cpu_getSR();
     const auto original_vbr = cpu_getVBR();
+#ifdef CSW_PRODUCT_UI
+    unsigned frame = 2;
+#endif
     for (const auto& sector : runtime_plan.sectors) {
+#ifdef CSW_PRODUCT_UI
+        if (animate) {
+            csw::ui::checking(frame++);
+        }
+#endif
         probe_job = {};
         probe_job.offset = sector.offset;
         std::copy(sector.pages.begin(), sector.pages.end(), probe_job.pages);
@@ -337,19 +349,19 @@ bool supported_hardware() {
 }
 
 #ifdef CSW_PRODUCT_UI
-csw::Error prepare_product(bool recheck = false) {
+csw::Error prepare_product() {
+    csw::ui::checking(0);
     runtime_plan = {};
     sector_workspace = static_cast<std::uint8_t*>(std::malloc(workspace_size));
     if (sector_workspace == nullptr) {
         return csw::Error::io;
     }
-    csw::ui::checking(recheck ? csw::ui::CheckStage::recheck : csw::ui::CheckStage::files);
+    csw::ui::checking(1);
     auto error = static_cast<csw::Error>(gint_world_switch(GINT_CALL(prepare_runtime_in_os_world)));
     std::free(sector_workspace);
     sector_workspace = nullptr;
     if (error == csw::Error::ok) {
-        csw::ui::checking(csw::ui::CheckStage::simulation);
-        error = rehearse_runtime();
+        error = rehearse_runtime(true);
     }
     return error;
 }
@@ -369,12 +381,49 @@ bool hardware_admitted() {
 }
 #endif
 
+// Do not let gint's default MENU, feature or power-off handlers dispatch an
+// OS-world task switch. EXIT is an explicit normal return only before writes.
+int product_key() {
+    return getkey_opt(GETKEY_NONE, nullptr).key;
+}
+
 extern "C" [[gnu::noinline]] int csw_confirm_key() {
     int decision = 0;
     do {
-        decision = getkey().key;
+        decision = product_key();
     } while (decision != KEY_F1 && decision != KEY_F6 && decision != KEY_EXIT);
     return decision;
+}
+
+void wait_back() {
+    clearevents();
+    for (;;) {
+        const int key = product_key();
+        if (key == KEY_F6 || key == KEY_EXIT) {
+            return;
+        }
+    }
+}
+
+csw::ui::OsVersion detected_version{};
+
+int query_version_in_os_world() {
+    std::uint16_t build{};
+    auto& version = detected_version;
+    version = {};
+    version.valid = csw_os_version(&version.major, &version.minor, &version.release, &build) == 1;
+    return 0;
+}
+
+csw::ui::OsVersion query_version() {
+    // The read-only 0x15 ABI is shared by the original fx-9860G families.
+    // Do not dispatch it on an unrecognized OS/filesystem family.
+    const auto model = gint[HWCALC];
+    if ((model == HWCALC_FX9860G_SH3 || model == HWCALC_FX9860G_SH4 ||
+         model == HWCALC_FX9860G_SLIM) && (gint[HWFS] & ~HW_LOADED) == HWFS_CASIOWIN) {
+        gint_world_switch(GINT_CALL(query_version_in_os_world));
+    }
+    return detected_version;
 }
 
 int product_main() {
@@ -384,98 +433,94 @@ int product_main() {
 #else
     constexpr bool virtual_only = false;
 #endif
-    enum class Page { ready, retry, blocked };
-    auto page = Page::ready;
-    if (!supported_hardware()) {
-        page = Page::blocked;
-        csw::ui::unsupported();
-    } else {
-        // Identify the running OS, rather than presenting the target profile
-        // as detected hardware. Unknown images are never advertised as stock.
+    const bool sh3 = isSH3();
+    const bool hardware = supported_hardware();
+    csw::ui::checking(0);
+    const auto version = query_version();
+    // Never read the target's fixed ROM range on unsupported hardware.
+    csw::Mode mode = csw::Mode::unknown;
+    if (hardware) {
+        csw::ui::checking(1);
         const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
-        csw::ui::checking(csw::ui::CheckStage::identity);
-        const auto mode = csw::firmware_mode(firmware);
-        page = mode == csw::Mode::unknown ? Page::retry : Page::ready;
-        csw::ui::home(virtual_only, mode);
+        mode = csw::firmware_mode(firmware);
     }
+#ifdef CSW_VIRTUAL_SDK_TEST
+    csw_virtual_arm = 0;
+#endif
     for (;;) {
-        const int key = getkey().key;
-        if (key == KEY_EXIT || key == KEY_F6) {
-            return 0;
-        }
-        if ((key != KEY_F1 && key != KEY_F2) || (key == KEY_F1 && page != Page::ready) ||
-            (key == KEY_F2 && page == Page::blocked)) {
-            continue;
+        clearevents();
+        csw::ui::home(virtual_only, mode, sh3, hardware, version);
+        for (;;) {
+            const int key = product_key();
+            if (key == KEY_EXIT) {
+                return 0;
+            }
+            if (key == KEY_EXE && hardware && mode != csw::Mode::unknown) {
+                break;
+            }
         }
         if (!supported_hardware()) {
-            page = Page::blocked;
             csw::ui::unsupported();
-            continue;
+            wait_back();
+            return 0;
         }
 #ifdef CSW_VIRTUAL_SDK_TEST
-        if (key == KEY_F1 && csw_virtual_arm != virtual_arm_token) {
+        if (csw_virtual_arm != virtual_arm_token) {
             csw_virtual_arm = 0;
-            page = Page::retry;
             csw::ui::unarmed();
+            wait_back();
             continue;
         }
 #endif
         auto error = prepare_product();
-        if (error != csw::Error::ok) {
+        if (error != csw::Error::ok || runtime_plan.source != mode) {
             runtime_plan = {};
-            page = Page::retry;
-            csw::ui::rejected(error);
+            csw::ui::rejected(error == csw::Error::ok ? csw::Error::firmware : error);
+            wait_back();
             continue;
         }
 #ifdef CSW_DEVICE_INSTALLER
         if (!hardware_admitted()) {
             runtime_plan = {};
-            page = Page::blocked;
             csw::ui::hardware_rejected();
+            wait_back();
             continue;
         }
 #endif
-        const auto mode = runtime_plan.source;
-        const auto summary = csw::ui::summarize(runtime_plan);
-        // Never retain physical page mappings across a UI interaction.
+        // Never retain physical page mappings across a UI interaction. Discard
+        // queued keystrokes before displaying the only confirmation screen.
         runtime_plan = {};
-        if (key == KEY_F2) {
-            page = Page::ready;
-            csw::ui::checked(mode, summary);
-            continue;
-        }
-        csw::ui::confirm(mode, virtual_only, summary);
+        clearevents();
+        csw::ui::checked(mode);
         const auto decision = csw_confirm_key();
         if (decision != KEY_F1) {
 #ifdef CSW_VIRTUAL_SDK_TEST
             csw_virtual_arm = 0;
 #endif
-            page = Page::ready;
-            csw::ui::home(virtual_only, mode);
             continue;
         }
 #ifdef CSW_VIRTUAL_SDK_TEST
         const auto armed = csw_virtual_arm;
         csw_virtual_arm = 0;
         if (armed != virtual_arm_token) {
-            page = Page::retry;
             csw::ui::unarmed();
+            wait_back();
             continue;
         }
 #endif
         // Repeat the complete plan and identity after explicit confirmation.
-        error = prepare_product(true);
+        error = prepare_product();
         if (error != csw::Error::ok || runtime_plan.source != mode) {
             runtime_plan = {};
-            page = Page::retry;
             csw::ui::rejected(error == csw::Error::ok ? csw::Error::firmware : error);
+            wait_back();
             continue;
         }
 #ifdef CSW_DEVICE_INSTALLER
         if (!hardware_admitted()) {
             runtime_plan = {};
-            page = Page::blocked;
             csw::ui::hardware_rejected();
+            wait_back();
             continue;
         }
 #endif

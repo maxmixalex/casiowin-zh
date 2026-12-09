@@ -89,9 +89,9 @@ Symbols symbols(const std::filesystem::path& path) {
             result.confirmation = static_cast<Address>(std::stoul(value, nullptr, 16));
         } else if (name == "_csw_nor_guard" || name == "csw_nor_guard") {
             result.guard = static_cast<Address>(std::stoul(value, nullptr, 16));
-        } else if (name.ends_with("_ZN3csw2ui7checkedENS_4ModeENS0_11PlanSummaryE")) {
+        } else if (name.ends_with("_ZN3csw2ui7checkedENS_4ModeE")) {
             result.checked = static_cast<Address>(std::stoul(value, nullptr, 16));
-        } else if (name.ends_with("_ZN3csw2ui4homeEbNS_4ModeE")) {
+        } else if (name.find("_ZN3csw2ui4homeEbNS_4ModeEbb") != std::string::npos) {
             result.home = static_cast<Address>(std::stoul(value, nullptr, 16));
         } else if (name.ends_with("_ZN3csw2ui8finishedENS_4ModeEb")) {
             result.finished = static_cast<Address>(std::stoul(value, nullptr, 16));
@@ -278,29 +278,51 @@ emu98::NorProfile candidate_profile() {
 
 void verify_product_check(const Bytes& staged, const Symbols& syms,
                           const emu98::NorProfile& profile) {
-    require(syms.checked != 0, "Missing F2 success screen symbol");
+    require(syms.checked != 0 && syms.home != 0, "Missing product UI symbols");
     emu98::Machine machine(staged, false, profile);
-    require(syms.home != 0, "Missing product home symbol");
     launch(machine, syms, csw::Mode::stock);
     const auto initial = *machine.nor_status();
-    machine.key("F2");
+    // HOME no longer has any Fn shortcuts, and MENU must not dispatch into
+    // the original OS. A fresh EXE action is required before confirmation.
+    const auto home_lcd = machine.lcd;
+    for (auto key : {"F1", "F2", "MENU"}) {
+        machine.key(key);
+        machine.run(25'000'000);
+        require(machine.lcd == home_lcd && equal(machine.flash_image(), staged),
+                "Unexpected HOME action");
+    }
+    if (syms.arm != 0) {
+        machine.write(syms.arm, 4, token);
+    }
+    machine.key("EXE");
     machine.set_breakpoint(syms.checked);
     machine.run(preparation_budget);
     require(machine.at_breakpoint() && machine.cpu.r[4] == static_cast<unsigned>(csw::Mode::stock),
-            "F2 did not report the checked stock firmware");
+            "EXE preflight did not report the checked stock firmware");
     machine.clear_breakpoint();
     machine.run(25'000'000);
+    const auto confirm_lcd = machine.lcd;
+    machine.key("MENU");
+    machine.run(25'000'000);
+    require(machine.lcd == confirm_lcd, "MENU switched away from confirmation");
     const auto after = *machine.nor_status();
     require(equal(machine.flash_image(), staged) && after.programs == initial.programs &&
                 after.erases == initial.erases && !after.busy && after.mode == "array" &&
                 after.rejected == 0,
-            "F2 modified Flash");
+            "Preflight modified Flash");
+    machine.key("F6");
+    machine.set_breakpoint(syms.home);
+    machine.run(preparation_budget);
+    require(machine.at_breakpoint(), "F6 did not return to HOME");
+    machine.clear_breakpoint();
+    machine.run(25'000'000);
     machine.key("EXIT");
     machine.run(25'000'000);
     require(equal(machine.flash_image(), staged) && machine.cpu.illegal == 0 &&
                 machine.cpu.pc == 0x80010c3cu,
-            "F2 EXIT did not return to the original OS menu");
-    std::cout << "PASS: product F2 and EXIT leave Flash unchanged\n" << std::flush;
+            "HOME EXIT did not return to the original OS menu");
+    std::cout << "PASS: EXE preflight, MENU blocked, cancel and EXIT leave Flash unchanged\n"
+              << std::flush;
 }
 
 void product_transition(emu98::Machine& machine, const Symbols& syms, const Bytes& before,
@@ -334,7 +356,7 @@ void product_transition(emu98::Machine& machine, const Symbols& syms, const Byte
         if (syms.arm != 0) {
             machine.write(syms.arm, 4, token);
         }
-        machine.key("F1");
+        machine.key("EXE");
         machine.set_breakpoint(syms.confirmation);
         machine.run(preparation_budget);
         require(machine.at_breakpoint() && machine.cpu.pc == syms.confirmation &&
@@ -346,30 +368,32 @@ void product_transition(emu98::Machine& machine, const Symbols& syms, const Byte
     };
     if (cancel_test) {
         if (syms.arm != 0) {
-            machine.key("F1");
+            machine.key("EXE");
             machine.run(25'000'000);
             no_write();
-            // The retry page must ignore its hidden F1, even if the harness
-            // supplies the virtual token. F2 explicitly returns to ready.
+            // A failure screen has no action even if a virtual token arrives.
             machine.write(syms.arm, 4, token);
-            machine.key("F1");
-            machine.run(25'000'000);
-            no_write();
-            machine.key("F2");
-            machine.set_breakpoint(syms.checked);
+            for (auto key : {"EXE", "F1", "F2", "MENU"}) {
+                machine.key(key);
+                machine.run(25'000'000);
+                no_write();
+            }
+            machine.key("F6");
+            machine.set_breakpoint(syms.home);
             machine.run(preparation_budget);
-            require(machine.at_breakpoint() && machine.cpu.pc == syms.checked,
-                    "Product retry did not reach checked page");
-            no_write();
+            require(machine.at_breakpoint(), "Failure did not return to HOME");
             machine.clear_breakpoint();
             machine.run(25'000'000);
         }
         confirmation();
         machine.key("F6");
+        machine.set_breakpoint(syms.home);
+        machine.run(preparation_budget);
+        require(machine.at_breakpoint(), "Cancel did not return to HOME");
+        machine.clear_breakpoint();
         machine.run(25'000'000);
         no_write();
-        std::cout << "PASS: ordinary F1 confirmation and cancel leave Flash unchanged\n"
-                  << std::flush;
+        std::cout << "PASS: EXE preflight and cancel leave Flash unchanged\n" << std::flush;
     }
     confirmation();
     // The OS-world switch may replace the SDK XYRAM contents. Re-arm only

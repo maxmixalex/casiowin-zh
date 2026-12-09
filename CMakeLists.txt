@@ -64,6 +64,7 @@ if(FXSDK_PLATFORM STREQUAL "fx")
     option(CSW_BUILD_INSTALLER_CANDIDATE "Build opt-in guarded device candidate (not released)" OFF)
     function(csw_product target output name definition)
         add_executable(${target} installer/src/calculator.cpp installer/src/device_ui.cpp
+            installer/src/os_version.S
             installer/ram/probe.cpp installer/ram/probe_call.S installer/ram/worker.cpp ${ARGN})
         target_compile_definitions(${target} PRIVATE CSW_PRODUCT_UI=1 ${definition}=1)
         target_include_directories(${target} PRIVATE installer/assets)

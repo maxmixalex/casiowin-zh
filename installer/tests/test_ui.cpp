@@ -10,7 +10,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <limits>
 #include <string>
 #include <string_view>
 
@@ -50,7 +49,7 @@ void check_keys(unsigned enabled) {
     }
 }
 
-enum class Footer { keys, passive, warning, restart };
+enum class Footer { keys, passive, warning, restart, install, uninstall, exit };
 
 int text_width(std::u32string_view value) {
     int result = 0;
@@ -91,7 +90,10 @@ unsigned row_bits(char32_t ch, int row) {
             {U'A', {14, 17, 17, 31, 17, 17, 17}}, {U'B', {30, 17, 17, 30, 17, 17, 30}},
             {U'E', {31, 16, 16, 30, 16, 16, 31}}, {U'H', {17, 17, 17, 31, 17, 17, 17}},
             {U'R', {30, 17, 17, 30, 20, 18, 17}}, {U'S', {15, 16, 16, 14, 1, 1, 30}},
-            {U'T', {31, 4, 4, 4, 4, 4, 4}},
+            {U'T', {31, 4, 4, 4, 4, 4, 4}},       {U'X', {17, 17, 10, 4, 10, 17, 17}},
+            {U'[', {14, 8, 8, 8, 8, 8, 14}},      {U']', {14, 2, 2, 2, 2, 2, 14}},
+            {U'P', {30, 17, 17, 30, 16, 16, 16}}, {U'U', {17, 17, 17, 17, 17, 17, 14}},
+            {U'I', {14, 4, 4, 4, 4, 4, 14}},
         };
         for (const auto& glyph : latin) {
             if (glyph.ch == ch) {
@@ -158,13 +160,22 @@ void capture(std::string_view name, unsigned enabled = 0, Footer footer = Footer
         require(enabled == 0, "Passive footer cannot advertise keys");
         switch (footer) {
         case Footer::passive:
-            check_instruction(U"请勿断电", false);
+            check_instruction(U"请勿断电或重启", false);
             break;
         case Footer::warning:
             check_instruction(U"请勿断电或重启", true);
             break;
         case Footer::restart:
             check_instruction(U"按机背 RESTART", true);
+            break;
+        case Footer::install:
+            check_instruction(U"按 [EXE] 以安装", false);
+            break;
+        case Footer::uninstall:
+            check_instruction(U"按 [EXE] 以卸载", false);
+            break;
+        case Footer::exit:
+            check_instruction(U"按 [EXIT] 退出", false);
             break;
         case Footer::keys:
             break;
@@ -217,20 +228,45 @@ void check_progress(unsigned sector, unsigned pages) {
     }
 }
 
-void check_home(csw::Mode mode) {
-    // No chip pins outside the solid brand mark.
+enum class StatusMark { yes, no, empty };
+
+void check_status(int y, StatusMark mark) {
+    constexpr std::array<int, 7> check_rows{3, 4, 5, 4, 3, 2, 1};
+    for (int dx = 0; dx < 7; ++dx) {
+        for (int dy = 0; dy < 7; ++dy) {
+            const bool ink = mark == StatusMark::yes ? dy == check_rows[static_cast<std::size_t>(dx)]
+                             : mark == StatusMark::no ? dx == dy || dx + dy == 6
+                                                      : ((dy == 0 || dy == 6) && dx > 0 && dx < 6) ||
+                                                            ((dx == 0 || dx == 6) && dy > 0 && dy < 6);
+            require(at(117 + dx, y + dy) == static_cast<unsigned>(ink), "Status icon mismatch");
+        }
+    }
+}
+
+void check_centered(int y, std::u32string_view value) {
+    check_text((width - text_width(value) + 1) / 2, y, value);
+}
+
+void check_home(csw::Mode mode, bool sh3, bool supported, std::u32string_view version) {
     for (int y = 4; y < 20; ++y) {
         for (int x = 0; x < 24; ++x) {
             const bool ink = x >= 4 && x <= 19 && !text_ink(U"中", x - 9, y - 9);
             require(at(x, y) == static_cast<unsigned>(ink), "Home logo raster mismatch");
         }
     }
-    check_right(26, mode == csw::Mode::unknown ? U"未知" : U"02.05.0201");
-    check_right(35, U"SH7305");
-    const auto status = mode == csw::Mode::stock       ? U"未安装"
-                        : mode == csw::Mode::localized ? U"已安装"
-                                                       : U"未知";
-    check_right(44, status);
+    const std::u32string_view arch = sh3 ? U"SH3" : U"SH4A";
+    const std::u32string_view status = mode == csw::Mode::stock       ? U"未安装"
+                                       : mode == csw::Mode::localized ? U"已安装"
+                                                                      : U"未知";
+    check_text(26, 4, U"简体中文");
+    check_text(26, 14, U"安装工具");
+    check_text(112 - text_width(version), 26, version);
+    check_text(112 - text_width(arch), 35, arch);
+    check_text(112 - text_width(status), 44, status);
+    check_status(26, mode == csw::Mode::unknown ? StatusMark::no : StatusMark::yes);
+    check_status(35, supported ? StatusMark::yes : StatusMark::no);
+    check_status(44, mode == csw::Mode::stock ? StatusMark::empty
+                       : mode == csw::Mode::localized ? StatusMark::yes : StatusMark::no);
 }
 
 } // namespace
@@ -266,50 +302,42 @@ int main(int argc, char** argv) {
         output = argv[1];
         std::filesystem::create_directories(output);
     }
-    home(false, Mode::stock);
-    check_home(Mode::stock);
-    capture("home", 0x23);
-    home(false, Mode::localized);
-    check_home(Mode::localized);
-    capture("home-installed", 0x23);
-    home(false, Mode::unknown);
-    check_home(Mode::unknown);
-    capture("home-unknown", 0x22);
-    home(true, Mode::stock);
-    check_home(Mode::stock);
-    capture("home-test", 0x23);
-    checking(CheckStage::identity);
-    capture("check-identity");
-    checking(CheckStage::files);
-    capture("check-files");
-    checking(CheckStage::simulation);
-    capture("check-simulation");
-    checking(CheckStage::recheck);
-    capture("check-again");
-    csw::RuntimePlan example;
-    constexpr std::array<std::uint32_t, 5> changed{47084, 22, 13, 49, 4};
-    for (std::size_t i = 0; i < changed.size(); ++i) {
-        example.sectors[i].changed = changed[i];
-        example.sectors[i].erase = i != 0;
-    }
-    const auto install = summarize(example);
-    require(install.changed_bytes == 47172 && install.erase_count == 4, "Plan summary");
-    example.sectors[0].erase = true;
-    const auto restore = summarize(example);
-    require(restore.changed_bytes == 47172 && restore.erase_count == 5, "Restore summary");
-    for (auto mode : {Mode::stock, Mode::localized}) {
-        const auto summary = mode == Mode::stock ? install : restore;
-        const std::string suffix = mode == Mode::stock ? "-install" : "-restore";
-        checked(mode, summary);
-        check_counter(29, "47172 B");
-        check_counter(40, "5");
-        capture("checked" + suffix, 0x23);
-        for (bool virtual_only : {false, true}) {
-            confirm(mode, virtual_only, summary);
-            check_counter(18, "47172 B");
-            check_counter(28, "5");
-            capture("confirm" + suffix + (virtual_only ? "-test" : ""), 0x21);
+    home(false, Mode::stock, false, true, {0x02, 0x05, 0x0201, true});
+    check_home(Mode::stock, false, true, U"02.05.0201");
+    capture("home", 0, Footer::install);
+    home(false, Mode::localized, false, true, {});
+    check_home(Mode::localized, false, true, U"02.05.0201");
+    capture("home-installed", 0, Footer::uninstall);
+    home(false, Mode::unknown, false, true, {0x02, 0x05, 0x0201, true});
+    check_home(Mode::unknown, false, true, U"02.05.0201");
+    capture("home-unknown", 0, Footer::exit);
+    home(false, Mode::unknown, true, false, {0x02, 0x04, 0x0000, true});
+    check_home(Mode::unknown, true, false, U"02.04.0000");
+    capture("home-sh3", 0, Footer::exit);
+    home(false, Mode::unknown, false, false, {0x02, 0xfa, 0, true});
+    check_home(Mode::unknown, false, false, U"未知");
+    capture("home-unsupported", 0, Footer::exit);
+    home(true, Mode::stock, false, true, {});
+    check_home(Mode::stock, false, true, U"02.05.0201");
+    capture("home-test", 0, Footer::install);
+    for (unsigned i = 0; i < 4; ++i) {
+        checking(i);
+        constexpr std::u32string_view label = U"预检中...";
+        const int x = (width - text_width(label) + 1) / 2;
+        check_text(x, 44, label.substr(0, 3 + i));
+        for (int dx = text_width(label.substr(0, 3 + i)); dx < text_width(label); ++dx) {
+            for (int y = 44; y < 51; ++y) {
+                require(at(x + dx, y) == 0, "Unexpected animation dot");
+            }
         }
+        capture("preflight-" + std::to_string(i));
+    }
+    for (auto mode : {Mode::stock, Mode::localized}) {
+        const std::string suffix = mode == Mode::stock ? "-install" : "-uninstall";
+        checked(mode);
+        check_centered(28, mode == Mode::stock ? U"准备安装中文补丁" : U"准备卸载中文补丁");
+        check_centered(40, U"请勿断电或重启");
+        capture("checked" + suffix, 0x21);
         for (unsigned sector = 0; sector < 5; ++sector) {
             progress(mode, sector, 0, true);
             check_progress(sector, 0);
@@ -319,11 +347,9 @@ int main(int argc, char** argv) {
                 progress(mode, sector, page);
                 check_progress(sector, page);
                 check_phase(1);
-                check_counter(36, std::to_string(page * csw::ram::page_size) + "/65536 B");
-                std::u32string label = U"区 ";
-                label += U'0' + sector + 1;
-                label += U"/5";
-                check_text(4, 36, label);
+                check_counter(36, std::to_string((sector * csw::ram::page_count + page) *
+                                                  csw::ram::page_size) + "/327680 B");
+                check_text(4, 36, U"写入中");
                 capture("progress" + suffix + "-" + std::to_string(sector) + "-" +
                             std::to_string(page),
                         0, Footer::passive);
@@ -332,29 +358,23 @@ int main(int argc, char** argv) {
         verifying(mode);
         check_progress(5, 0);
         check_phase(2);
+        check_centered(36, U"校验系统完整性");
         capture("verifying" + suffix, 0, Footer::passive);
         finished(mode, true);
         capture("success" + suffix, 0, Footer::restart);
         finished(mode, false);
         capture("failed" + suffix, 0, Footer::warning);
     }
-    checked(Mode::stock, {});
-    check_counter(29, "0 B");
-    check_counter(40, "5");
-    capture("checked-zero", 0x23);
-    checked(Mode::localized, {std::numeric_limits<std::uint32_t>::max(), 5});
-    check_counter(29, "4294967295 B");
-    check_counter(40, "5");
-    capture("checked-max", 0x23);
     for (auto error : {Error::io, Error::firmware, Error::resource, Error::packet, Error::source,
                        Error::target}) {
         rejected(error);
-        capture("rejected-" + std::to_string(static_cast<int>(error)), 0x22);
+        check_text(25, 7, U"检查失败");
+        capture("rejected-" + std::to_string(static_cast<int>(error)), 0x20);
     }
     unsupported();
     capture("unsupported", 0x20);
     unarmed();
-    capture("unarmed", 0x22);
+    capture("unarmed", 0x20);
     hardware_rejected();
     capture("hardware-rejected", 0x20);
     std::cout << "All installer UI layouts and progress states passed\n";

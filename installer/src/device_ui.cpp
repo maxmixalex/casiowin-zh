@@ -43,7 +43,8 @@ constexpr LatinGlyph latin[] = {
     {U'-', {0, 0, 0, 14, 0, 0, 0}},       {U'.', {0, 0, 0, 0, 0, 4, 4}},
     {U'/', {1, 1, 2, 4, 8, 16, 16}},      {U'_', {0, 0, 0, 0, 0, 0, 31}},
     {U'R', {30, 17, 17, 30, 20, 18, 17}}, {U'K', {17, 18, 20, 24, 20, 18, 17}},
-    {U'T', {31, 4, 4, 4, 4, 4, 4}},
+    {U'T', {31, 4, 4, 4, 4, 4, 4}},       {U'X', {17, 17, 10, 4, 10, 17, 17}},
+    {U'[', {14, 8, 8, 8, 8, 8, 14}},      {U']', {14, 2, 2, 2, 2, 2, 14}},
 };
 
 int width(std::u32string_view value) {
@@ -117,30 +118,8 @@ void right(int y, std::u32string_view value) {
     text(124 - width(value), y, value);
 }
 
-void field(int y, std::u32string_view name, std::u32string_view value) {
-    text(4, y, name);
-    right(y, value);
-}
-
 void divider(int y) {
     drect(4, y, 123, y, C_BLACK);
-}
-
-// Decimal formatting uses a fixed local buffer; no allocator or OS calls.
-void changed_field(int y, std::uint32_t changed) {
-    std::array<char32_t, 12> buffer{};
-    auto pos = buffer.size();
-    buffer[--pos] = U'B';
-    buffer[--pos] = U' ';
-    do {
-        buffer[--pos] = U'0' + changed % 10u;
-        changed /= 10u;
-    } while (changed != 0);
-    field(y, U"改动", {buffer.data() + pos, buffer.size() - pos});
-}
-
-void sector_field(int y) {
-    field(y, U"写入区", U"5");
 }
 
 void outline(int x, int y, int w, int h) {
@@ -223,21 +202,44 @@ void key(unsigned index, std::u32string_view value) {
     text(x + (w - width(value) + 1) / 2, footer_y + 1, value, C_WHITE);
 }
 
-void home_keys(Mode mode) {
-    if (mode != Mode::unknown) {
-        key(0, mode == Mode::stock ? U"安装" : U"还原");
+void status_icon(int x, int y, bool compatible) {
+    if (compatible) {
+        checkmark(x, y + 1, C_BLACK);
+    } else {
+        for (int i = 0; i < 7; ++i) {
+            dpixel(x + i, y + i, C_BLACK);
+            dpixel(x + 6 - i, y + i, C_BLACK);
+        }
     }
-    key(1, U"检查");
-    key(5, U"退出");
 }
 
-void retry_keys() {
-    key(1, U"重试");
-    key(5, U"退出");
+void status_field(int y, std::u32string_view label, std::u32string_view value, bool compatible) {
+    text(4, y, label);
+    text(112 - width(value), y, value);
+    status_icon(117, y, compatible);
+}
+
+void magnifier() {
+    // Two-pixel stroke, drawn at native LCD resolution.
+    for (int y = -10; y <= 10; ++y) {
+        for (int x = -10; x <= 10; ++x) {
+            const int radius = x * x + y * y;
+            if (radius >= 72 && radius <= 108) {
+                dpixel(61 + x, 19 + y, C_BLACK);
+            }
+        }
+    }
+    for (int i = 0; i < 9; ++i) {
+        drect(68 + i, 26 + i, 70 + i, 28 + i, C_BLACK);
+    }
+}
+
+void failure_title() {
+    error_title(U"检查失败");
 }
 
 std::u32string_view action(Mode mode) {
-    return mode == Mode::stock ? U"安装中文" : U"还原原版";
+    return mode == Mode::stock ? U"安装中文" : U"卸载中文";
 }
 
 void progress_bar(unsigned sector, unsigned pages) {
@@ -257,18 +259,19 @@ void progress_bar(unsigned sector, unsigned pages) {
 }
 
 void page_counter(unsigned sector, unsigned pages, bool preparing) {
-    const std::array<char32_t, 5> label{U'区', U' ', U'0' + std::min(sector + 1, sector_count),
-                                        U'/', U'5'};
-    text(4, 36, {label.data(), label.size()});
+    text(4, 36, U"写入中");
     if (preparing) {
         right(36, U"准备中");
         return;
     }
-    std::array<char32_t, 15> value{};
-    constexpr std::u32string_view suffix = U"/65536 B";
+    // Aggregate verified bytes, not the number of NOR programming commands.
+    // Include unchanged pages after their readback, and never reset at a sector boundary.
+    std::array<char32_t, 16> value{};
+    constexpr std::u32string_view suffix = U"/327680 B";
     auto pos = value.size() - suffix.size();
     std::copy(suffix.begin(), suffix.end(), value.begin() + static_cast<std::ptrdiff_t>(pos));
-    auto bytes = std::min<unsigned>(pages, ram::page_count) * ram::page_size;
+    auto bytes = (std::min(sector, sector_count) * ram::page_count +
+                  std::min<unsigned>(pages, ram::page_count)) * ram::page_size;
     do {
         value[--pos] = U'0' + bytes % 10u;
         bytes /= 10u;
@@ -278,71 +281,70 @@ void page_counter(unsigned sector, unsigned pages, bool preparing) {
 
 } // namespace
 
-void home(bool virtual_only, Mode mode) {
+void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVersion version) {
     dclear(C_WHITE);
     brand();
-    text(26, 4, U"CASIOWIN");
-    text(26, 14, U"简体中文");
+    text(26, 4, U"简体中文");
+    text(26, 14, U"安装工具");
     if (virtual_only) {
         right(14, U"模拟");
     }
     divider(23);
-    field(26, U"OS", mode == Mode::unknown ? U"未知" : U"02.05.0201");
-    field(35, U"处理器", U"SH7305");
+    // Known endpoint hashes establish the exact version even if a read-only
+    // query failed; unknown endpoints may report a version but are not admitted.
+    if (mode != Mode::unknown) {
+        version = {0x02, 0x05, 0x0201, true};
+    }
+    std::array<char32_t, 10> number{};
+    const auto digit = [&version](unsigned value) {
+        if (value > 9) {
+            version.valid = false;
+        }
+        return U'0' + value;
+    };
+    number = {digit(version.major >> 4u), digit(version.major & 15u), U'.',
+              digit(version.minor >> 4u), digit(version.minor & 15u), U'.',
+              digit(version.release >> 12u), digit((version.release >> 8u) & 15u),
+              digit((version.release >> 4u) & 15u), digit(version.release & 15u)};
+    status_field(26, U"OS", version.valid ? std::u32string_view(number.data(), number.size())
+                                         : U"未知",
+                 mode != Mode::unknown);
+    status_field(35, U"CPU", sh3 ? U"SH3" : U"SH4A", hardware_supported);
     const auto status = mode == Mode::stock       ? U"未安装"
                         : mode == Mode::localized ? U"已安装"
                                                   : U"未知";
-    field(44, U"状态", status);
-    home_keys(mode);
-    dupdate();
-}
-
-void checking(CheckStage stage) {
-    dclear(C_WHITE);
-    if (stage == CheckStage::identity) {
-        brand();
-        text(26, 9, U"CASIOWIN");
-        divider(23);
-        centered(36, U"检查系统");
-        dupdate();
-        return;
+    text(4, 44, U"状态");
+    text(112 - width(status), 44, status);
+    if (mode == Mode::stock) {
+        outline(117, 44, 7, 7);
+    } else {
+        status_icon(117, 44, mode == Mode::localized);
     }
-    text(4, 4, stage == CheckStage::recheck ? U"再次检查" : U"检查中");
-    const bool simulation = stage == CheckStage::simulation;
-    divider(14);
-    step(9, 23, simulation ? 2u : 1u);
-    text(21, 24, U"系统与备份");
-    step(9, 37, simulation ? 1u : 0u);
-    text(21, 38, U"模拟写入");
+    centered(56, !hardware_supported || mode == Mode::unknown ? U"按 [EXIT] 退出"
+                  : mode == Mode::stock                     ? U"按 [EXE] 以安装"
+                                                            : U"按 [EXE] 以卸载");
     dupdate();
 }
 
-void confirm(Mode mode, bool virtual_only, PlanSummary summary) {
+void checking(unsigned frame) {
     dclear(C_WHITE);
-    text(4, 4, action(mode));
-    divider(14);
-    changed_field(18, summary.changed_bytes);
-    sector_field(28);
-    warning(4, 38);
-    text(24, 38, virtual_only ? U"仅供模拟测试" : U"确认电量充足");
-    text(24, 46, U"请勿断电或重启");
+    magnifier();
+    constexpr std::u32string_view label = U"预检中...";
+    // Keep the text anchor fixed while the ellipsis advances.
+    text((screen_width - width(label) + 1) / 2, 44, label.substr(0, 3u + frame % 4u));
+    dupdate();
+}
+
+void checked(Mode mode) {
+    dclear(C_WHITE);
+    outline(5, 4, 15, 13);
+    checkmark(9, 8, C_BLACK);
+    text(25, 7, U"检查通过");
+    divider(20);
+    centered(28, mode == Mode::stock ? U"准备安装中文补丁" : U"准备卸载中文补丁");
+    centered(40, U"请勿断电或重启");
     key(0, U"确认");
     key(5, U"取消");
-    dupdate();
-}
-
-void checked(Mode mode, PlanSummary summary) {
-    dclear(C_WHITE);
-    checkmark(5, 5, C_BLACK);
-    text(17, 4, U"检查通过");
-    right(4, mode == Mode::stock ? U"未安装" : U"已安装");
-    divider(14);
-    field(18, U"OS", U"02.05.0201");
-    changed_field(29, summary.changed_bytes);
-    sector_field(40);
-    key(0, mode == Mode::stock ? U"安装" : U"还原");
-    key(1, U"检查");
-    key(5, U"退出");
     dupdate();
 }
 
@@ -352,7 +354,7 @@ void progress(Mode mode, unsigned sector, unsigned completed_pages, bool prepari
     phase(1);
     page_counter(sector, completed_pages, preparing);
     progress_bar(sector, completed_pages);
-    centered(56, U"请勿断电");
+    centered(56, U"请勿断电或重启");
     dupdate();
 }
 
@@ -360,9 +362,9 @@ void verifying(Mode mode) {
     dclear(C_WHITE);
     text(4, 3, action(mode));
     phase(2);
-    centered(36, U"系统完整性");
+    centered(36, U"校验系统完整性");
     progress_bar(sector_count, 0);
-    centered(56, U"请勿断电");
+    centered(56, U"请勿断电或重启");
     dupdate();
 }
 
@@ -376,7 +378,7 @@ void finished(Mode mode, bool success) {
         for (int i = 0; i < 7; ++i) {
             drect(62 + i, 13 - i, 62 + i, 14 - i, C_BLACK);
         }
-        centered(24, mode == Mode::stock ? U"安装完成" : U"还原完成");
+        centered(24, mode == Mode::stock ? U"安装完成" : U"卸载完成");
         centered(34, U"系统校验通过");
         if (mode == Mode::stock) {
             centered(45, U"重启后选择中文");
@@ -393,58 +395,58 @@ void finished(Mode mode, bool success) {
 
 void rejected(Error error) {
     dclear(C_WHITE);
+    failure_title();
     switch (error) {
     case Error::firmware:
-        error_title(U"系统不匹配");
-        centered(30, U"仅支持 02.05.0201");
+        centered(28, U"系统不匹配");
+        centered(40, U"仅支持 02.05.0201");
         break;
     case Error::resource:
-        error_title(U"语言文件不匹配");
-        centered(24, U"ZH_CN.G1L");
-        centered(34, U"ZH_MENU.G1N");
-        centered(46, U"请重新复制");
+        centered(24, U"语言文件不匹配");
+        centered(34, U"ZH_CN.G1L");
+        centered(44, U"ZH_MENU.G1N");
         break;
     case Error::io:
-        error_title(U"文件读取错误");
-        centered(30, U"检查存储空间");
+        centered(28, U"文件读取错误");
+        centered(40, U"检查存储空间");
         break;
     case Error::source:
-        error_title(U"备份不匹配");
-        centered(26, U"ZH_PAGE.BIN");
-        centered(40, U"重新准备备份");
+        centered(28, U"备份不匹配");
+        centered(40, U"ZH_PAGE.BIN");
         break;
     default:
-        error_title(U"备份校验失败");
-        centered(26, U"ZH_PAGE.BIN");
-        centered(40, U"重新准备备份");
+        centered(28, U"备份校验失败");
+        centered(40, U"ZH_PAGE.BIN");
         break;
     }
-    retry_keys();
+    key(5, U"返回");
     dupdate();
 }
 
 void unsupported() {
     dclear(C_WHITE);
-    error_title(U"不支持本机");
-    centered(30, U"机型不匹配");
-    key(5, U"退出");
+    failure_title();
+    centered(28, U"不支持本机");
+    centered(40, U"机型不匹配");
+    key(5, U"返回");
     dupdate();
 }
 
 void unarmed() {
     dclear(C_WHITE);
-    error_title(U"写入未启用");
-    centered(30, U"仅供模拟测试");
-    key(1, U"检查");
-    key(5, U"退出");
+    failure_title();
+    centered(28, U"写入未启用");
+    centered(40, U"仅供模拟测试");
+    key(5, U"返回");
     dupdate();
 }
 
 void hardware_rejected() {
     dclear(C_WHITE);
-    error_title(U"本机检查失败");
-    centered(30, U"芯片或看门狗");
-    key(5, U"退出");
+    failure_title();
+    centered(28, U"本机检查失败");
+    centered(40, U"芯片或看门狗");
+    key(5, U"返回");
     dupdate();
 }
 } // namespace csw::ui

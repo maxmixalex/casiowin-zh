@@ -1141,3 +1141,35 @@ invalid terminal cursor, full-sector precheck and final verification. The
 owned-ROM product harness checks the detected mode, every page handoff, restored
 CPU and NOR context and actual LCD changes. The UI candidate still requires
 fresh cross-compilation, guest testing, and separate physical-device admission.
+
+
+### Status-first installer workflow
+
+HOME uses a read-only GlibGetOSVersionInfo (syscall 0x15) query in the original
+OS world on recognized CASIOWIN calculator families. The version fields are
+BCD digits; failed or malformed queries display unknown, while exact known
+firmware fingerprints can supply the audited version. The OS compatibility
+mark is derived from the complete digest, not the displayed version. CPU
+status reports SH3/SH4A with the existing narrow hardware admission gate.
+The product uses EXE to start preflight; the read-only check result is the
+only confirmation screen, and F1 confirms while F6/EXIT cancels. Failure
+returns to HOME, where a fresh EXE is required. The product input path uses
+getkey_opt(GETKEY_NONE, nullptr), not the default OS MENU/feature handlers;
+queued events are cleared before the confirmation screen. The animated
+ellipsis advances at safe preflight checkpoints (including RAM probes), not
+inside a NOR operation or a blocking OS-world file call. Progress counts
+verified bytes across all five sectors and keeps the five-segment bar.
+The immutable profile, repeated preflight, guard, NOR worker, post-write full
+firmware digest, and fail-stop semantics remain unchanged.
+
+No post-write native setting mutation or BFile deletion is introduced. G1L/G1N
+remain on storage after uninstall, and the message/menu language selections
+remain separate native settings. Restore English before uninstall and keep
+the backup; cleanup is manual after verified restore and RESTART.
+
+The new host raster tests cover HOME status/compatibility icons (including a
+matching version with an unknown digest), four preflight animation frames,
+confirmation and failure screens, cumulative page progress, and restart
+footer. The external SDK harness now exercises EXE, MENU rejection, cancel,
+failed-preflight gating, and both complete paged transitions. Host compilation
+of the harness is not proof of SH4 execution.

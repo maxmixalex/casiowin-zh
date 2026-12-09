@@ -17,16 +17,17 @@ No input method, BASIC encoding extension or emulator is bundled.
 
 ## Installer candidate and local package
 
-The optional SDK-built `ZHINST.G1A` restores the Chinese installation/removal
-workflow (F1 install/restore, explicit confirmation, F2 check, EXIT cancel).
-The headerless home screen identifies the running firmware by its full digest
-and the supported SH7305 processor; unknown firmware never appears as stock.
-The confirmation screen shows changed bytes and affected firmware regions,
-without technical NOR/SHA labels. A three-stage rail and five-segment bar show
-verified 4 KiB pages, with the active sector and byte position visible together.
-The completion band explicitly requests the rear RESTART button, not OFF/ON.
-Stock-style 19×8-pixel Fn labels retain the 21-pixel pitch; error screens retain specific recovery guidance. It uses the
-previous narrow Macronix CFI/JEDEC, sector-protection and watchdog policy.
+The optional SDK-built `ZHINST.G1A` provides the Chinese patch installation/removal
+workflow: press EXE on the status screen, then F1 on the single successful
+preflight confirmation screen (F6/EXIT cancels). HOME reports the read-only OS
+version, SH3/SH4A architecture and exact fingerprint-based patch state with
+status icons. A matching version number alone is not an admission check.
+The three-stage rail and five-segment bar advance after each verified 4 KiB
+page; the displayed byte count is cumulative across the five sectors, not the
+number of programmed words. The completion band explicitly requests the rear
+RESTART button, not OFF/ON. The product disables gint's automatic MENU and
+power-off dispatch. The narrow Macronix CFI/JEDEC, sector-protection and
+watchdog policy is unchanged.
 Physical-device admission is still pending: this candidate is not a release.
 `ZHUI.G1A` is the harness-armed virtual UI variant, and the default `ZHCHK.G1A`
 remains read-only.
@@ -37,7 +38,19 @@ and sector backup. The product consumes `ZH_PAGE.BIN` directly, so it does not
 need `ZH_PATCH.BIN` on the device. Keep `backup/` on the computer. Do not deploy
 candidate builds to hardware until device-specific validation is completed.
 
-For emulator testing, import the four files in `device/` together. F1 detects whether to install or uninstall, then asks for confirmation; F2 only checks, and F6 or EXIT cancels. Failed checks require F2 retry before starting; unsupported hardware permits exit only. Cold-restart only after the verified success screen; keep power and backups on failure. The original SYSTEM → LANG menu still selects message language (Chinese-Z10) and menu language (Chinese); restore English before uninstalling. The F3–F5 developer checks are not part of the product workflow.
+For emulator testing, import the four files in `device/` together. EXE starts
+read-only preflight; only a new F1 at the successful preflight screen confirms
+writing. F6 or EXIT returns to HOME, and EXIT on HOME quits. Failed preflight
+returns to HOME without writing. Cold-restart only after the verified success
+screen; keep power and backups on a write failure. The original SYSTEM → LANG
+menu still selects message language (Chinese-Z10) and menu language (Chinese);
+restore English before uninstalling. The uninstaller restores only the audited
+firmware sectors and leaves `ZH_CN.G1L`, `ZH_MENU.G1N`, `ZH_PAGE.BIN` and all
+other storage files intact. Remove the two language files manually after a
+verified restore and restart if no longer wanted; keep the recovery archive
+and off-device backup. The installer intentionally does not call native settings
+or filesystem write APIs after altering the running OS. The F2–F5 developer
+checks are not part of the product workflow.
 
 ## Compile localization and rehearse the installation
 

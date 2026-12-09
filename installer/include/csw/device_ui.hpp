@@ -4,25 +4,18 @@
 #include "csw/runtime.hpp"
 
 namespace csw::ui {
-struct PlanSummary {
-    std::uint32_t changed_bytes{};
-    unsigned erase_count{};
+// A verified firmware digest determines OS compatibility and patch state;
+// architecture and device admission are independent checks.
+struct OsVersion {
+    std::uint8_t major{};
+    std::uint8_t minor{};
+    std::uint16_t release{};
+    bool valid{};
 };
-
-[[nodiscard]] constexpr PlanSummary summarize(const RuntimePlan& plan) {
-    PlanSummary summary;
-    for (const auto& sector : plan.sectors) {
-        summary.changed_bytes += sector.changed;
-        summary.erase_count += static_cast<unsigned>(sector.erase);
-    }
-    return summary;
-}
-
-void home(bool virtual_only, Mode mode);
-enum class CheckStage { identity, files, simulation, recheck };
-void checking(CheckStage stage);
-void confirm(Mode mode, bool virtual_only, PlanSummary summary);
-void checked(Mode mode, PlanSummary summary);
+void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVersion version);
+// Advance the ellipsis only from the ordinary UI context, never an ISR or OS world.
+void checking(unsigned frame);
+void checked(Mode mode);
 // completed_pages is measured in pages actually read back successfully.
 void progress(Mode mode, unsigned sector, unsigned completed_pages, bool preparing = false);
 void verifying(Mode mode);

@@ -1,0 +1,210 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Exact labels at the native four-pixel grid-mini entry.
+
+Only the audited graph-status and statistics subname calls are eligible.
+The normal mini renderer, formula text and all other callers are untouched.
+"""
+
+import struct
+from pathlib import Path
+
+from casiowin_zh.assembler import Assembler
+from casiowin_zh.catalog import LOCALE, Glyph, encode_text, read_tsv, text_width
+from casiowin_zh.renderer import BASE, PRINT, guard
+
+GRID_MINI = 0x14C408
+GRID_MINI_CODE = 0x225A30
+GRID_MINI_CODE_LIMIT = 0xD0
+GRID_MINI_SUPPORT = 0x225840
+GRID_MINI_SUPPORT_LIMIT = 0xC0
+GRID_MINI_DRAW = 0x2258C0
+GRID_MINI_STOCK = 0x2258E0
+GRID_MINI_TABLE = 0x225270
+GRID_MINI_TABLE_LIMIT = 0x90
+GRID_RECORD = struct.Struct(">IBBBBII")
+GRAPH_CALLER = 0x8013592A
+STAT_CALLER = 0x8018687E
+GRAPH_SOURCES = frozenset(
+    {b"  ROOT\0", b"  MAX\0", b" MIN\0", b"Y-ICPT\0", b" ISECT\0", b" Y-CAL\0", b" X-CAL\0"}
+)
+GRID_SITES = frozenset(
+    {(GRAPH_CALLER, 27, 7, 0x10, text) for text in GRAPH_SOURCES}
+    | {(STAT_CALLER, 1, 2, 0x20, b"SUB\0")}
+)
+
+
+def compile_grid_mini(
+    glyphs: dict[str, Glyph], base: int, path: Path = LOCALE / "grid-mini-labels.tsv"
+) -> tuple[bytes, bytes, int]:
+    records, pool = bytearray(), bytearray()
+    seen: set[tuple[int, int, int, int, bytes]] = set()
+
+    def intern(data: bytes) -> int:
+        offset = pool.find(data)
+        if offset < 0:
+            offset = len(pool)
+            pool.extend(data)
+        return base + offset
+
+    for row in read_tsv(path, ["caller", "x", "y", "mode", "source_hex", "translation"]):
+        caller, x, y, mode = (
+            int(row["caller"], 16),
+            int(row["x"]),
+            int(row["y"]),
+            int(row["mode"], 16),
+        )
+        source = bytes.fromhex(row["source_hex"])
+        site = (caller, x, y, mode, source)
+        if site not in GRID_SITES or site in seen:
+            raise ValueError("Invalid or duplicate grid-mini label site")
+        seen.add(site)
+        # Graph statuses occupy the last six mini cells. SUB has three cells
+        # before the first statistics-list column; preserve its vertical line.
+        left, right = (104, 128) if caller == GRAPH_CALLER else (0, 12)
+        text = row["translation"]
+        draw_x = right - text_width(text)
+        if not text or draw_x < left:
+            raise ValueError("Grid-mini label exceeds its audited field")
+        records.extend(
+            GRID_RECORD.pack(
+                caller,
+                x,
+                y,
+                mode,
+                draw_x,
+                intern(source),
+                intern(encode_text(text, glyphs, context=True)),
+            )
+        )
+    if seen != GRID_SITES:
+        raise ValueError("Incomplete grid-mini label catalog")
+    records.extend(bytes(GRID_RECORD.size))
+    if len(records) > GRID_MINI_TABLE_LIMIT:
+        raise ValueError("Grid-mini label table exceeds its allocation")
+    return bytes(records), bytes(pool), len(seen)
+
+
+def grid_mini_support(table_len: int) -> bytes:
+    """Guard and stock/draw continuations in the existing blank menu gap."""
+    a = Assembler(BASE + GRID_MINI_SUPPORT)
+    guard(a, table_len, "stock")
+    a.op(0xE001)
+    a.op(0x000B)
+    a.op(0x0009)
+    a.label("stock")
+    a.op(0xE000)
+    a.op(0x000B)
+    a.op(0x0009)
+    code = a.finish()
+    draw_offset = GRID_MINI_DRAW - GRID_MINI_SUPPORT
+    if len(code) > draw_offset:
+        raise ValueError("Grid-mini guard exceeds its slot")
+    # PRINT receives pixel coordinates and returns the next pixel column.
+    # Reuse the native grid-mini return conversion and its saved stack layout.
+    a = Assembler(BASE + GRID_MINI_DRAW)
+    a.op(0x4F22)
+    a.op(0x2F76)
+    a.lit(0, PRINT)
+    a.op(0x400B)
+    a.op(0xE700)
+    a.lit(0, BASE + GRID_MINI + 18)
+    a.op(0x402B)
+    a.op(0x0009)
+    draw = a.finish()
+    if len(draw) > GRID_MINI_STOCK - GRID_MINI_DRAW:
+        raise ValueError("Grid-mini draw continuation exceeds its slot")
+    # Reproduce the six overwritten instructions, including the original
+    # PR/mode stack frame, then resume the stock grid-mini routine.
+    a = Assembler(BASE + GRID_MINI_STOCK)
+    for op in (0x4F22, 0x2F76, 0x4508, 0x4500, 0x4408, 0x75FA):
+        a.op(op)
+    a.lit(0, BASE + GRID_MINI + 12)
+    a.op(0x402B)
+    a.op(0x0009)
+    stock = a.finish()
+    result = code.ljust(draw_offset, b"\xff") + draw
+    result = result.ljust(GRID_MINI_STOCK - GRID_MINI_SUPPORT, b"\xff") + stock
+    if len(result) > GRID_MINI_SUPPORT_LIMIT:
+        raise ValueError("Grid-mini support exceeds its slot")
+    return result
+
+
+def grid_mini_code() -> bytes:
+    """Fast caller gate, exact field/text match, original fallback."""
+    a = Assembler(BASE + GRID_MINI_CODE)
+    emit, literal, branch, label = a.op, a.lit, a.branch, a.label
+    emit(0x022A)  # sts pr,r2
+    literal(0, GRAPH_CALLER)
+    emit(0x3200)
+    branch("bt", "enter")
+    literal(0, STAT_CALLER)
+    emit(0x3200)
+    branch("bf", "stock")
+    label("enter")
+    for n in range(8, 12):
+        emit(0x2F06 | n << 4)
+    emit(0x4F22)
+    emit(0x6823)
+    literal(0, BASE + GRID_MINI_SUPPORT)
+    emit(0x400B)
+    emit(0x0009)
+    emit(0x2008)
+    branch("bt", "miss")
+    emit(0x2668)
+    branch("bt", "miss")
+    literal(9, BASE + GRID_MINI_TABLE)
+    label("row")
+    emit(0x6092)
+    emit(0x2008)
+    branch("bt", "miss")
+    emit(0x3080)
+    branch("bf", "next")
+    for offset, register in ((4, 4), (5, 5), (6, 7)):
+        emit(0x8490 | offset)
+        emit(0x600C)
+        emit(0x3000 | register << 4)
+        branch("bf", "next")
+    emit(0x5A92)
+    emit(0x6B63)
+    label("compare")
+    emit(0x60A4)
+    emit(0x61B4)
+    emit(0x3010)
+    branch("bf", "next")
+    emit(0x2008)
+    branch("bf", "compare")
+    emit(0x8497)
+    emit(0x640C)
+    emit(0x4508)
+    emit(0x4500)
+    emit(0x75FA)
+    # STAT redraws the horizontal divider at y=16 after this call.
+    # Lift its full-height glyph one pixel to keep every stroke above it.
+    emit(0x6073)
+    emit(0x8820)
+    branch("bf", "draw_y_ready")
+    emit(0x75FF)
+    label("draw_y_ready")
+    emit(0x5693)
+    emit(0x4F26)
+    for n in reversed(range(8, 12)):
+        emit(0x60F6 | n << 8)
+    literal(0, BASE + GRID_MINI_DRAW)
+    emit(0x402B)
+    emit(0x0009)
+    label("next")
+    emit(0x7910)
+    branch("bra", "row")
+    emit(0x0009)
+    label("miss")
+    emit(0x4F26)
+    for n in reversed(range(8, 12)):
+        emit(0x60F6 | n << 8)
+    label("stock")
+    literal(0, BASE + GRID_MINI_STOCK)
+    emit(0x402B)
+    emit(0x0009)
+    result = a.finish()
+    if len(result) > GRID_MINI_CODE_LIMIT:
+        raise ValueError("Grid-mini dispatcher exceeds its slot")
+    return result

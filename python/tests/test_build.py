@@ -754,6 +754,7 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(recipe["glyph_record_version"], 3)
         self.assertEqual(recipe["glyph_extension_count"], 48)
         self.assertEqual(recipe["pixel_label_count"], 10)
+        self.assertEqual(recipe["grid_mini_label_count"], 8)
         self.assertEqual(recipe["raw_menu_count"], 34)
         self.assertEqual(recipe["help_document_count"], 14)
         self.assertEqual(recipe["help_line_count"], 359)

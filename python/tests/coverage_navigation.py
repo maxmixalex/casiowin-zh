@@ -44,8 +44,26 @@ def coverage_navigation() -> dict[str, tuple[str, ...]]:
     sheet_clear = (*sheet, "1", "EXE", "UP", "F3", "F3")
     table_app = ("UP", "UP", "LEFT", "EXE")
     dynamic_app = ("UP", "UP", "LEFT", "LEFT", "EXE")
-    stat_switch = ("UP", "UP", "UP", "LEFT", "LEFT", "EXE", "F1", "F4")
+    stat_app = ("UP", "UP", "UP", "LEFT", "LEFT", "EXE")
+    stat_switch = (*stat_app, "F1", "F4")
+    solve_graph = (*graph_app, "XTT", "SQUARE", "EXE", "F6", "F5")
     result: dict[str, tuple[str, ...]] = {
+        "graph-solve-root-label": (*solve_graph, "F1"),
+        "graph-solve-no-maximum": (*solve_graph, "F2"),
+        "graph-solve-min-label": (*solve_graph, "F3"),
+        "graph-solve-intercept-label": (*solve_graph, "F4"),
+        "graph-solve-no-intersection": (*solve_graph, "F5"),
+        "graph-solve-more": (*solve_graph, "F6"),
+        "graph-solve-max-label": (*graph_app, "NEG", "XTT", "SQUARE", "EXE", "F6", "F5", "F2"),
+        "graph-solve-intersection-label": (
+            *graph_app, "XTT", "SQUARE", "EXE", "XTT", "EXE", "F6", "F5", "F5"
+        ),
+        "graph-solve-y-label": (*solve_graph, "F6", "F1", "1", "EXE"),
+        "graph-solve-x-label": (*solve_graph, "F6", "F2", "1", "EXE"),
+        "stat-list-subname": stat_app,
+        "stat-list-subname-selected": (*stat_app, "UP"),
+        "stat-list-subname-next": (*stat_app, "UP", "RIGHT"),
+        "stat-list-subname-data": (*stat_app, "1", "EXE"),
         "graph-parametric": (*graph_app, "F3", "F3"),
         "graph-parametric-next": (*graph_app, "F3", "F3", "DOWN"),
         "table-parametric": (*table_app, "F3", "F3"),

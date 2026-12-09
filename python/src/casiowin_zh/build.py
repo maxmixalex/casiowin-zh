@@ -32,6 +32,18 @@ from casiowin_zh.catalog import (
     text_value,
     text_width,
 )
+from casiowin_zh.grid_mini import (
+    GRID_MINI,
+    GRID_MINI_CODE,
+    GRID_MINI_CODE_LIMIT,
+    GRID_MINI_SUPPORT,
+    GRID_MINI_SUPPORT_LIMIT,
+    GRID_MINI_TABLE,
+    GRID_MINI_TABLE_LIMIT,
+    compile_grid_mini,
+    grid_mini_code,
+    grid_mini_support,
+)
 from casiowin_zh.mini import MINI_CODE, MINI_LABEL_SITES, MINI_LIMIT, MINI_PRINT, compile_mini
 from casiowin_zh.native import (
     COUNTS,
@@ -71,11 +83,11 @@ OS_SHA256 = "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da"
 BOOT_SHA256 = "3d2d463ad7bd912e9a87b9303ad59f2ac610259273ae592996f0b288aa29a837"
 LANG_SHA256 = "627671d2c4cacf6212388fb695b60ca10114193fcbe21c04b493dd28d089f4b8"
 MENU_SHA256 = "bd20339749718bee515dc198d5480f4ec90688823c075db72f5d9e42cb071a52"
-PATCHED_FIRMWARE_SHA256 = "661adb6e19afb0aefe339ed301221beaf02fc937d7d6873f5ca42c6e6ed906a9"
+PATCHED_FIRMWARE_SHA256 = "7cec2bc2aff63c549fcc90e3817a1ced567f43ca8ce47cc21877a8a79b78e5bd"
 ALLOWED_SECTORS = frozenset({0x60000, 0x80000, 0x140000, 0x220000, 0x240000})
 
 
-MANIFEST_SHA256 = "0edc1d486600ed5cb7c39d68c67aed2bb692ac6c56709f36e3f6c812b0cc3815"
+MANIFEST_SHA256 = "e8a4137355db07dc8ed50784e50e6ce94b9ea68920f6eb3506482aaed5718b33"
 
 
 @dataclass(frozen=True)
@@ -164,6 +176,10 @@ SLOTS = {
     0x87752: 10,
     RAW_MENU_CODE: 0x500,
     0x22B000: CONTEXT_POOL_LIMIT,
+    GRID_MINI: 12,
+    GRID_MINI_CODE: GRID_MINI_CODE_LIMIT,
+    GRID_MINI_SUPPORT: GRID_MINI_SUPPORT_LIMIT,
+    GRID_MINI_TABLE: GRID_MINI_TABLE_LIMIT,
     MINI_PRINT: 12,
     MINI_CODE: MINI_LIMIT,
     0x223000: 0x200,
@@ -254,6 +270,10 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         pixel_labels, glyphs, BASE + CONTEXT_TEXT + len(pool)
     )
     pool += pixel_pool
+    grid_table, grid_pool, grid_count = compile_grid_mini(
+        glyphs, BASE + CONTEXT_TEXT + len(pool), locale / "grid-mini-labels.tsv"
+    )
+    pool += grid_pool
     date_addresses: list[int] = []
     for label in ("年", "月", "日(", ")"):
         encoded = encode_text(label, glyphs, context=True)
@@ -310,6 +330,10 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         0x87752: bytes.fromhex("d201422b0009") + struct.pack(">I", BASE + RAW_MENU_CODE),
         RAW_MENU_CODE: raw_menu_code(table_len, bytes(raw_table)),
         0x22B000: pool,
+        GRID_MINI: bytes.fromhex("d001402b00090009") + struct.pack(">I", BASE + GRID_MINI_CODE),
+        GRID_MINI_CODE: grid_mini_code(),
+        GRID_MINI_SUPPORT: grid_mini_support(table_len),
+        GRID_MINI_TABLE: grid_table,
         MINI_PRINT: bytes.fromhex("d001402b00090009") + struct.pack(">I", BASE + MINI_CODE),
         MINI_CODE: mini_code,
         0x223000: pixel_painter(
@@ -343,6 +367,7 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         glyph_extension_count=len(extension_glyphs) // 10 - 1,
         context_directory_count=len({rule.caller for rule in rules}),
         pixel_label_count=len(pixel_labels),
+        grid_mini_label_count=grid_count,
         scoped_glyph_count=sum(g.scope == "context" for g in glyphs.values()),
         two_field_rules=sum(bool(r.secondary_translation) for r in rules),
         menu_count=len(load_menus(locale / "menus.tsv")),

@@ -696,3 +696,33 @@ There are now 1,430 logical rules, 998 physical records, 364 caller groups and
 These tests do not constitute physical-device admission. Graph-analysis result
 abbreviations at the distinct native small-text entry and the list SUB header
 remain outside this revision's coverage.
+
+
+### Graph-analysis status labels and statistics subname column
+
+The independent native four-pixel grid-mini entry at 0x14C408 is now scoped
+to the two traced callers 0x8013592A and 0x8018687E. Eight source-exact
+rules include seven graph-analysis states (ROOT, MAX, MIN, Y-ICPT, ISECT,
+Y-CAL and X-CAL) and the STAT SUB header. The matcher verifies the locale,
+caller, grid coordinates, drawing mode and complete NUL-terminated source,
+including native leading spaces. Unmatched calls reconstruct the original
+six-instruction prologue and resume the original routine. Matched calls
+use the same unscaled 7x7 glyphs and the native grid return conversion.
+The graph labels occupy the last 16 pixels; the one-character subname
+header is right-aligned in its 12-pixel field and lifted one pixel above
+the divider at y=16, which otherwise clips its final raster row. Graphs,
+values, formulas, list names and the divider remain unchanged.
+
+The new code, support routines and table occupy three verified blank gaps
+in the existing 0x220000 erase sector, and the entry hook is in 0x140000.
+No existing glyph or rule allocation is reduced. Eight new labels consume
+88 bytes of context text storage (17,582 of 20,480 bytes total). G1L and G1N
+are byte-identical; the patch now has 34 ranges within the same five erase
+sectors. The complete replay covers 908 LCD frames: 872 of the preceding
+894 frames are identical, and 22 differ only in the audited SUB field.
+Fourteen new frames include seven successful graph states, three unchanged
+error/menu states and four subname selections. The 1,008-pixel exact raster
+check and eleven inactive-locale stock/patched comparisons pass; the full
+318-scroll help suite, 107 sensor previews, 38 relocated-bank frames, 65
+owned-ROM Python tests, C++ installer tests and byte-identical virtual
+image restoration pass. Physical-device safety remains unverified.

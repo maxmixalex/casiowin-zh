@@ -359,10 +359,37 @@ GLYPH_PRIMARY_CAPACITY = GLYPH_TABLE_LIMIT // GLYPH_RECORD_SIZE - 1
 GLYPH_EXTENSION_CAPACITY = GLYPH_EXTENSION_LIMIT // GLYPH_RECORD_SIZE - 1
 
 
+# V6 pattern-only opcodes. These bytes have no meaning in native source
+# patterns; unlike the digit and letter wildcards, a run matches every byte.
+PATTERN_SPACE_RUN = 4
+PATTERN_PADDING_RUN = 5
+
+
+def pack_context_pattern(pattern: bytes) -> bytes:
+    """Losslessly encode repeated ASCII spaces and stock F9C9 padding."""
+    if PATTERN_SPACE_RUN in pattern or PATTERN_PADDING_RUN in pattern:
+        raise ValueError("Reserved context pattern opcode in source")
+    packed = bytearray()
+    i = 0
+    while i < len(pattern):
+        unit = b" " if pattern[i] == 0x20 else b"\xf9\xc9"
+        if pattern.startswith(unit, i):
+            count = 1
+            while count < 255 and pattern.startswith(unit, i + count * len(unit)):
+                count += 1
+            if count * len(unit) > 2:
+                packed.extend((PATTERN_SPACE_RUN if len(unit) == 1 else PATTERN_PADDING_RUN, count))
+                i += count * len(unit)
+                continue
+        packed.append(pattern[i])
+        i += 1
+    return bytes(packed)
+
+
 def compile_context(
     rules: list[ContextRule], glyphs: dict[str, Glyph]
 ) -> tuple[bytes, bytes, bytes]:
-    """V5: 12-byte records with a caller directory and shared text storage.
+    """V6: 12-byte records, caller directory and lossless pattern run encoding.
 
     Rules for a single caller retain their source order. A directory entry
     bounds the record scan to exactly that caller. Identical ordered groups
@@ -374,7 +401,7 @@ def compile_context(
     cache: dict[bytes, int] = {}
     values: set[bytes] = set()
     for rule in rules:
-        values.add(rule.pattern)
+        values.add(pack_context_pattern(rule.pattern))
         values.add(encode_text(rule.translation, glyphs, context=True))
         if rule.secondary_translation:
             values.add(encode_text(rule.secondary_translation, glyphs, context=True))
@@ -402,7 +429,7 @@ def compile_context(
                 second = cache[encode_text(rule.secondary_translation, glyphs, context=True)]
             buffer.extend(
                 CONTEXT_RECORD.pack(
-                    cache[rule.pattern],
+                    cache[pack_context_pattern(rule.pattern)],
                     cache[dst],
                     rule.x,
                     rule.bound,

@@ -71,11 +71,11 @@ OS_SHA256 = "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da"
 BOOT_SHA256 = "3d2d463ad7bd912e9a87b9303ad59f2ac610259273ae592996f0b288aa29a837"
 LANG_SHA256 = "c2a4c9257f8ca6cd3d48355c14f1eee5b4b706eaf9e6c0c577fad1409421a774"
 MENU_SHA256 = "bd20339749718bee515dc198d5480f4ec90688823c075db72f5d9e42cb071a52"
-PATCHED_FIRMWARE_SHA256 = "3a48d4c4872b581dc81ba35028c8b30fcb74b2fc3c20c32d1ea25fd9d31fbe33"
+PATCHED_FIRMWARE_SHA256 = "10bcec56d07d2e7a26ea96b6f87553ba5a3365307b94fc7173d162c37bc4233f"
 ALLOWED_SECTORS = frozenset({0x60000, 0x80000, 0x140000, 0x220000, 0x240000})
 
 
-MANIFEST_SHA256 = "08a30c3d412d0fcffdc9de8d84672c7ba57a491a154448b20bd7a1f5502b16f2"
+MANIFEST_SHA256 = "319dc28d7803e1f8de36a5b8473b9ab7f87acaf20c1656c2e2a19e868863fac6"
 
 
 @dataclass(frozen=True)
@@ -338,7 +338,7 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         translation_database_count=len(messages),
         dynamic_rule_count=len(rules),
         context_record_count=len(records) // CONTEXT_RECORD.size - 1,
-        dynamic_record_version=5,
+        dynamic_record_version=6,
         glyph_record_version=3,
         glyph_extension_count=len(extension_glyphs) // 10 - 1,
         context_directory_count=len({rule.caller for rule in rules}),

@@ -41,6 +41,7 @@ from casiowin_zh.catalog import (
     load_object,
     load_pixel_labels,
     load_raw_menus,
+    pack_context_pattern,
     text_width,
 )
 from casiowin_zh.native import COUNTS, OFFSETS, read_native, sha256, unpack_resource
@@ -123,12 +124,12 @@ class BuildTest(unittest.TestCase):
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 1415)
-        self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 176)
+        self.assertEqual(len(rules), 1418)
+        self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 179)
         records, pool, directory = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 11880)
+        self.assertEqual(len(records), 11916)
         self.assertEqual(len(directory), 2904)
-        self.assertEqual(len(pool), 19468)
+        self.assertEqual(len(pool), 17303)
         primary, extension = compile_glyphs(glyphs)
         self.assertEqual((len(primary), len(extension)), (4090, 490))
 
@@ -299,6 +300,51 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(text_width(rule.translation), 32)
         self.assertEqual((rule.secondary_start, rule.secondary_translation), (16, "深"))
 
+    @staticmethod
+    def expand_pattern(packed: bytes) -> bytes:
+        """Independent test decoder for the V6 match-only run tokens."""
+        expanded = bytearray()
+        pos = 0
+        while pos < len(packed):
+            op = packed[pos]
+            pos += 1
+            if op in (4, 5):
+                count = packed[pos]
+                pos += 1
+                if count == 0:
+                    raise ValueError("Zero-length context run")
+                expanded.extend((b" " if op == 4 else b"\xf9\xc9") * count)
+            else:
+                expanded.append(op)
+        return bytes(expanded)
+
+    def test_parametric_mode_titles_preserve_native_fields(self) -> None:
+        group = [rule for rule in load_context() if rule.caller == 0x80168356]
+        self.assertEqual(len(group), 6)
+        for rule, prefix in zip(group[:3], group[3:], strict=True):
+            self.assertEqual(rule.pattern, prefix.pattern[:-1] + b"Param\0")
+            self.assertEqual(rule.translation, prefix.translation)
+            self.assertEqual((rule.x, rule.bound, rule.start, rule.end), (0, 21, 0, 12))
+            self.assertEqual((rule.secondary_start, rule.secondary_end), (13, 21))
+            self.assertEqual(rule.secondary_translation, "参数")
+
+    def test_context_pattern_run_encoding(self) -> None:
+        examples = (
+            (b"  \0", b"  \0"),
+            (b"   X\0", b"\x04\x03X\0"),
+            (b"\xf9\xc9\xf9\xc9 X\x02", b"\x05\x02 X\x02"),
+            (b" " * 256 + b"\0", b"\x04\xff \0"),
+            (b"\xf9\xc9" * 256 + b"\x01\x03\0", b"\x05\xff\xf9\xc9\x01\x03\0"),
+        )
+        for original, expected in examples:
+            with self.subTest(original=original):
+                packed = pack_context_pattern(original)
+                self.assertEqual(packed, expected)
+                self.assertEqual(self.expand_pattern(packed), original)
+        for op in (4, 5):
+            with self.assertRaisesRegex(ValueError, "Reserved context pattern"):
+                pack_context_pattern(bytes((op, 0)))
+
     def test_compact_context_round_trip(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
@@ -336,7 +382,9 @@ class BuildTest(unittest.TestCase):
                     ),
                 )
                 self.assertGreater(pattern, 0)
-                self.assertEqual(pool[pattern : pattern + len(rule.pattern)], rule.pattern)
+                packed = pack_context_pattern(rule.pattern)
+                self.assertEqual(pool[pattern : pattern + len(packed)], packed)
+                self.assertEqual(self.expand_pattern(packed), rule.pattern)
                 text = encode_text(rule.translation, glyphs, context=True)
                 self.assertGreater(first, 0)
                 self.assertEqual(pool[first : first + len(text)], text)
@@ -370,7 +418,9 @@ class BuildTest(unittest.TestCase):
         self.assertEqual((caller, begin, end), (first.caller, 0, 2 * CONTEXT_RECORD.size))
         for i, expected in enumerate((first, generic)):
             offset = CONTEXT_RECORD.unpack_from(records, i * CONTEXT_RECORD.size)[0]
-            self.assertEqual(pool[offset : offset + len(expected.pattern)], expected.pattern)
+            packed = pack_context_pattern(expected.pattern)
+            self.assertEqual(pool[offset : offset + len(packed)], packed)
+            self.assertEqual(self.expand_pattern(packed), expected.pattern)
 
     def test_context_group_interning_and_subranges(self) -> None:
         glyphs = load_glyphs()
@@ -674,10 +724,10 @@ class BuildTest(unittest.TestCase):
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 1415)
+        self.assertEqual(recipe["dynamic_rule_count"], 1418)
         self.assertEqual(recipe["menu_count"], 638)
-        self.assertEqual(recipe["dynamic_record_version"], 5)
-        self.assertEqual(recipe["context_record_count"], 989)
+        self.assertEqual(recipe["dynamic_record_version"], 6)
+        self.assertEqual(recipe["context_record_count"], 992)
         self.assertEqual(recipe["context_directory_count"], 362)
         self.assertEqual(recipe["glyph_record_version"], 3)
         self.assertEqual(recipe["glyph_extension_count"], 48)

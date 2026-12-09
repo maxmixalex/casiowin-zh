@@ -42,7 +42,15 @@ def coverage_navigation() -> dict[str, tuple[str, ...]]:
     program_delete_all = (*program_created, "F5")
     memory_copy_name = ("LEFT", "EXE", "F1", "DOWN", "F1", "F2", "1", "EXE")
     sheet_clear = (*sheet, "1", "EXE", "UP", "F3", "F3")
+    table_app = ("UP", "UP", "LEFT", "EXE")
+    dynamic_app = ("UP", "UP", "LEFT", "LEFT", "EXE")
     return {
+        "graph-parametric": (*graph_app, "F3", "F3"),
+        "graph-parametric-next": (*graph_app, "F3", "F3", "DOWN"),
+        "table-parametric": (*table_app, "F3", "F3"),
+        "table-parametric-next": (*table_app, "F3", "F3", "DOWN"),
+        "dynamic-parametric": (*dynamic_app, "F3", "F3"),
+        "dynamic-parametric-next": (*dynamic_app, "F3", "F3", "DOWN"),
         "sheet-clear-all": sheet_clear,
         "sheet-clear-all-cancel": (*sheet_clear, "F6"),
         "sheet-clear-all-confirm": (*sheet_clear, "F1"),

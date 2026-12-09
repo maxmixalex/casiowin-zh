@@ -70,6 +70,35 @@ void reader_bounds() {
     require(!csw::Reader{}.read(0, out), "null reader rejection");
 }
 
+void device_identity() {
+    Memory first{std::vector<std::uint8_t>(csw::profile::rom_size, 0x42)};
+    auto second = first;
+    constexpr auto offset = csw::profile::device_id_offset;
+    constexpr auto size = csw::profile::device_id_size;
+    std::fill_n(second.data.begin() + offset, size, 0x96);
+    csw::Digest a{}, b{}, raw_a{}, raw_b{};
+    require(csw::hash_firmware(first.reader(), a) && csw::hash_firmware(second.reader(), b) &&
+                a == b,
+            "Product ID must not be a compatibility condition");
+    require(csw::hash(first.reader(), csw::profile::sector_size, raw_a) &&
+                csw::hash(second.reader(), csw::profile::sector_size, raw_b) && raw_a != raw_b,
+            "Raw boot hash must preserve device identity");
+    for (std::uint32_t chunk : {1u, 7u, 19u, 1024u, 4096u}) {
+        csw::Sha256 state;
+        for (std::uint32_t pos = 0; pos < csw::profile::firmware_size;) {
+            const auto count = std::min(chunk, csw::profile::firmware_size - pos);
+            csw::update_firmware_hash(state, pos, std::span(second.data).subspan(pos, count));
+            pos += count;
+        }
+        require(state.finish() == a, "Identity normalization depends on chunk size");
+    }
+    for (const auto neighbor : {offset - 1u, offset + size}) {
+        second.data[neighbor] ^= 1;
+        require(csw::hash_firmware(second.reader(), b) && b != a, "Adjacent byte excluded");
+        second.data[neighbor] ^= 1;
+    }
+}
+
 void firmware_gate() {
     Memory invalid{std::vector<std::uint8_t>(csw::profile::rom_size)};
     require(csw::firmware_mode(invalid.reader()) == csw::Mode::unknown, "wrong OS rejected");
@@ -281,6 +310,7 @@ int main() {
     hash_vectors();
     reader_bounds();
     firmware_gate();
+    device_identity();
     sector_preparation();
     recovery_gate();
     runtime_gate();

@@ -26,6 +26,7 @@ extern "C" std::uint32_t csw_sdk_worker(void*);
 #endif
 #ifdef CSW_PRODUCT_UI
 #include "csw/device_ui.hpp"
+extern "C" std::uint32_t csw_language_call(std::uint32_t, std::uint32_t);
 extern "C" int csw_os_version(std::uint8_t*, std::uint8_t*, std::uint16_t*, std::uint16_t*);
 #endif
 #ifdef CSW_DEVICE_INSTALLER
@@ -292,6 +293,11 @@ csw::Error execute_runtime() {
     // The product redraws only between verified page operations in array mode.
     // There are no display calls in the RAM worker or while NOR is busy.
     // Entry is restricted by the caller's virtual or device gate.
+    const csw::Reader before{nullptr, csw::profile::rom_size, read_firmware};
+    csw::Digest boot_before{};
+    if (!csw::hash(before, csw::profile::sector_size, boot_before)) {
+        return csw::Error::io;
+    }
     cpu_atomic_start();
     csw::Error result = csw::Error::ok;
 #ifdef CSW_PRODUCT_UI
@@ -336,20 +342,21 @@ csw::Error execute_runtime() {
     // Report completed hash input at safe read boundaries. The reader never
     // accesses user storage or reports final success before digest comparison.
     csw::ui::verifying(runtime_plan.source, 0);
-    const csw::Reader firmware{
-        nullptr, csw::profile::rom_size,
-        [](void*, std::uint32_t offset, std::span<std::uint8_t> out) {
-            if (offset != 0 && offset % (32u * 1024u) == 0) {
-                csw::ui::verifying(runtime_plan.source, offset);
-            }
-            return read_firmware(nullptr, offset, out);
-        }};
+    const csw::Reader firmware{nullptr, csw::profile::rom_size,
+                               [](void*, std::uint32_t offset, std::span<std::uint8_t> out) {
+                                   if (offset != 0 && offset % (32u * 1024u) == 0) {
+                                       csw::ui::verifying(runtime_plan.source, offset);
+                                   }
+                                   return read_firmware(nullptr, offset, out);
+                               }};
 #else
     const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
 #endif
     const auto target =
         runtime_plan.source == csw::Mode::stock ? csw::Mode::localized : csw::Mode::stock;
-    if (csw::firmware_mode(firmware) != target) {
+    csw::Digest boot_after{};
+    if (csw::firmware_mode(firmware) != target ||
+        !csw::hash(before, csw::profile::sector_size, boot_after) || boot_before != boot_after) {
         return csw::Error::target;
     }
 #ifdef CSW_PRODUCT_UI
@@ -444,41 +451,156 @@ csw::ui::OsVersion query_version() {
     return detected_version;
 }
 
-// These screens only guide the user to the original language settings. The
-// native menu handoff happens before any preflight or NOR write is started.
+// These are the original OS language selector ABIs of the audited target.
+// Never modify the language table pointers or selected indices directly.
+struct LanguageApi {
+    std::uint32_t count, current, table, set, english_offset, size;
+    std::string_view digest;
+};
+constexpr std::array<LanguageApi, 2> language_apis{{
+    {0x26b, 0x262, 0x26f, 0x261, 0x2a82c, csw::profile::language_size,
+     csw::profile::language_sha256},
+    {0x26c, 0x267, 0x270, 0x266, 0x5f650, csw::profile::menu_size,
+     csw::profile::menu_sha256},
+}};
+constexpr std::uint32_t no_language = 0xffffffffu;
+struct LanguageInventory {
+    std::uint32_t current{no_language};
+    std::uint32_t english{no_language};
+    std::uint32_t chinese{no_language};
+};
+csw::ui::Languages language_ui{};
+csw::Mode settings_mode = csw::Mode::unknown;
+unsigned settings_row = 0;
+bool settings_chinese = false;
+
+bool language_resource(const LanguageApi& api, std::uint32_t address) {
+    // The native table pointer follows the 32-byte resource wrapper. Only
+    // inspect pointers into mapped storage, never arbitrary RAM or MMIO.
+    if ((address & 0xe0000000u) != 0x80000000u &&
+        (address & 0xe0000000u) != 0xa0000000u) {
+        return false;
+    }
+    const auto offset = address & 0x1fffffffu;
+    if (offset < csw::profile::firmware_size + 32u || offset >= csw::profile::rom_size ||
+        api.size > csw::profile::rom_size - (offset - 32u)) {
+        return false;
+    }
+    // Read via the uncached ROM mapping and hash the complete wrapper+data.
+    auto base = offset - 32u;
+    const csw::Reader resource{&base, api.size,
+                               [](void* context, std::uint32_t pos,
+                                  std::span<std::uint8_t> out) {
+                                   return read_flash(nullptr,
+                                                     *static_cast<std::uint32_t*>(context) + pos,
+                                                     out);
+                               }};
+    return csw::verify(resource, api.size, api.digest);
+}
+
+LanguageInventory inventory(const LanguageApi& api) {
+    LanguageInventory result;
+    const auto count = csw_language_call(api.count, 0);
+    if (count == 0 || count > 64) {
+        return result;
+    }
+    const auto current = csw_language_call(api.current, 0);
+    if (current < count) {
+        result.current = current;
+    }
+    for (std::uint32_t index = 0; index < count; ++index) {
+        const auto address = csw_language_call(api.table, index);
+        if (address == 0x80000000u + api.english_offset) {
+            result.english = index;
+        }
+        if (settings_mode == csw::Mode::localized && language_resource(api, address)) {
+            result.chinese = index;
+        }
+    }
+    return result;
+}
+
+int query_languages_in_os_world() {
+    using csw::ui::Language;
+    for (unsigned row = 0; row < language_apis.size(); ++row) {
+        const auto found = inventory(language_apis[row]);
+        auto& view = language_ui.rows[row];
+        view.english_available = found.english != no_language;
+        view.chinese_available = found.chinese != no_language;
+        view.current = found.current == no_language ? Language::unknown
+                       : found.current == found.english ? Language::english
+                       : found.current == found.chinese ? Language::chinese
+                                                        : Language::other;
+    }
+    return 0;
+}
+
+int set_language_in_os_world() {
+    const auto& api = language_apis[settings_row];
+    const auto found = inventory(api);
+    const auto index = settings_chinese ? found.chinese : found.english;
+    if (index == no_language) {
+        return 0;
+    }
+    const auto status = csw_language_call(api.set, index);
+    return status == 1 && csw_language_call(api.current, 0) == index ? 1 : 0;
+}
+
+bool settings_locked = false;
 void product_settings(csw::Mode mode) {
-    bool chinese = mode == csw::Mode::localized;
+    if (settings_locked || mode == csw::Mode::unknown || !supported_hardware()) {
+        return;
+    }
+    // Recheck immediately before dispatching the version-specific native ABI.
+    const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
+    if (csw::firmware_mode(firmware) != mode) {
+        return;
+    }
+    settings_mode = mode;
+    settings_row = 0;
+    bool failed = false;
+    gint_world_switch(GINT_CALL(query_languages_in_os_world));
+    clearevents();
     for (;;) {
-        csw::ui::settings(mode, chinese);
+        csw::ui::settings(mode, language_ui, settings_row, failed);
         const int key = product_key();
         if (key == KEY_F6 || key == KEY_EXIT) {
             return;
         }
-        if (key == KEY_F1 && mode == csw::Mode::localized) {
-            chinese = true;
-        } else if (key == KEY_F2) {
-            chinese = false;
-        } else if (key == KEY_F5) {
-            // Use gint's documented OS-menu handoff, not private OS settings
-            // writes. If selected again, the Add-in resumes before preflight.
-            gint_osmenu();
-            return;
+        if (key == KEY_UP || key == KEY_DOWN) {
+            settings_row = 1u - settings_row;
+            failed = false;
+        } else if ((key == KEY_F1 && language_ui.rows[settings_row].chinese_available) ||
+                   (key == KEY_F2 && language_ui.rows[settings_row].english_available)) {
+            settings_chinese = key == KEY_F1;
+            failed = gint_world_switch(GINT_CALL(set_language_in_os_world)) != 1;
+            gint_world_switch(GINT_CALL(query_languages_in_os_world));
+            clearevents();
         }
     }
 }
 
 void product_help() {
-    unsigned page = 0;
+    unsigned topic = 0;
+    unsigned offset = 0;
+    constexpr std::array<int, csw::ui::help_topics> topics{KEY_F1, KEY_F2, KEY_F3, KEY_F4};
     for (;;) {
-        csw::ui::help(page);
+        csw::ui::help(topic, offset);
         const int key = product_key();
         if (key == KEY_F6 || key == KEY_EXIT) {
             return;
         }
-        if (key == KEY_F1 && page > 0) {
-            --page;
-        } else if (key == KEY_F2 && page < 3) {
-            ++page;
+        if (key == KEY_UP && offset != 0) {
+            --offset;
+        } else if (key == KEY_DOWN &&
+                   offset + csw::ui::help_visible_lines < csw::ui::help_line_count(topic)) {
+            ++offset;
+        } else {
+            const auto it = std::find(topics.begin(), topics.end(), key);
+            if (it != topics.end()) {
+                topic = static_cast<unsigned>(it - topics.begin());
+                offset = 0;
+            }
         }
     }
 }
@@ -515,7 +637,8 @@ int product_main() {
             if (key == KEY_F1 && hardware && mode != csw::Mode::unknown) {
                 break;
             }
-            if (key == KEY_F2 || key == KEY_F6) {
+            if ((key == KEY_F2 && hardware && mode != csw::Mode::unknown && !settings_locked) ||
+                key == KEY_F6) {
                 if (key == KEY_F2) {
                     product_settings(mode);
                 } else {
@@ -591,6 +714,7 @@ int product_main() {
             continue;
         }
 #endif
+        settings_locked = true;
         error = execute_runtime();
         runtime_plan = {};
         csw::ui::finished(mode, error == csw::Error::ok);

@@ -202,6 +202,26 @@ int main(int argc, char** argv) {
                         csw::Error::ok &&
                     archive == reverse,
                 "archive not canonical");
+        // The exact same reversible patch and archive must work for another
+        // Product ID, without replacing any of that calculator's boot bytes.
+        auto other = stock;
+        for (std::uint32_t i = 0; i < csw::profile::device_id_size; ++i) {
+            other[csw::profile::device_id_offset + i] ^= 0x5a;
+        }
+        Bytes other_localized(other.size()), restored(other.size());
+        require(csw::rehearse_image(view(other), view(language), view(menu), view(patch),
+                                    csw::Mode::stock, other_localized).error == csw::Error::ok,
+                "Another Product ID could not install");
+        require(std::equal(other.begin(), other.begin() + sector_size, other_localized.begin()),
+                "Installation modified another device's bootcode");
+        require(csw::recover_image(view(other_localized), view(archive), csw::Mode::stock,
+                                   restored) == csw::Error::ok && restored == other,
+                "Recovery replaced another device's identity");
+        require(csw::rehearse_image(view(other_localized), {}, {}, view(patch),
+                                    csw::Mode::localized, restored).error == csw::Error::ok &&
+                    restored == other,
+                "Uninstall did not preserve another device's entire image");
+        std::cout << "PASS: distinct Product ID, identical patch, exact restore\n";
         rejection_tests(stock, archive);
         const auto forward = cut_matrix(stock, localized, archive, csw::Mode::stock);
         const auto backward = cut_matrix(localized, stock, archive, csw::Mode::localized);

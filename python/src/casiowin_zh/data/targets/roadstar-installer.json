@@ -2,13 +2,13 @@
   "rom_size": 4194304,
   "firmware_size": 2424832,
   "sector_size": 65536,
-  "stock_firmware_sha256": "ddfa8f56e5bbd024bc4d065d614e592f392fa947ebd6202a1cd0871799755e88",
-  "patched_firmware_sha256": "fb13e74e9a326693f26b56fd9ff07106eb346bbae1859a6babc8e9cf8f13694c",
+  "stock_firmware_sha256": "23374e0027288b5bd3005d57ccc6260c9abb1019f43f6fc718efd39da0b6403b",
+  "patched_firmware_sha256": "ab8666ff549769504deabc50e1796ef39011f5f3dd47006cb9a5537ee6ae0957",
   "language_size": 30909,
   "language_sha256": "c52c595e132bac233e3bbcbbb2b8668cd17061179fa0eb960d1a1e46d91787a9",
   "menu_size": 29124,
   "menu_sha256": "f618c58a7a0964fc06c947c0f9f856e5df0465769006bd86056b54d7f805f828",
-  "manifest_sha256": "19d5f2001a794b270cf6e775b2f677605e4114e9415c8890f9f0133e3250b9a3",
+  "manifest_sha256": "7b455d31108de0f1e15ab418083f80c1b59eeb79d5367d38ed936a0d43c97b01",
   "patch_size": 95612,
   "patch_sha256": "ca60a79ccf647e559838c71d2d46f1b5ff202b4a49c6e2df1b57a9030d56fea4",
   "range_count": 34,
@@ -27,5 +27,7 @@
     1310720,
     2228224,
     2359296
-  ]
+  ],
+  "device_id_offset": 65488,
+  "device_id_size": 8
 }

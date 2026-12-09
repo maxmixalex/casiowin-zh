@@ -40,7 +40,7 @@ Error project_hash(Reader current, Reader archive, Mode mode) {
             if (!source.read(source_offset + done, workspace)) {
                 return Error::io;
             }
-            hash_state.update(workspace);
+            update_firmware_hash(hash_state, offset + done, workspace);
         }
     }
     const auto expected =
@@ -111,7 +111,7 @@ Error recover_image(Reader current, Reader archive, Mode target, std::span<std::
         }
     }
     Sha256 hash_state;
-    hash_state.update(output.first(profile::firmware_size));
+    update_firmware_hash(hash_state, 0, output.first(profile::firmware_size));
     const auto expected =
         target == Mode::stock ? profile::stock_firmware_sha256 : profile::patched_firmware_sha256;
     return matches(hash_state.finish(), expected) ? Error::ok : Error::target;

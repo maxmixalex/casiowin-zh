@@ -6,7 +6,7 @@ Simplified Chinese localization for CASIOWIN on monochrome SH4A graphing calcula
 
 ## Compatibility
 
-The only audited target profile is Roadstar fx-9860GII SD SH4A, OS 02.05.0201. SHA-256 covers bytes 0x000000–0x24FFFF (boot code and OS), not the subsequent user storage or a device serial number. Other devices with identical firmware and compatible hardware can pass the gate; binary variants require their own audited profiles.
+The only audited target profile is Roadstar fx-9860GII SD SH4A, OS 02.05.0201. The compatibility SHA-256 covers bytes 0x000000–0x24FFFF (boot code and OS), with only the per-device Product ID at 0xFFD0–0xFFD7 replaced by zeros in the hash input. Subsequent user storage is excluded. The raw local boot sector is also compared before/after installation or removal; the actual Product ID is never rewritten. Other devices with identical firmware and compatible hardware can pass the gate; binary variants require their own audited profiles.
 The locale includes 638 G1N menu labels, 34 native E-CON3 bitmap labels, 41 active system messages, 1695 contextual
 translation rules, ten exact pixel-print label rules, 19 grid-mini label rules plus two guarded numeric-prefix labels, 118 auxiliary label entries, three guarded interval-unit labels, right-aligned sampling duration units,
 and 14 E-CON3 help documents.
@@ -19,8 +19,7 @@ No input method, BASIC encoding extension or emulator is bundled.
 
 The optional SDK-built `ZHINST.G1A` is the fx-9860G Chinese localization manager.
 HOME reports OS version, SH3/SH4A architecture and exact fingerprint-based patch
-state. F1 starts installation/removal (hidden for incompatible targets), F2
-opens language-setting guidance, and F6 opens four help pages. F1 starts
+state. F1 starts installation/removal, F2 opens native language settings (both hidden for incompatible targets), and F6 opens four scrollable help topics. F1 starts
 read-only preflight; a separate F1 on the successful preflight screen confirms
 writing (F6/EXIT cancels). The five-segment bar uses a checkerboard for written
 and read-back 4 KiB pages, then fills solid as the final SHA-256 processes the
@@ -49,7 +48,7 @@ firmware sectors and leaves `ZH_CN.G1L`, `ZH_MENU.G1N`, `ZH_PAGE.BIN` and all
 other storage files intact. Remove the two language files manually after a
 verified restore and restart if no longer wanted; keep the recovery archive
 and off-device backup. The installer intentionally does not call native settings
-or filesystem write APIs after altering the running OS. The HOME F2 page explains both native selections (SYSTEM → F3/LANG, then F6/MENU for menu language); F5 hands off to the original main menu before any write. The Add-in does not directly change settings. F6 help describes the three localization layers and the usage order.
+or filesystem write APIs after altering the running OS. After restarting, reopen the manager. F2 reads native message/menu language selections, UP/DOWN selects the field, F1 selects Chinese (localized firmware and exact language resource required), and F2 selects English. The original selector API is called in the OS world and checked by reading back its selection; resource indices are enumerated and checked, not assumed. A write locks settings until restart. F6 help selects topics with F1–F4, scrolling with UP/DOWN.
 
 ## Compile localization and rehearse the installation
 

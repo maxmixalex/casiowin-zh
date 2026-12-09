@@ -337,17 +337,58 @@ void verify_product_check(const Bytes& staged, const Symbols& syms,
     std::cout << "PASS: F1 preflight, MENU blocked, cancel and EXIT leave Flash unchanged\n"
               << std::flush;
 
-    emu98::Machine settings_machine(staged, false, profile);
-    launch(settings_machine, syms, csw::Mode::stock);
-    settings_machine.key("F2");
-    settings_machine.run(25'000'000);
-    const auto settings_lcd = settings_machine.lcd;
-    settings_machine.key("F5");
-    settings_machine.run(25'000'000);
-    require(settings_machine.lcd != settings_lcd && equal(settings_machine.flash_image(), staged) &&
-                settings_machine.cpu.illegal == 0 && settings_machine.cpu.pc == 0x80010c3cu,
-            "Settings handoff did not enter the original main menu without writes");
-    std::cout << "PASS: settings handoff to native main menu without Flash writes\n" << std::flush;
+    // Help has stable topic tabs and line-based scrolling, not page arrows.
+    emu98::Machine help_machine(staged, false, profile);
+    launch(help_machine, syms, csw::Mode::stock);
+    help_machine.key("F6");
+    help_machine.run(25'000'000);
+    const auto first = help_machine.lcd;
+    help_machine.key("DOWN");
+    help_machine.run(25'000'000);
+    require(help_machine.lcd != first, "Help did not scroll");
+    help_machine.key("UP");
+    help_machine.run(25'000'000);
+    require(help_machine.lcd == first, "Help did not scroll back");
+    help_machine.key("F2");
+    help_machine.run(25'000'000);
+    require(help_machine.lcd != first && equal(help_machine.flash_image(), staged),
+            "Help topic switch failed or wrote Flash");
+
+}
+
+// RAM selection indices are observed only by the emulator harness. The
+// production application uses the original OS getters/setters instead.
+void verify_native_settings(const Bytes& image, const Symbols& syms,
+                            const emu98::NorProfile& profile, csw::Mode mode) {
+    emu98::Machine machine(image, false, profile);
+    launch(machine, syms, mode);
+    const auto home = machine.lcd;
+    const auto press = [&](const char* key) {
+        machine.key(key);
+        machine.run(preparation_budget);
+        require(machine.cpu.illegal == 0 && equal(machine.flash_image(), image),
+                "Native language setting changed Flash or faulted");
+    };
+    press("F2");
+    require(machine.lcd != home, "Native settings did not open");
+    constexpr Address message_index = 0x88006bfcu;
+    constexpr Address menu_index = 0x88006c10u;
+    press("F1");
+    require(machine.peek(message_index, 4) == (mode == csw::Mode::localized ? 5u : 0u),
+            "Incorrect message language selection");
+    press("DOWN");
+    press("F1");
+    require(machine.peek(menu_index, 4) == (mode == csw::Mode::localized ? 1u : 0u),
+            "Incorrect menu language selection");
+    press("F2");
+    press("UP");
+    press("F2");
+    require(machine.peek(message_index, 4) == 0 && machine.peek(menu_index, 4) == 0,
+            "Native language settings did not restore English");
+    press("F6");
+    require(machine.lcd == home, "Settings did not return to HOME");
+    std::cout << "PASS: independent native message/menu selection and English restore\n"
+              << std::flush;
 }
 
 void product_transition(emu98::Machine& machine, const Symbols& syms, const Bytes& before,
@@ -589,6 +630,8 @@ int main(int argc, char** argv) {
                 "host expected image failed");
         if (product) {
             verify_product_check(staged, syms, profile);
+            verify_native_settings(staged, syms, profile, csw::Mode::stock);
+            verify_native_settings(localized, syms, profile, csw::Mode::localized);
         }
         emu98::Machine machine(staged, false, profile);
         if (product) {

@@ -20,10 +20,10 @@ from casiowin_zh.build import (
     PATCHED_FIRMWARE_SHA256,
     ROM_SIZE,
     build_localization,
+    firmware_digest,
     require_rom,
 )
 from casiowin_zh.catalog import object_dict
-from casiowin_zh.native import sha256
 from casiowin_zh.packet import make_packet
 from coverage_navigation import coverage_navigation
 from deep_navigation import deep_navigation
@@ -155,7 +155,7 @@ def main() -> None:
     require(
         len(data) == ROM_SIZE
         and data[:OS_START] == rom[:OS_START]
-        and sha256(data[:OS_END]) == PATCHED_FIRMWARE_SHA256,
+        and firmware_digest(data[:OS_END]) == PATCHED_FIRMWARE_SHA256,
         "Localized firmware does not match this catalog",
     )
     routes = {name: cmds for name, cmds in corpus().items() if re.search(args.filter, name)}

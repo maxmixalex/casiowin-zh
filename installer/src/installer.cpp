@@ -60,7 +60,8 @@ bool parse_packet(Reader reader, Plan& plan) {
     return position == reader.size;
 }
 
-bool feed(Reader reader, std::uint32_t offset, std::uint32_t length, Sha256& hash) {
+bool feed(Reader reader, std::uint32_t offset, std::uint32_t length, Sha256& hash,
+          bool normalize = false) {
     std::array<std::uint8_t, chunk_size> buffer{};
     while (length != 0) {
         const auto count = std::min(length, static_cast<std::uint32_t>(buffer.size()));
@@ -68,7 +69,11 @@ bool feed(Reader reader, std::uint32_t offset, std::uint32_t length, Sha256& has
         if (!reader.read(offset, bytes)) {
             return false;
         }
-        hash.update(bytes);
+        if (normalize) {
+            update_firmware_hash(hash, offset, bytes);
+        } else {
+            hash.update(bytes);
+        }
         length -= count;
         offset += count;
     }
@@ -83,7 +88,7 @@ Error verify_transition(Reader firmware, Reader patch, const Plan& plan) {
     std::array<std::uint8_t, chunk_size> current{};
     std::array<std::uint8_t, chunk_size> expected{};
     for (const auto& range : plan.ranges) {
-        if (!feed(firmware, position, range.offset - position, projected)) {
+        if (!feed(firmware, position, range.offset - position, projected, true)) {
             return Error::io;
         }
         const bool forward = plan.mode == Mode::stock;
@@ -106,7 +111,7 @@ Error verify_transition(Reader firmware, Reader patch, const Plan& plan) {
         }
         position = range.offset + range.length;
     }
-    if (!feed(firmware, position, profile::firmware_size - position, projected)) {
+    if (!feed(firmware, position, profile::firmware_size - position, projected, true)) {
         return Error::io;
     }
     const auto target = plan.mode == Mode::stock ? profile::patched_firmware_sha256
@@ -136,9 +141,34 @@ bool verify(Reader reader, std::uint32_t size, std::string_view expected) {
     return reader.size == size && hash(reader, size, digest) && matches(digest, expected);
 }
 
+void update_firmware_hash(Sha256& state, std::uint32_t offset, std::span<const std::uint8_t> bytes) {
+    constexpr auto first = profile::device_id_offset;
+    constexpr auto last = first + profile::device_id_size;
+    if (offset >= last || bytes.size() <= (offset < first ? first - offset : 0u)) {
+        state.update(bytes);
+        return;
+    }
+    const auto prefix = offset < first ? first - offset : 0u;
+    const auto masked = std::min<std::size_t>(bytes.size() - prefix, last - (offset + prefix));
+    constexpr std::array<std::uint8_t, profile::device_id_size> zeros{};
+    state.update(bytes.first(prefix));
+    state.update(std::span(zeros).first(masked));
+    state.update(bytes.subspan(prefix + masked));
+}
+
+bool hash_firmware(Reader reader, Digest& digest) {
+    Sha256 state;
+    if (reader.size != profile::rom_size ||
+        !feed(reader, 0, profile::firmware_size, state, true)) {
+        return false;
+    }
+    digest = state.finish();
+    return true;
+}
+
 Mode firmware_mode(Reader firmware) {
     Digest digest{};
-    if (firmware.size != profile::rom_size || !hash(firmware, profile::firmware_size, digest)) {
+    if (!hash_firmware(firmware, digest)) {
         return Mode::unknown;
     }
     if (matches(digest, profile::stock_firmware_sha256)) {

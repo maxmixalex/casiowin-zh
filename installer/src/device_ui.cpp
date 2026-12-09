@@ -145,9 +145,9 @@ void checkmark(int x, int y, color_t color) {
 
 void bold_check(int x, int y) {
     // Original compact 16x13 check silhouette, with a heavier rising stroke.
-    constexpr std::array<std::uint16_t, 13> mask{
-        0x0003, 0x0007, 0x000f, 0x001e, 0x003c, 0xc078, 0xe0f0,
-        0xf1e0, 0x7fc0, 0x3f80, 0x1f00, 0x0e00, 0x0400};
+    constexpr std::array<std::uint16_t, 13> mask{0x0003, 0x0007, 0x000f, 0x001e, 0x003c,
+                                                 0xc078, 0xe0f0, 0xf1e0, 0x7fc0, 0x3f80,
+                                                 0x1f00, 0x0e00, 0x0400};
     for (int row = 0; row < 13; ++row) {
         for (int col = 0; col < 16; ++col) {
             if ((mask[static_cast<std::size_t>(row)] & (0x8000u >> col)) != 0) {
@@ -284,7 +284,8 @@ void progress_bar(unsigned written, unsigned hashed) {
 
 std::uint32_t write_bytes(unsigned sector, unsigned pages) {
     return (std::min(sector, sector_count) * ram::page_count +
-            std::min<unsigned>(pages, ram::page_count)) * ram::page_size;
+            std::min<unsigned>(pages, ram::page_count)) *
+           ram::page_size;
 }
 
 void counter(std::uint32_t value, std::u32string_view suffix) {
@@ -303,7 +304,7 @@ void counter(std::uint32_t value, std::u32string_view suffix) {
 void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVersion version) {
     dclear(C_WHITE);
     brand();
-    text(26, 4, U"fx-9860G 系");
+    text(26, 4, U"fx-9860G 系列");
     text(26, 14, U"简体中文汉化管理器");
     if (virtual_only) {
         // Preserve the simulation-only distinction without crowding the title.
@@ -312,7 +313,7 @@ void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVer
     divider(23);
     // Known endpoint hashes establish the exact version even if a read-only
     // query failed; unknown endpoints may report a version but are not admitted.
-    if (mode != Mode::unknown) {
+    if (!version.valid && mode != Mode::unknown) {
         version = {0x02, 0x05, 0x0201, true};
     }
     std::array<char32_t, 10> number{};
@@ -348,8 +349,8 @@ void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVer
     }
     if (hardware_supported && mode != Mode::unknown) {
         key(0, mode == Mode::stock ? U"安装" : U"卸载");
+        key(1, U"设置");
     }
-    key(1, U"设置");
     key(5, U"帮助");
     dupdate();
 }
@@ -423,59 +424,155 @@ void finished(Mode mode, bool success) {
     dupdate();
 }
 
-void settings(Mode mode, bool chinese) {
+namespace {
+std::u32string_view language_name(Language language) {
+    switch (language) {
+    case Language::english:
+        return U"English";
+    case Language::chinese:
+        return U"简体中文";
+    case Language::other:
+        return U"其他";
+    default:
+        return U"未知";
+    }
+}
+
+// Each topic is a real scrollable document. One line is at most 116 pixels;
+// the right-hand column is reserved for the scroll position indicator.
+constexpr std::u32string_view message_help[]{
+    U"G1L 是消息语言资源。",
+    U"它保存原厂应用中的提示、",
+    U"错误消息及部分对话框。",
+    U"本项目的中文字形和帮助",
+    U"文档也存放在该文件内。",
+    U"文件名 ZH_CN.G1L",
+    U"安装补丁后，进入设置，",
+    U"选择消息语言为简体中文。",
+    U"只修改消息语言不会改变",
+    U"底部功能键的菜单语言。",
+    U"缺少资源时请重新传入。",
+};
+constexpr std::u32string_view menu_help[]{
+    U"G1N 是功能菜单资源。",
+    U"屏幕底部六个功能键的",
+    U"文字和图标由它提供。",
+    U"文件名 ZH_MENU.G1N",
+    U"安装后在设置中选择",
+    U"菜单语言为简体中文。",
+    U"该选项独立于消息语言。",
+    U"公式、变量及程序命令",
+    U"仍使用原厂规定的符号。",
+    U"卸载前恢复英文菜单。",
+};
+constexpr std::u32string_view patch_help[]{
+    U"系统补丁修改原厂系统，",
+    U"提供内置文字、主菜单及",
+    U"动态字段的中文绘制。",
+    U"不会修改引导代码或",
+    U"用户存储区。设备识别码",
+    U"不作为安装限制。",
+    U"预检核对系统代码和资源，",
+    U"确认各区的数据来源。",
+    U"写入后逐页回读，再校验",
+    U"完整系统，确认补丁正确。",
+    U"点阵表示已写入并回读，",
+    U"纯黑表示最终校验进度。",
+    U"校验通过才可重启。",
+    U"不同版本需要适用补丁。",
+};
+constexpr std::u32string_view usage_help[]{
+    U"先保存电脑端完整备份。",
+    U"传入管理器、G1L、G1N",
+    U"和 ZH_PAGE.BIN。",
+    U"选择安装并通过预检，",
+    U"确认后请勿断电或重启。",
+    U"完成时按机背 RESTART。",
+    U"再次进入管理器的设置，",
+    U"分别选择两项中文语言。",
+    U"如需卸载，先切换两项",
+    U"语言为英文，再选卸载。",
+    U"完成并重启后可删除",
+    U"G1L 和 G1N 资源。",
+    U"请保留恢复文件和备份。",
+    U"写入失败时不要断电，",
+    U"保留备份并检查原因。",
+};
+
+std::span<const std::u32string_view> help_lines(unsigned topic) {
+    switch (topic) {
+    case 0:
+        return message_help;
+    case 1:
+        return menu_help;
+    case 2:
+        return patch_help;
+    default:
+        return usage_help;
+    }
+}
+} // namespace
+
+void settings(Mode mode, const Languages& languages, unsigned selected, bool failed) {
     dclear(C_WHITE);
     text(4, 4, U"语言设置");
-    right(4, U"SYSTEM / LANG");
     divider(15);
-    text(4, 20, U"F3 消息");
-    right(20, chinese ? U"Chinese-Z10" : U"English");
-    text(4, 30, U"F6 菜单");
-    right(30, chinese ? U"Chinese" : U"English");
-    centered(43, U"从主菜单进入");
-    if (mode == Mode::localized) {
+    selected = std::min(selected, 1u);
+    constexpr std::array<std::u32string_view, 2> labels{U"消息语言", U"菜单语言"};
+    for (unsigned i = 0; i < labels.size(); ++i) {
+        const int y = 21 + static_cast<int>(i) * 14;
+        const bool focus = i == selected;
+        const auto color = focus ? C_WHITE : C_BLACK;
+        if (focus) {
+            drect(4, y - 2, 123, y + 9, C_BLACK);
+        }
+        text(8, y, labels[i], color);
+        const auto value = language_name(languages.rows[i].current);
+        text(120 - width(value), y, value, color);
+    }
+    if (failed) {
+        centered(46, U"切换失败");
+    }
+    if (mode == Mode::localized && languages.rows[selected].chinese_available) {
         key(0, U"中文");
     }
-    key(1, U"英文");
-    key(4, U"菜单");
+    if (languages.rows[selected].english_available) {
+        key(1, U"英文");
+    }
     key(5, U"返回");
     dupdate();
 }
 
-void help(unsigned page) {
+unsigned help_line_count(unsigned topic) {
+    return static_cast<unsigned>(help_lines(std::min(topic, help_topics - 1)).size());
+}
+
+void help(unsigned topic, unsigned offset) {
     dclear(C_WHITE);
+    topic = std::min(topic, help_topics - 1);
     text(4, 4, U"汉化帮助");
-    constexpr std::array<std::u32string_view, 4> page_numbers{U"1/4", U"2/4", U"3/4", U"4/4"};
-    page = std::min(page, 3u);
-    right(4, page_numbers[page]);
-    divider(15);
-    switch (page) {
-    case 0:
-        text(4, 20, U"G1L 消息语言");
-        text(4, 30, U"系统提示及错误消息");
-        text(4, 40, U"字形及帮助文档");
-        break;
-    case 1:
-        text(4, 20, U"G1N 菜单语言");
-        text(4, 30, U"底部功能键标签");
-        text(4, 40, U"对应 F1-F6 菜单");
-        break;
-    case 2:
-        text(4, 20, U"系统固件补丁");
-        text(4, 30, U"主菜单及内置文字");
-        text(4, 40, U"中文绘制与动态文字");
-        break;
-    default:
-        text(4, 20, U"安装后重启并选中文");
-        text(4, 30, U"卸载前切换英文");
-        text(4, 40, U"保存备份及语言文件");
-        break;
+    constexpr std::array<std::u32string_view, help_topics> titles{
+        U"消息语言", U"菜单语言", U"固件补丁", U"使用指南"};
+    constexpr std::array<std::u32string_view, help_topics> tabs{U"消息", U"菜单", U"补丁", U"使用"};
+    right(4, titles[topic]);
+    divider(12);
+    const auto lines = help_lines(topic);
+    const auto max_offset = help_line_count(topic) - help_visible_lines;
+    offset = std::min(offset, max_offset);
+    for (unsigned i = 0; i < help_visible_lines; ++i) {
+        text(4, 14 + static_cast<int>(i) * 8, lines[offset + i]);
     }
-    if (page > 0) {
-        key(0, U"上页");
+    // A narrow track and thumb communicate that UP/DOWN scroll the document.
+    constexpr int track = 39;
+    const auto thumb = static_cast<int>(help_visible_lines * track / lines.size());
+    const auto top = 14 + static_cast<int>(offset) * (track - thumb) /
+                              static_cast<int>(max_offset);
+    for (int y = 14; y < 14 + track; y += 2) {
+        dpixel(126, y, C_BLACK);
     }
-    if (page < 3) {
-        key(1, U"下页");
+    drect(125, top, 127, top + thumb - 1, C_BLACK);
+    for (unsigned i = 0; i < help_topics; ++i) {
+        key(i, tabs[i]);
     }
     key(5, U"返回");
     dupdate();
@@ -487,7 +584,7 @@ void rejected(Error error) {
     switch (error) {
     case Error::firmware:
         centered(28, U"系统不匹配");
-        centered(40, U"仅支持 02.05.0201");
+        centered(40, U"无适用系统补丁");
         break;
     case Error::resource:
         centered(24, U"语言文件不匹配");

@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from casiowin_zh.build import build_localization
+from casiowin_zh.build import build_localization, firmware_digest
 from casiowin_zh.catalog import load_object, object_dict, text_value
 from casiowin_zh.native import sha256
 from casiowin_zh.packet import PROFILE, integer, make_packet
@@ -173,7 +173,7 @@ def integration(
     applied_bytes = applied.read_bytes()
     require(applied_bytes[boundary:] == staged_bytes[boundary:], "Apply changed user storage")
     require(
-        sha256(applied_bytes[:boundary]) == text_value(profile["patched_firmware_sha256"]),
+        firmware_digest(applied_bytes[:boundary]) == text_value(profile["patched_firmware_sha256"]),
         "Localized firmware digest mismatch",
     )
     launch_check(emu, applied, work, "localized", "F4")

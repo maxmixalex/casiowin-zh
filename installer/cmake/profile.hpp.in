@@ -8,6 +8,9 @@ namespace csw::profile {
 inline constexpr std::uint32_t rom_size = @rom_size@;
 inline constexpr std::uint32_t firmware_size = @firmware_size@;
 inline constexpr std::uint32_t sector_size = @sector_size@;
+inline constexpr std::uint32_t device_id_offset = @device_id_offset@;
+inline constexpr std::uint32_t device_id_size = @device_id_size@;
+static_assert(device_id_offset + device_id_size <= sector_size);
 inline constexpr std::uint32_t language_size = @language_size@;
 inline constexpr std::uint32_t menu_size = @menu_size@;
 inline constexpr std::uint32_t patch_size = @patch_size@;

@@ -84,14 +84,14 @@ OS_END = 0x250000
 PROTECTED_START = 0x231AA8
 CHECKSUM = 0x24FFF8
 OS_SHA256 = "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da"
-BOOT_SHA256 = "3d2d463ad7bd912e9a87b9303ad59f2ac610259273ae592996f0b288aa29a837"
+BOOT_SHA256 = "d42c7789385cbf3e80573efc77a48e1ed9b12fca0fcb6065b9f5376284bb1f83"
 LANG_SHA256 = "c52c595e132bac233e3bbcbbb2b8668cd17061179fa0eb960d1a1e46d91787a9"
 MENU_SHA256 = "f618c58a7a0964fc06c947c0f9f856e5df0465769006bd86056b54d7f805f828"
-PATCHED_FIRMWARE_SHA256 = "fb13e74e9a326693f26b56fd9ff07106eb346bbae1859a6babc8e9cf8f13694c"
+PATCHED_FIRMWARE_SHA256 = "ab8666ff549769504deabc50e1796ef39011f5f3dd47006cb9a5537ee6ae0957"
 ALLOWED_SECTORS = frozenset({0x60000, 0x80000, 0x140000, 0x220000, 0x240000})
 
 
-MANIFEST_SHA256 = "19d5f2001a794b270cf6e775b2f677605e4114e9415c8890f9f0133e3250b9a3"
+MANIFEST_SHA256 = "7b455d31108de0f1e15ab418083f80c1b59eeb79d5367d38ed936a0d43c97b01"
 
 
 @dataclass(frozen=True)
@@ -101,10 +101,22 @@ class BuildResult:
     manifest: dict[str, object]
 
 
+DEVICE_ID_OFFSET = 0xFFD0
+DEVICE_ID_SIZE = 8
+
+
+def firmware_digest(data: bytes) -> str:
+    """Normalize the documented per-device Product ID, not executable code."""
+    end = DEVICE_ID_OFFSET + DEVICE_ID_SIZE
+    if len(data) < end:
+        raise ValueError("Firmware identity requires the boot region")
+    return sha256(data[:DEVICE_ID_OFFSET] + bytes(DEVICE_ID_SIZE) + data[end:])
+
+
 def require_rom(rom: bytes) -> None:
     if len(rom) != ROM_SIZE:
         raise ValueError("A complete 4 MiB SH4A ROM is required")
-    if sha256(rom[:OS_START]) != BOOT_SHA256:
+    if firmware_digest(rom[:OS_START]) != BOOT_SHA256:
         raise ValueError("Unsupported Bootcode fingerprint")
     if sha256(rom[OS_START:OS_END]) != OS_SHA256:
         raise ValueError("Unsupported CASIOWIN OS fingerprint")
@@ -254,7 +266,7 @@ def checked_overlay(
         raise ValueError("Unexpected set of changed OS sectors")
     if struct.unpack_from(">I", image, CHECKSUM)[0] != sum(image[OS_START:CHECKSUM]) & 0xFFFFFFFF:
         raise ValueError("OS checksum mismatch")
-    return manifest_ranges, sha256(bytes(image[:OS_END]))
+    return manifest_ranges, firmware_digest(bytes(image[:OS_END]))
 
 
 def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = False) -> BuildResult:

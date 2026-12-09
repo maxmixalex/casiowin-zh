@@ -45,7 +45,7 @@ Rehearsal rehearse_image(Reader source, Reader language, Reader menu, Reader pat
         ++result.sectors;
     }
     Sha256 final_hash;
-    final_hash.update(output.first(profile::firmware_size));
+    update_firmware_hash(final_hash, 0, output.first(profile::firmware_size));
     const auto target = install ? profile::patched_firmware_sha256 : profile::stock_firmware_sha256;
     if (!matches(final_hash.finish(), target)) {
         return {Error::target};

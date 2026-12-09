@@ -1201,3 +1201,38 @@ and OS; the remaining user-storage bytes are outside this identity. The
 profile is not serialized per calculator. The supported binary/hardware
 variant remains deliberately narrow; additional variants need their own
 verified original/patched digests, hook sites, sector plans and recovery tests.
+
+
+### Device-independent compatibility and native language controls
+
+The compatibility digest now normalizes exactly the eight-byte per-device
+Product ID at ROM offset 0xFFD0; only the hash input is changed. The old
+identity included this field and could incorrectly reject another device
+with the same OS. The remaining boot code and OS are still checked; resource,
+packet, and recovery-archive hashes remain byte-exact. The raw boot sector
+is independently compared before and after physical transaction execution.
+The recovery path retains the current ROM's unmodified bytes, including ID
+and user storage. The normalized original and localized digest definitions
+are shared by resource compilation, packet construction, preflight, projected
+recovery and final verification. The packet and resource payloads are unchanged.
+
+The manager title is fx-9860G series. Incompatible hardware or firmware hides
+both installation/removal and settings. The audited target's original native
+language APIs are invoked only before writes, via the OS world: message setter
+0x261, current 0x262, count 0x26b, table 0x26f; function-menu setter 0x266,
+current 0x267, count 0x26c, table 0x270. The settings screen enumerates actual
+resource slots; English is matched to the known built-in table and Chinese to
+the complete wrapped G1L/G1N SHA-256. Only validated options are offered;
+setter success and native readback are required. No guessed writes to selection
+indices, native data structures, or user settings storage are used. A write
+locks settings until the next execution after RESTART. Host/virtual evidence
+is not physical-device persistence or safety evidence. English is still the
+recommended selection before uninstall. Help now has four fixed topic softkeys
+and line scrolling, with the topic name and a scrollbar.
+
+CMake accepts an audited installer profile through `-DPROFILE_FILE=...`.
+Additional versions require their own verified resource compiler configuration,
+hook addresses, native setting ABI, NOR geometry/sector plan and recovery
+validation. The current executable and localization compiler still target the
+single audited Roadstar 02.05.0201 code layout; selecting a JSON file alone
+cannot port a new OS or remove those constraints.

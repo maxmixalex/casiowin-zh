@@ -93,10 +93,10 @@ unsigned row_bits(char32_t ch, int row) {
             {U'T', {31, 4, 4, 4, 4, 4, 4}},       {U'X', {17, 17, 10, 4, 10, 17, 17}},
             {U'[', {14, 8, 8, 8, 8, 8, 14}},      {U']', {14, 2, 2, 2, 2, 2, 14}},
             {U'P', {30, 17, 17, 30, 16, 16, 16}}, {U'U', {17, 17, 17, 17, 17, 17, 14}},
-            {U'I', {14, 4, 4, 4, 4, 4, 14}},
-            {U'K', {17, 18, 20, 24, 20, 18, 17}}, {U'i', {4, 0, 12, 4, 4, 4, 14}},
-            {U'f', {6, 8, 8, 30, 8, 8, 8}},       {U'x', {0, 0, 17, 10, 4, 10, 17}},
-            {U'-', {0, 0, 0, 14, 0, 0, 0}},       {U'G', {14, 17, 16, 23, 17, 17, 14}},
+            {U'I', {14, 4, 4, 4, 4, 4, 14}},      {U'K', {17, 18, 20, 24, 20, 18, 17}},
+            {U'i', {4, 0, 12, 4, 4, 4, 14}},      {U'f', {6, 8, 8, 30, 8, 8, 8}},
+            {U'x', {0, 0, 17, 10, 4, 10, 17}},    {U'-', {0, 0, 0, 14, 0, 0, 0}},
+            {U'G', {14, 17, 16, 23, 17, 17, 14}},
         };
         for (const auto& glyph : latin) {
             if (glyph.ch == ch) {
@@ -264,7 +264,7 @@ void check_home(csw::Mode mode, bool sh3, bool supported, std::u32string_view ve
     const std::u32string_view status = mode == csw::Mode::stock       ? U"未安装"
                                        : mode == csw::Mode::localized ? U"已安装"
                                                                       : U"未知";
-    check_text(26, 4, U"fx-9860G 系");
+    check_text(26, 4, U"fx-9860G 系列");
     check_text(26, 14, U"简体中文汉化管理器");
     check_text(112 - text_width(version), 26, version);
     check_text(112 - text_width(arch), 35, arch);
@@ -317,27 +317,53 @@ int main(int argc, char** argv) {
     capture("home-installed", 0x23);
     home(false, Mode::unknown, false, true, {0x02, 0x05, 0x0201, true});
     check_home(Mode::unknown, false, true, U"02.05.0201");
-    capture("home-unknown", 0x22);
+    capture("home-unknown", 0x20);
     home(false, Mode::unknown, true, false, {0x02, 0x04, 0x0000, true});
     check_home(Mode::unknown, true, false, U"02.04.0000");
-    capture("home-sh3", 0x22);
+    capture("home-sh3", 0x20);
     home(false, Mode::unknown, false, false, {0x02, 0xfa, 0, true});
     check_home(Mode::unknown, false, false, U"未知");
-    capture("home-unsupported", 0x22);
+    capture("home-unsupported", 0x20);
     home(true, Mode::stock, false, true, {});
     check_home(Mode::stock, false, true, U"02.05.0201");
     capture("home-test", 0x23);
-    settings(Mode::stock, false);
-    capture("settings-stock", 0x32);
-    settings(Mode::localized, true);
-    capture("settings-chinese", 0x33);
-    settings(Mode::localized, false);
-    capture("settings-english", 0x33);
-    settings(Mode::unknown, false);
-    capture("settings-unknown", 0x32);
-    for (unsigned page = 0; page < 4; ++page) {
-        help(page);
-        capture("help-" + std::to_string(page), page == 0 ? 0x22 : page == 3 ? 0x21 : 0x23);
+    Languages stock_languages;
+    stock_languages.rows.fill({Language::english, true, false});
+    settings(Mode::stock, stock_languages, 0);
+    capture("settings-stock", 0x22);
+    Languages localized_languages;
+    localized_languages.rows = {{{Language::chinese, true, true},
+                                 {Language::english, true, true}}};
+    settings(Mode::localized, localized_languages, 0);
+    capture("settings-message", 0x23);
+    settings(Mode::localized, localized_languages, 1);
+    capture("settings-menu", 0x23);
+    settings(Mode::localized, localized_languages, 1, true);
+    capture("settings-failed", 0x23);
+    settings(Mode::localized, {}, 0);
+    capture("settings-missing", 0x20);
+    constexpr std::array<std::u32string_view, help_topics> titles{
+        U"消息语言", U"菜单语言", U"固件补丁", U"使用指南"};
+    for (unsigned topic = 0; topic < help_topics; ++topic) {
+        require(help_line_count(topic) > help_visible_lines, "Short help topic");
+        Frame previous{};
+        for (unsigned offset = 0; offset <= help_line_count(topic) - help_visible_lines; ++offset) {
+            help(topic, offset);
+            check_right(4, titles[topic]);
+            capture("help-" + std::to_string(topic) + "-" + std::to_string(offset), 0x2f);
+            if (offset != 0) {
+                for (int y = 14; y < 46; ++y) {
+                    for (int x = 0; x < 124; ++x) {
+                        require(at(x, y) == previous[static_cast<std::size_t>((y + 8) * width + x)],
+                                "Help scroll did not retain lines");
+                    }
+                }
+            }
+            previous = pixels;
+        }
+        help(topic, 1000);
+        require(pixels == previous, "Help scroll exceeds end of document");
+        capture("help-end-" + std::to_string(topic), 0x2f);
     }
     for (unsigned i = 0; i < 4; ++i) {
         checking(i);

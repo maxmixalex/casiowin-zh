@@ -14,3 +14,19 @@ _csw_os_version:
 .Ldispatch:
     .long 0x80010070
     .size _csw_os_version,.-_csw_os_version
+
+/* Native language API. Only verified target profiles may dispatch these
+   syscalls, and only from the OS world, before any firmware write. */
+    .balign 4
+    .global _csw_language_call
+    .type _csw_language_call,@function
+_csw_language_call:
+    mov r4,r0
+    mov r5,r4
+    mov.l .Llang_dispatch,r1
+    jmp @r1
+    nop
+    .balign 4
+.Llang_dispatch:
+    .long 0x80010070
+    .size _csw_language_call,.-_csw_language_call

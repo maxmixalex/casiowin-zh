@@ -9,10 +9,10 @@ if(MSVC)
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/utf-8>)
 endif()
 
-set(PROFILE_FILE "${CMAKE_CURRENT_SOURCE_DIR}/python/src/casiowin_zh/data/targets/roadstar-installer.json")
+set(PROFILE_FILE "${CMAKE_CURRENT_SOURCE_DIR}/python/src/casiowin_zh/data/targets/roadstar-installer.json" CACHE FILEPATH "Audited firmware target profile")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROFILE_FILE}")
 file(READ "${PROFILE_FILE}" PROFILE_JSON)
-foreach(KEY rom_size firmware_size sector_size language_size menu_size patch_size range_count
+foreach(KEY rom_size firmware_size sector_size device_id_offset device_id_size language_size menu_size patch_size range_count
             protected_start checksum_offset stock_firmware_sha256 patched_firmware_sha256
             language_sha256 menu_sha256 manifest_sha256 patch_sha256)
     string(JSON ${KEY} GET "${PROFILE_JSON}" "${KEY}")

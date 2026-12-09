@@ -19,8 +19,20 @@ void checked(Mode mode);
 // completed_pages is measured in pages actually read back successfully.
 void progress(Mode mode, unsigned sector, unsigned completed_pages, bool preparing = false);
 void verifying(Mode mode, std::uint32_t hashed_bytes);
-void settings(Mode mode, bool chinese);
-void help(unsigned page);
+enum class Language { unknown, english, chinese, other };
+struct LanguageRow {
+    Language current{Language::unknown};
+    bool english_available{};
+    bool chinese_available{};
+};
+struct Languages {
+    std::array<LanguageRow, 2> rows{};
+};
+void settings(Mode mode, const Languages& languages, unsigned selected, bool failed = false);
+inline constexpr unsigned help_topics = 4;
+inline constexpr unsigned help_visible_lines = 5;
+[[nodiscard]] unsigned help_line_count(unsigned topic);
+void help(unsigned topic, unsigned offset = 0);
 void finished(Mode mode, bool success);
 void rejected(Error error);
 void unsupported();

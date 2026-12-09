@@ -757,3 +757,81 @@ storage size/capacity numbers. All 33 inactive-locale fallback comparisons,
 tests and full virtual image restoration pass. No physical-device tests were
 performed. The preceding CI formatting issues in coverage_navigation and
 test_grid_mini were also corrected.
+
+### Resource-first localization audit
+
+The read-only `casiowin_zh.audit` module indexes the verified stock ROM instead
+of requiring manual navigation to find English labels. It inventories native
+message IDs, menu bitmap IDs and hashes, and printable string pointers found
+through SH4 PC-relative literals, bounded indirect pointer tables and local
+register tracking (including call delay slots). It associates sources with the
+existing translation catalogs, without modifying them.
+
+```sh
+mkdir -p private/audit
+poetry run python -m casiowin_zh.audit /path/to/stock.bin \
+    --out private/audit/static.json
+```
+
+For runtime evidence, apply `tools/emu98-audit-trace.patch` to a disposable copy
+of the compatible Emu98 source used for the integration tests. Build its CLI
+normally. This opt-in patch records NUL-terminated native draw arguments before
+translation, including the caller, coordinates, mode, original bytes, and
+applicable help/sensor selectors. It does not change the emulated state. Use
+that CLI and the offline installer to stage a fresh private virtual image and
+collect the existing navigation corpus automatically (no LCD image review):
+
+```sh
+poetry run python python/tests/audit_replay.py \
+    --emu98-trace /path/to/trace-build/emu98-cli \
+    --installer ./build/casiowin-installer --rom /path/to/stock.bin \
+    --out private/audit/run-01 --workers 6
+```
+
+Alternatively pass `--image` and `--snapshots` instead of `--installer` to reuse
+an image and its matching `main-menu.snap` and `stats-menu.snap`. The firmware
+fingerprint must match the current audited catalog. Use `--filter` with a route
+name regex for focused replay. Reclassify already captured traces against a
+new catalog without replaying the emulator:
+
+```sh
+poetry run python -m casiowin_zh.audit /path/to/stock.bin \
+    --out private/audit/reclassified.json --trace private/audit/run-01/*.trace
+```
+
+Inspect `native_messages`, `native_menus`, `static_strings`, `observations`
+and the prioritized `review_queue` in the report. Static references are
+hypotheses; the linear instruction scan may include literal pools and cannot
+resolve arbitrary indirect control flow. The ASCII projection is a triage
+heuristic (short labels, non-ASCII-only text and bitmap-drawn labels may not
+appear in the text queue). Runtime observations are deduplicated by the
+matching-relevant arguments rather than by English text alone. `known-source-new-site`
+means that another site may have a reusable translation, not that the observed
+site is localized. `active-message-source` similarly does not prove the native
+runtime guard. Exact rule matches are catalog evidence, not proof of final
+visible pixels. Classify user names, mathematical symbols, BASIC tokens, units
+and hardware model names separately; never translate every unmatched string.
+Review new candidates using the shortest appropriate route and verify the LCD
+only after choosing an exact, scoped rule. The scanner never emits patches or
+automatically promotes a candidate into the locale. The report, traces, ROM,
+resources and virtual images must remain private local artifacts.
+
+On the owned reference ROM, the final scan indexed 1,050 native message slots
+(1,030 populated, 732 with English-word candidates), 1,118 menu bitmap entries,
+1,563 candidate ROM string offsets and 2,724 static references, including 22
+locally resolved rendering-call candidates and 38 pointer-table references.
+Six-worker batch collection of 741 routes took approximately 60 seconds in the
+reference environment. It produced 63,468 deduplicated per-process draw records,
+3,027 matching-relevant candidate instances and 197 review candidates. These
+are not counts of untranslated screens. Reclassification and targeted replay
+replace blind manual searching; final LCD and rollback regression remain
+mandatory.
+
+The first pass found two integral-bound input dialogs and fourteen E-CON3
+secondary sensor titles at previously uncovered call sites. Sixteen exact
+context rules localize those titles, without changing units, names, numeric
+fields, glyphs or the menu and language resources. The final integral result's
+LOWER= and UPPER= dynamic numeric fields remain native pending a separate
+verified solution. There are now 1,446 contextual rules, 1,014 physical
+records and 18,240/20,480 bytes used in the combined text allocation. All 931
+previous LCD goldens remain identical; sixteen additional frames give 947.

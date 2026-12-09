@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Synthetic SH4 reference and draw-trace checks without a proprietary ROM."""
+
+import os
+import struct
+import unittest
+from pathlib import Path
+
+from casiowin_zh.audit import (
+    CatalogIndex,
+    Reference,
+    context_matches,
+    normalized_source,
+    parse_trace,
+    static_references,
+    text_candidate,
+)
+from casiowin_zh.build import OS_START, require_rom
+from casiowin_zh.renderer import BASE, PRINT_GRID
+
+
+class AuditTest(unittest.TestCase):
+    def test_context_grammar(self) -> None:
+        self.assertTrue(context_matches(b"List\x01\x01\0", b"List 5\0"))
+        self.assertTrue(context_matches(b"Mat \x03\0", b"Mat Z\0"))
+        self.assertTrue(context_matches(b"Value=\x02", b"Value=123\0"))
+        self.assertFalse(context_matches(b"Mat \x03\0", b"Mat z\0"))
+        self.assertFalse(context_matches(b"List\x01\x01\0", b"List10X\0"))
+        self.assertFalse(context_matches(b"A  B\0", b"A B\0"))
+        self.assertFalse(context_matches(b"A\0", b"AB\0"))
+        self.assertFalse(context_matches(b"A\0", b"A"))
+        self.assertTrue(context_matches(b"\xf9\xc9Done\0", b"\xf9\xc9Done\0"))
+        self.assertFalse(context_matches(b"\xf9\xc9Done\0", b"  Done\0"))
+
+    def test_normalization_is_only_a_lookup_key(self) -> None:
+        self.assertEqual(normalized_source(b"\xf9\xc9\xf9\xc9  Conductivity  \0"), b"Conductivity")
+        self.assertEqual(normalized_source(b"CO\xe5\xcf Gas\0"), b"CO\xe5\xcf Gas")
+        self.assertNotEqual(normalized_source(b"A  B\0"), normalized_source(b"A B\0"))
+        self.assertFalse(text_candidate(b"\xe5A\xe5B\xe5C\0"))
+        self.assertTrue(text_candidate(b"\xf9\xc9Data\0"))
+
+    def test_delay_slot_argument_and_table_reference(self) -> None:
+        rom = bytearray(b"\xff" * (OS_START + 0x100))
+        # mov.l @(7,pc),r0 ; jsr @r0 ; mov.l @(7,pc),r5 (delay slot)
+        struct.pack_into(">HHH", rom, OS_START, 0xD007, 0x400B, 0xD507)
+        struct.pack_into(">II", rom, OS_START + 0x20, BASE + PRINT_GRID, BASE + OS_START + 0x60)
+        # An independent literal reference to an aligned pointer table.
+        struct.pack_into(">H", rom, OS_START + 0x08, 0xD108)
+        struct.pack_into(">I", rom, OS_START + 0x2C, BASE + OS_START + 0x40)
+        struct.pack_into(">II", rom, OS_START + 0x40, BASE + OS_START + 0x60, BASE + OS_START + 0x70)
+        rom[OS_START + 0x60 : OS_START + 0x67] = b"Delete\0"
+        rom[OS_START + 0x70 : OS_START + 0x77] = b"Cancel\0"
+        refs = static_references(bytes(rom))
+        self.assertIn(
+            Reference(OS_START + 0x60, BASE + OS_START + 2, "grid", BASE + OS_START + 6),
+            refs,
+        )
+        self.assertIn(
+            Reference(OS_START + 0x70, BASE + OS_START + 8, "pointer-table", via=OS_START + 0x44),
+            refs,
+        )
+
+    def test_unknown_instruction_and_branch_kill_stale_call_target(self) -> None:
+        for blocker in (0xFFFF, 0x8900):
+            rom = bytearray(b"\xff" * (OS_START + 0x100))
+            struct.pack_into(">HHHH", rom, OS_START, 0xD007, blocker, 0x400B, 0xD507)
+            struct.pack_into(">II", rom, OS_START + 0x20, BASE + PRINT_GRID, BASE + OS_START + 0x60)
+            rom[OS_START + 0x60 : OS_START + 0x67] = b"Delete\0"
+            self.assertFalse(any(ref.caller is not None for ref in static_references(bytes(rom))))
+
+    def test_trace_register_conventions_and_validation(self) -> None:
+        row = parse_trace("T 8014be42 8013dedc 1 88022a68 13 e6 0 2 456e74657200")
+        assert row is not None
+        self.assertEqual((row.kind, row.pointer, row.coords, row.r6), ("grid", 0x88022A68, (0, 2), 19))
+        row = parse_trace("T 8014c408 8013592a 1b 7 88022aa8 10 13 3 20555050455200")
+        assert row is not None
+        self.assertEqual((row.kind, row.pointer, row.coords), ("grid-mini", 0x88022AA8, (27, 7)))
+        for invalid in (
+            "T 8014be42 8013dedc 1 88022a68 13 e6 0 2 456e746572",
+            "T 8014be42 8013dedc 1 88022a68 13 e6 0 2 45006e00",
+            "T 8014be42 8013dedc 1 88022a68 13 e6 0 2 zz00",
+            "T 80100000 8013dedc 1 88022a68 13 e6 0 2 456e74657200",
+            "T 8014be42 -1 1 88022a68 13 e6 0 2 456e74657200",
+            "elapsed_ms=20",
+        ):
+            self.assertIsNone(parse_trace(invalid))
+
+    @unittest.skipUnless(os.environ.get("CASIOWIN_TEST_ROM"), "requires owned ROM")
+    def test_catalog_matches_only_exact_sites(self) -> None:
+        rom = Path(os.environ["CASIOWIN_TEST_ROM"]).read_bytes()
+        require_rom(rom)
+        catalog = CatalogIndex(rom)
+        matched = parse_trace("T 8014c408 8013592a 1b 7 88022aa8 10 13 3 20555050455200")
+        other = parse_trace("T 8014c408 8013592c 1b 7 88022aa8 10 13 3 20555050455200")
+        assert matched is not None and other is not None
+        self.assertEqual(catalog.classify(matched), ("grid-mini-rule", "上限"))
+        self.assertEqual(catalog.classify(other)[0], "known-source-new-site")
+        self.assertIn("电导率", catalog.known_source(b"Conductivity\0"))
+        user_data = parse_trace("T 8014be42 80112998 1 88022a68 15 0 0 2 5b444154415d00")
+        assert user_data is not None
+        self.assertEqual(catalog.classify(user_data)[0], "unmatched")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -7,7 +7,7 @@ Simplified Chinese localization for CASIOWIN on monochrome SH4A graphing calcula
 ## Compatibility
 
 The supported target is the verified Roadstar fx-9860GII SD SH4A, OS 02.05.0201.
-The locale includes 638 G1N menu labels, 34 native E-CON3 bitmap labels, 41 active system messages, 1430 contextual
+The locale includes 638 G1N menu labels, 34 native E-CON3 bitmap labels, 41 active system messages, 1446 contextual
 translation rules, ten exact pixel-print label rules, 19 grid-mini label rules, 117 auxiliary label entries,
 and 14 E-CON3 help documents.
 Body and help use the same unscaled 7x7 Fusion Pixel glyphs; help retains an eight-row scrolling viewport.
@@ -92,6 +92,12 @@ read-only on-chip RAM routine and dedicated stack. EXIT quits. There is no
 Flash programming option. Hardware compatibility remains unverified.
 
 See [build and locale guide](docs/build.md) for more details.
+
+## Resource audit
+
+The local [resource-first audit](docs/build.md#resource-first-localization-audit) indexes
+stock message/bitmap tables and static string references, and optionally ranks native draw
+trace candidates from the existing navigation corpus. No ROM or audit output is distributed.
 
 ## Development checks
 

@@ -68,7 +68,9 @@ def coverage_navigation() -> dict[str, tuple[str, ...]]:
     hyperbola = (*conic, *("DOWN",) * 7, "EXE", "2", "EXE", "1", "EXE", "F6", "F5")
     result: dict[str, tuple[str, ...]] = {
         "graph-integral-lower": integral,
+        "graph-integral-lower-input": (*integral, "1"),
         "graph-integral-upper": (*integral, "1", "EXE"),
+        "graph-integral-upper-input": (*integral, "1", "EXE", "2"),
         "graph-integral-result": (*integral, "1", "EXE", "2", "EXE"),
         "conic-focus": (*parabola, "F1"),
         "conic-symmetry": (*parabola, "F2"),

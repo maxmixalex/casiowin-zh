@@ -1,0 +1,67 @@
+--- a/core/scheduler.cpp
++++ b/core/scheduler.cpp
+@@ -2,6 +2,10 @@
+ 
+ #include <algorithm>
+ #include <limits>
++#include <iomanip>
++#include <iostream>
++#include <set>
++#include <sstream>
+ 
+ namespace emu98 {
+ namespace {
+@@ -74,6 +78,53 @@
+         return;
+     }
+     accept_irq();
++    // Opt-in localization audit only. Side-effect-free reads, bounded NUL
++    // strings; never change the emulated CPU, Flash, LCD or scheduler.
++    if (cpu.pc == 0x8014be42 || cpu.pc == 0x8014bf30 ||
++        cpu.pc == 0x8014c408 || cpu.pc == 0x8014c438) {
++        const auto ptr = cpu.r[cpu.pc == 0x8014be42 ? 5 : 6];
++        try {
++            std::ostringstream row;
++            row << "T2 " << std::hex << cpu.pc << ' ' << cpu.pr;
++            for (unsigned i = 4; i <= 7; ++i)
++                row << ' ' << cpu.r[i];
++            row << ' ' << peek(0x880085d8, 1) << ' ' << peek(0x880085d9, 1) << ' ';
++            bool terminated = false;
++            if (ptr <= 0xfffffeffU) {
++                for (unsigned i = 0; i < 256; ++i) {
++                    const auto value = peek(ptr + i, 1);
++                    row << std::setw(2) << std::setfill('0') << value;
++                    if (value == 0) {
++                        terminated = true;
++                        break;
++                    }
++                }
++            }
++            if (terminated) {
++                if (cpu.pc == 0x8014c438 && cpu.pr == 0x800ce898 &&
++                    ptr == cpu.r[15] + 52 && cpu.r[7] == 0x10) {
++                    const auto selector = peek(cpu.r[15] + 40, 4) == 0
++                                              ? 0
++                                              : peek(cpu.r[15] + 44, 4);
++                    row << ' ' << selector << " - -";
++                } else if (cpu.pc == 0x8014c438 &&
++                           (cpu.pr == 0x801a6866 || cpu.pr == 0x801a68b0 ||
++                            cpu.pr == 0x801a693e || cpu.pr == 0x801a6970)) {
++                    row << ' ' << cpu.r[9] << ' '
++                        << (cpu.pr == 0x801a693e ? 0xffff : cpu.r[14])
++                        << ' ' << cpu.r[13];
++                } else {
++                    row << " - - -";
++                }
++                static std::set<std::string> seen;
++                auto event = row.str();
++                if (seen.insert(event).second)
++                    std::clog << event << '\n';
++            }
++        } catch (const Fault&) {
++            // Unmapped pointers are deliberately excluded from the audit.
++        }
++    }
+     Sh4Executor(cpu, pipeline_, *this).execute_next();
+     finish_nor();
+ }

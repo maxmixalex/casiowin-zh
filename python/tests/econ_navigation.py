@@ -212,6 +212,8 @@ def econ_navigation() -> dict[str, tuple[str, ...]]:
         (354, 3, 34, -1),
     ):
         selection = (*channel, f"F{brand}", *("DOWN",) * index, "EXE")
+        if sensor_id in (15, 23, 28, 30, 32, 58, 84, 313, 316, 322, 328, 330, 334, 350):
+            result[f"sensor-title-{sensor_id:04}"] = selection
         if subchoice >= 0:
             selection = (*selection, *("DOWN",) * subchoice, "EXE")
         result[f"preview-sensor-{sensor_id:04}"] = (*selection, *preview_exit)

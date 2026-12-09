@@ -57,17 +57,49 @@ class MenuProfile:
     identity: tuple[bytes, int, int]
 
 
-# The full table digest, not the ROM digest, identifies a known resource.
-# Every corresponding 2.02 menu entry was compared to the 2.05 reference;
-# entries 0..1101 are identical. The later vector/exam entries are absent.
+# Resource format is independent of the OS build and device identity. Only
+# the original entries actually replaced by the catalog need to agree.
 MENU_PROFILES = {
-    "e3a7176fa4cc9b82411d43b9c0a339a7df0407854cff4b86f0fb08c8c2e228ae": MenuProfile(
-        "casio-menu-0202", 1102, (b"PowerUSB", 2, 0)
-    ),
-    "2172e40c1f35ea42ae70f5cab299777e28d37f27832dcf5557fd146499a9db1c": MenuProfile(
-        "casio-menu-0205", 1119, (b"PowerUSB", 2, 5)
-    ),
+    (b"PowerUSB", 2, 0, 1102): "casio-menu-0202",
+    (b"PowerUSB", 2, 4, 1114): "casio-menu-0204",
+    (b"PowerUSB", 2, 5, 1119): "casio-menu-0205",
+    (b"PowerUSB", 2, 7, 1119): "casio-menu-0209",
+    (b"PowerUSB", 2, 17, 1151): "casio-menu-0211",
 }
+MENU_GROUPS = (
+    (0, 1102, 625, "2f6bcde10f61ec5fb0e92b62c796793e22cd461cee834e33c040372b38277fff"),
+    (1102, 1114, 8, "26a7b30c3b4e2fee35eb8670a71c6a280b9b863c5be6ae175cfab45f0ed0fe63"),
+    (1114, 1119, 5, "bd191868e89f51a0ee1eb7d29f1693ccd1a07dd9ef0d6092a48e45a601c11795"),
+)
+
+
+def audited_menu(table: NativeTable) -> MenuProfile:
+    count = len(table.entries)
+    name = MENU_PROFILES.get((*table.identity, count))
+    if table.kind != "menu" or name is None:
+        raise ValueError("Menu format has not been audited")
+    ids = sorted(item.index for item in load_menus())
+    for start, end, expected_count, expected_hash in MENU_GROUPS:
+        if start >= count:
+            continue
+        group = [i for i in ids if start <= i < end]
+        source = bytearray()
+        for index in group:
+            entry = table.entries[index] if index < count else None
+            if entry is None or len(entry) != 24:
+                raise ValueError(f"Missing audited menu entry {index}")
+            source.extend(struct.pack(">H", index))
+            source.extend(entry)
+        if len(group) != expected_count or sha256(bytes(source)) != expected_hash:
+            raise ValueError(f"Menu entries {start}..{end - 1} differ from the audited catalog")
+    return MenuProfile(name, count, table.identity)
+
+
+def menu_profile_name(table: NativeTable) -> str | None:
+    try:
+        return audited_menu(table).name
+    except ValueError:
+        return None
 
 
 def os_view(data: bytes) -> bytes:
@@ -139,7 +171,7 @@ def inventory(data: bytes, reference: bytes | None = None) -> dict[str, object]:
         "os_sha256": sha256(rom[OS_START:]),
         "tables": [table.report() for table in tables],
         "menu_profiles": [
-            MENU_PROFILES[t.digest].name for t in tables if t.digest in MENU_PROFILES
+            name for t in tables if (name := menu_profile_name(t)) is not None
         ],
     }
     if len(data) == 0x400000:
@@ -181,14 +213,15 @@ def inventory(data: bytes, reference: bytes | None = None) -> dict[str, object]:
 def build_menu_only(data: bytes, locale: Path = LOCALE) -> tuple[bytes, str, int]:
     """Build a native bitmap menu file for an audited table, with no OS patch."""
     table = english_table(discover_tables(data), "menu")
-    profile = MENU_PROFILES.get(table.digest)
-    if profile is None or profile.count != len(table.entries) or profile.identity != table.identity:
-        raise ValueError("Menu table has not been audited; run the read-only inventory first")
+    profile = audited_menu(table)
     entries = list(table.entries)
     entries[0] = b"Chinese\0"
     glyphs = load_glyphs(locale / "glyphs.json")
     translated = 0
+    audited_ids = {item.index for item in load_menus()}
     for item in load_menus(locale / "menus.tsv"):
+        if item.index not in audited_ids:
+            raise ValueError(f"Menu ID {item.index} is outside the audited translation catalog")
         if item.index >= profile.count:
             continue
         old = entries[item.index]

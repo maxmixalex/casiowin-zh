@@ -2,10 +2,14 @@
 """Small checked assembler for the target's SH instruction sequences."""
 
 import struct
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Literal
 
 Branch = Literal["bra", "bt", "bf"]
+
+# Optional linker audit: record actual literal-pool locations, never scan opcodes.
+LITERAL_TRACE: ContextVar[dict[int, int] | None] = ContextVar("literal_trace", default=None)
 
 
 @dataclass
@@ -64,4 +68,10 @@ class Assembler:
                     raise ValueError("SH conditional branch is outside its displacement range")
                 opcode = {"bt": 0x8900, "bf": 0x8B00}[kind] | (distance & 255)
             struct.pack_into(">H", self.data, pc - self.start, opcode)
+        trace = LITERAL_TRACE.get()
+        if trace is not None:
+            for value, address in self.literals.items():
+                if address in trace and trace[address] != value:
+                    raise ValueError("Conflicting SH literal relocation")
+                trace[address] = value
         return bytes(self.data)

@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Compile native message resources separately from the version-specific renderer."""
+
+import struct
+from dataclasses import dataclass
+from pathlib import Path
+
+from casiowin_zh.catalog import (
+    LOCALE,
+    TARGET,
+    encode_text,
+    load_glyphs,
+    load_int_list,
+    load_object,
+    text_value,
+    text_width,
+)
+from casiowin_zh.native import NATIVE_HEADER, pack_native, sha256, unpack_resource, wrap_resource
+from casiowin_zh.porting import discover_tables, english_table
+
+# Hash only the 41 replaced message entries, with explicit IDs and lengths.
+# All newer reviewed tables agree; 2.02 has two audited plural-word changes.
+SOURCE_IDS = {
+    (b"GY363\0\0\0", 2, 1, 900): "3977404d23af8e3b40bb211fe1b24da68d3a1ae88d832fd16c1b69bed3432bc5",
+    (b"PowerUSB", 2, 4, 922): "c2baa1de82255bb885fc2e65248bc3d888ff8c203d4139159f32e1101fcaee02",
+    (b"PowerUSB", 2, 5, 1050): "c2baa1de82255bb885fc2e65248bc3d888ff8c203d4139159f32e1101fcaee02",
+    (b"PowerUSB", 2, 9, 1150): "c2baa1de82255bb885fc2e65248bc3d888ff8c203d4139159f32e1101fcaee02",
+    (b"PowerUSB", 2, 17, 1195): "c2baa1de82255bb885fc2e65248bc3d888ff8c203d4139159f32e1101fcaee02",
+}
+
+
+@dataclass(frozen=True)
+class MessageResource:
+    language: bytes
+    matches: bytes
+    table_length: int
+    body_offset: int
+    translated_count: int
+
+
+def compile_messages(data: bytes, locale: Path = LOCALE) -> MessageResource:
+    """Generate renderer input, not a stock-compatible Chinese language pack."""
+    table = english_table(discover_tables(data), "message")
+    count = len(table.entries)
+    expected = SOURCE_IDS.get((*table.identity, count))
+    if expected is None:
+        raise ValueError("Message format has not been audited")
+    entries = list(table.entries)
+    ids = load_int_list(load_object(TARGET)["active_ids"])
+    source = bytearray()
+    for index in sorted(ids):
+        entry = entries[index] if 0 < index < count else None
+        if entry is None:
+            raise ValueError(f"Missing audited message entry {index}")
+        source.extend(struct.pack(">HH", index, len(entry)))
+        source.extend(entry)
+    if sha256(bytes(source)) != expected:
+        raise ValueError("Replaced message entries differ from the audited catalog")
+    glyphs = load_glyphs(locale / "glyphs.json")
+    translations = load_object(locale / "messages.json")
+    entries[0] = b"Chinese-Z10\0"
+    widths: dict[int, int] = {}
+    for index in ids:
+        old = entries[index]
+        if old is None or not all(32 <= c <= 126 for c in old[:-1]):
+            raise ValueError(f"Unsupported message {index}")
+        text = text_value(translations.get(str(index)))
+        cells = {645: 20, 810: 21}.get(index, min(len(old) - 1, 21))
+        if text_width(text) > cells * 6:
+            raise ValueError(f"Message {index} exceeds native field")
+        entries[index] = encode_text(text, glyphs)
+        widths[index] = cells
+    native = pack_native(entries, "message", identity=table.identity)
+    matches = b"".join(
+        struct.pack(
+            ">HBB",
+            struct.unpack_from(">H", native, NATIVE_HEADER.size + 2 * i)[0],
+            widths[i],
+            0,
+        )
+        for i in ids
+    )
+    resource = wrap_resource(native)
+    if unpack_resource(resource, "message", count=count, identity=table.identity) != entries:
+        raise ValueError("Message resource round-trip mismatch")
+    return MessageResource(resource, matches, len(native), NATIVE_HEADER.size + 2 * count, len(ids))

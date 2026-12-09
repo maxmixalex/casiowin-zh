@@ -1271,3 +1271,65 @@ resource-index and hook-address mapping is required; 2.02 is not installable
 with either of the two 2.05 profiles. The ROM-independent tests cover native
 ROOT versus user directory names; the added ROOT rule applies only to the
 fixed pseudo-root call site, not the adjacent folder-name call site.
+
+
+## Legacy resource porting
+
+The standalone inventory separates resource compatibility from full firmware
+compatibility. It accepts a local legacy image with `CASIOWIN` at 0x10000,
+or a raw OS beginning with that signature. It analyzes the legacy 4 MiB
+OS window, locates canonical English native resources, records their own
+headers, counts and digests, and compares byte-identical entries with a
+reference. It never creates a firmware patch or claims a new installer target.
+
+```sh
+poetry run python -m casiowin_zh.porting /path/to/0202-rom.bin \
+  --reference /path/to/0205-rom.bin
+poetry run python -m casiowin_zh.porting /path/to/0202-rom.bin \
+  --menu-only /new/path/ZH_MENU.G1N
+```
+
+The 2.02.0201 reference has the following verified differences:
+
+| Resource | 2.02 | 2.05 |
+|---|---|---|
+| English messages | 0x2A394, 900 slots, GY363 format 2.1 | 0x2A82C, 1050 slots, PowerUSB format 2.5 |
+| English menus | 0x5D28C, 1102 slots, PowerUSB format 2.0 | 0x5F650, 1119 slots, PowerUSB format 2.5 |
+| Native syscall dispatcher | 0x801CDD84 | 0x801CDCA4 |
+
+All 1102 corresponding menu entries match the later table byte-for-byte,
+including absent entries. 625 of the existing 638 translated menu IDs apply.
+The separate menu compiler checks the native English menu table, not the
+whole OS or device identity. Unknown or ambiguous tables fail closed; it
+produces only G1N and refuses to overwrite an existing output. The generated
+2.05 G1N remains byte-identical to the regular compiler output.
+
+For a formatted Emu98 source tree matching `tools/emu98-legacy-menu-import.patch`,
+apply that patch instead of `emu98-casio-205-import.patch`. It extends only
+local native file import to the two 2.05 references and the audited 2.02 OS,
+with two explicit dispatcher addresses. Run the opt-in test with a locally
+owned, clean-storage 2.02 Roadstar image:
+
+```sh
+poetry run python python/tests/port_menu_integration.py \
+  --emu98 /path/to/emu98-cli --rom /path/to/0202-rom.bin
+CASIOWIN_TEST_PORT_ROM=/path/to/0202-rom.bin poetry run poe python-test
+```
+
+The guest uses SYSTEM → LANG → MENU to choose Chinese, then English. Seven
+application/menu routes change only the Fn menu raster; one recurrence-formula
+route remains entirely native. All eight restore the English LCD exactly and
+leave the staged Flash image unchanged. Native import preserves Bootcode and
+OS. This is a resource-only emulator result, not a tested physical release.
+
+For a full port, relocate and independently verify message IDs, font encoding,
+renderer hooks, calling conventions, language syscalls, flash geometry, source
+bytes and reversible sector plans. For example, the 2.02 grid-text function
+has a different register-save prologue from 2.05; a matching address sequence
+is not sufficient to justify transplanting the hook. Keep Roadstar's existing
+font and authorization data untouched. The 2.04/2.09/2.11 updater binaries were
+not obtained in this run; no support is claimed for them. The existing full
+installer's OS-only digest still detects differences within OS, including any
+customized or per-device data stored there, rather than just a displayed
+version number. Bootcode and user-storage differences are not compared across
+machines. Only an independently audited OS build can enter the full writer.

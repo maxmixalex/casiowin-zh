@@ -18,12 +18,19 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def read_native(data: bytes, start: int, kind: Kind, count: int) -> tuple[Entries, int]:
+def read_native(
+    data: bytes,
+    start: int,
+    kind: Kind,
+    count: int,
+    *,
+    identity: tuple[bytes, int, int] = (b"PowerUSB", 2, 5),
+) -> tuple[Entries, int]:
     """Read a canonical offset table, preserving absent entries."""
     if start < 0 or start + NATIVE_HEADER.size > len(data):
         raise ValueError("Truncated native resource header")
     name, major, minor, low, high = NATIVE_HEADER.unpack_from(data, start)
-    if (name, major, minor, low, high) != (b"PowerUSB", 2, 5, 0, count - 1):
+    if (name, major, minor, low, high) != (*identity, 0, count - 1):
         raise ValueError("Unsupported resource table")
     if not 1 <= count <= 4096:
         raise ValueError("Invalid entry count")
@@ -56,7 +63,9 @@ def read_native(data: bytes, start: int, kind: Kind, count: int) -> tuple[Entrie
     return entries, cursor
 
 
-def pack_native(entries: Entries, kind: Kind) -> bytes:
+def pack_native(
+    entries: Entries, kind: Kind, *, identity: tuple[bytes, int, int] = (b"PowerUSB", 2, 5)
+) -> bytes:
     if not 1 <= len(entries) <= 4096 or not entries[0]:
         raise ValueError("Invalid resource table")
     offsets = bytearray()
@@ -74,7 +83,7 @@ def pack_native(entries: Entries, kind: Kind) -> bytes:
             raise ValueError("Resource pool overflow")
         offsets.extend(struct.pack(">H", len(pool)))
         pool.extend(entry)
-    header = NATIVE_HEADER.pack(b"PowerUSB", 2, 5, 0, len(entries) - 1)
+    header = NATIVE_HEADER.pack(*identity, 0, len(entries) - 1)
     return header + offsets + pool
 
 
@@ -89,7 +98,14 @@ def wrap_resource(payload: bytes) -> bytes:
     return bytes(value ^ 255 for value in header) + payload
 
 
-def unpack_resource(data: bytes, kind: Kind, *, expected_trailer: bytes = b"") -> Entries:
+def unpack_resource(
+    data: bytes,
+    kind: Kind,
+    *,
+    expected_trailer: bytes = b"",
+    count: int | None = None,
+    identity: tuple[bytes, int, int] = (b"PowerUSB", 2, 5),
+) -> Entries:
     if len(data) < HEADER_SIZE:
         raise ValueError("Truncated resource container")
     header = bytes(value ^ 255 for value in data[:HEADER_SIZE])
@@ -102,7 +118,9 @@ def unpack_resource(data: bytes, kind: Kind, *, expected_trailer: bytes = b"") -
         or struct.unpack_from(">H", header, 30)[0] != 1
     ):
         raise ValueError("Invalid resource container")
-    entries, end = read_native(data, HEADER_SIZE, kind, COUNTS[kind])
+    entries, end = read_native(
+        data, HEADER_SIZE, kind, COUNTS[kind] if count is None else count, identity=identity
+    )
     if (expected_trailer and kind != "message") or data[end:] != expected_trailer:
         raise ValueError("Unexpected trailing resource data")
     return entries

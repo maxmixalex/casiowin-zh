@@ -5,6 +5,16 @@ from casiowin_zh.native import Entries, pack_native, read_native, unpack_resourc
 
 
 class NativeTest(unittest.TestCase):
+    def test_versioned_native_roundtrip(self) -> None:
+        identity = (b"PowerUSB", 2, 0)
+        entries: Entries = [b"Chinese\0", bytes(24), None]
+        payload = pack_native(entries, "menu", identity=identity)
+        self.assertEqual(
+            unpack_resource(wrap_resource(payload), "menu", count=3, identity=identity), entries
+        )
+        with self.assertRaisesRegex(ValueError, "Unsupported"):
+            read_native(payload, 0, "menu", 3)
+
     def test_message_roundtrip(self) -> None:
         entries: Entries = [b"Chinese\0", None, b"Hello\0", b"\xe5\x21\0"]
         payload = pack_native(entries, "message")

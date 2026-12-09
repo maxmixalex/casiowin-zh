@@ -1,0 +1,232 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Read-only firmware port inventory and audited standalone menu resources.
+
+The discovery report is evidence for a port, never an installation profile.
+Only explicitly audited menu tables can produce a G1N. No firmware write,
+bootloader modification, or device identity is involved in that operation.
+"""
+
+import argparse
+import json
+import struct
+from dataclasses import dataclass
+from difflib import SequenceMatcher
+from pathlib import Path
+
+from casiowin_zh.bitmap import menu_icon
+from casiowin_zh.build import OS_END, OS_START, select_target
+from casiowin_zh.catalog import LOCALE, TARGET, load_glyphs, load_int_list, load_menus, load_object
+from casiowin_zh.native import (
+    NATIVE_HEADER,
+    Entries,
+    Kind,
+    pack_native,
+    read_native,
+    sha256,
+    unpack_resource,
+    wrap_resource,
+)
+
+
+@dataclass(frozen=True)
+class NativeTable:
+    offset: int
+    end: int
+    kind: Kind
+    identity: tuple[bytes, int, int]
+    entries: Entries
+    digest: str
+
+    def report(self) -> dict[str, object]:
+        return {
+            "kind": self.kind,
+            "offset": f"0x{self.offset:06x}",
+            "end": f"0x{self.end:06x}",
+            "identity": self.identity[0].rstrip(b"\0").decode("ascii"),
+            "format": f"{self.identity[1]}.{self.identity[2]:02d}",
+            "entries": len(self.entries),
+            "sha256": self.digest,
+        }
+
+
+@dataclass(frozen=True)
+class MenuProfile:
+    name: str
+    count: int
+    identity: tuple[bytes, int, int]
+
+
+# The full table digest, not the ROM digest, identifies a known resource.
+# Every corresponding 2.02 menu entry was compared to the 2.05 reference;
+# entries 0..1101 are identical. The later vector/exam entries are absent.
+MENU_PROFILES = {
+    "e3a7176fa4cc9b82411d43b9c0a339a7df0407854cff4b86f0fb08c8c2e228ae": MenuProfile(
+        "casio-menu-0202", 1102, (b"PowerUSB", 2, 0)
+    ),
+    "2172e40c1f35ea42ae70f5cab299777e28d37f27832dcf5557fd146499a9db1c": MenuProfile(
+        "casio-menu-0205", 1119, (b"PowerUSB", 2, 5)
+    ),
+}
+
+
+def os_view(data: bytes) -> bytes:
+    """Use a local full ROM or a CASIOWIN image starting at 0x10000.
+
+    The synthetic prefix is for analysis only; it cannot become a patch.
+    Keep offsets in the same coordinate system as a full flash dump.
+    """
+    if data[OS_START : OS_START + 8] == b"CASIOWIN":
+        return data[:OS_END]
+    if data[:8] == b"CASIOWIN":
+        return bytes(OS_START) + data[: OS_END - OS_START]
+    raise ValueError("Missing CASIOWIN signature at a supported input boundary")
+
+
+def discover_tables(data: bytes) -> list[NativeTable]:
+    rom = os_view(data)
+    result: list[NativeTable] = []
+    for signature in (b"PowerUSB", b"GY363\0\0\0"):
+        offset = OS_START - 1
+        while (offset := rom.find(signature, offset + 1)) >= 0:
+            if offset + NATIVE_HEADER.size > len(rom):
+                continue
+            magic, major, minor, low, high = NATIVE_HEADER.unpack_from(rom, offset)
+            count = high + 1
+            if low != 0 or major != 2 or not 100 <= count <= 4096:
+                continue
+            identity = (magic, major, minor)
+            kinds: tuple[Kind, ...] = ("message", "menu")
+            for kind in kinds:
+                try:
+                    entries, end = read_native(rom, offset, kind, count, identity=identity)
+                except ValueError:
+                    continue
+                if entries[0] != b"English\0":
+                    continue
+                result.append(
+                    NativeTable(offset, end, kind, identity, entries, sha256(rom[offset:end]))
+                )
+    return sorted(result, key=lambda table: table.offset)
+
+
+def english_table(tables: list[NativeTable], kind: Kind) -> NativeTable:
+    found = [table for table in tables if table.kind == kind]
+    if len(found) != 1:
+        raise ValueError(f"Expected one canonical English {kind} table; found {len(found)}")
+    return found[0]
+
+
+def same_entries(reference: Entries, target: Entries) -> dict[int, int]:
+    """Sequence-aligned byte matches, for review only (not proof of semantics)."""
+    matcher = SequenceMatcher(None, reference, target, autojunk=False)
+    return {
+        i + k: j + k
+        for i, j, n in matcher.get_matching_blocks()
+        for k in range(n)
+        if reference[i + k] is not None
+    }
+
+
+def inventory(data: bytes, reference: bytes | None = None) -> dict[str, object]:
+    rom = os_view(data)
+    tables = discover_tables(rom)
+    report: dict[str, object] = {
+        "schema": "casiowin-port-inventory/1",
+        "installable": False,
+        "layout": "legacy-4mib-os-window",
+        "os_bytes": len(rom) - OS_START,
+        "os_sha256": sha256(rom[OS_START:]),
+        "tables": [table.report() for table in tables],
+        "menu_profiles": [
+            MENU_PROFILES[t.digest].name for t in tables if t.digest in MENU_PROFILES
+        ],
+    }
+    if len(data) == 0x400000:
+        try:
+            report["full_patch_target"] = select_target(data).name
+        except ValueError:
+            report["full_patch_target"] = None
+    if len(rom) == OS_END:
+        report["legacy_os_checksum_matches"] = (
+            struct.unpack_from(">I", rom, OS_END - 8)[0]
+            == sum(rom[OS_START : OS_END - 8]) & 0xFFFFFFFF
+        )
+    if reference is not None:
+        old_tables = discover_tables(reference)
+        menu_map = same_entries(
+            english_table(old_tables, "menu").entries, english_table(tables, "menu").entries
+        )
+        msg_map = same_entries(
+            english_table(old_tables, "message").entries, english_table(tables, "message").entries
+        )
+        active_ids = load_int_list(load_object(TARGET)["active_ids"])
+        menu_ids = [item.index for item in load_menus()]
+        report["comparison"] = {
+            "menu_matches": len(menu_map),
+            "menu_catalog_candidates": sum(i in menu_map for i in menu_ids),
+            "unmatched_menu_catalog_ids": [i for i in menu_ids if i not in menu_map],
+            "message_matches": len(msg_map),
+            "active_message_candidates": sum(i in msg_map for i in active_ids),
+            "unmatched_active_message_ids": [i for i in active_ids if i not in msg_map],
+        }
+    return report
+
+
+def build_menu_only(data: bytes, locale: Path = LOCALE) -> tuple[bytes, str, int]:
+    """Build a native bitmap menu file for an audited table, with no OS patch."""
+    table = english_table(discover_tables(data), "menu")
+    profile = MENU_PROFILES.get(table.digest)
+    if profile is None or profile.count != len(table.entries) or profile.identity != table.identity:
+        raise ValueError("Menu table has not been audited; run the read-only inventory first")
+    entries = list(table.entries)
+    entries[0] = b"Chinese\0"
+    glyphs = load_glyphs(locale / "glyphs.json")
+    translated = 0
+    for item in load_menus(locale / "menus.tsv"):
+        if item.index >= profile.count:
+            continue
+        old = entries[item.index]
+        if old is None:
+            raise ValueError(f"Missing native menu entry {item.index}")
+        entries[item.index] = menu_icon(old, item.translation, glyphs)
+        translated += 1
+    payload = wrap_resource(pack_native(entries, "menu", identity=table.identity))
+    if unpack_resource(payload, "menu", count=profile.count, identity=table.identity) != entries:
+        raise ValueError("Menu-only resource round-trip mismatch")
+    return payload, profile.name, translated
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("rom", type=Path, help="Locally owned ROM or extracted OS image")
+    parser.add_argument("--reference", type=Path, help="Optional audited 2.05 reference ROM")
+    parser.add_argument("--menu-only", type=Path, help="Create a standalone G1N, never a patch")
+    args = parser.parse_args()
+    try:
+        data = args.rom.read_bytes()
+        if args.menu_only is not None:
+            payload, target, count = build_menu_only(data)
+            if args.rom.read_bytes() != data:
+                raise ValueError("Input changed during compilation")
+            with args.menu_only.open("xb") as stream:
+                stream.write(payload)
+            print(
+                json.dumps(
+                    {
+                        "target": target,
+                        "translated": count,
+                        "sha256": sha256(payload),
+                        "firmware_patch": False,
+                    }
+                )
+            )
+        else:
+            reference = args.reference.read_bytes() if args.reference is not None else None
+            print(json.dumps(inventory(data, reference), indent=2))
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"casiowin-port: {exc}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

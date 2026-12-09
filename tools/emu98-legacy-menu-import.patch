@@ -1,0 +1,40 @@
+--- a/core/storage.cpp
++++ b/core/storage.cpp
+@@ -7,7 +7,11 @@
+ namespace {
+ constexpr std::string_view os_digest =
+     "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da";
+-constexpr u32 table = 0x801cdca4, return_pc = 0xdead0000;
++constexpr std::string_view casio_os_digest =
++    "918360b026a1a05f71bbecd7ad782d1125bd68a6552cd5e78c9643ea6c8feb7b";
++constexpr std::string_view roadstar_202_digest =
++    "36455f06a633bcc5eb87ffcc6c25971e811e05b0ae7a92f1b5bac8b53efaacee";
++constexpr u32 return_pc = 0xdead0000;
+ std::string upper(std::string s) {
+     for (auto& c : s)
+         if (c >= 'a' && c <= 'z')
+@@ -43,6 +47,9 @@
+     // Called only on a disposable known-ROM staging instance, not the live UI.
+     if (args.size() > 4 || !cpu.sleeping || (cpu.sr & RB) || mmu_.enabled() || cpu.pc != 0x80010c3c)
+         throw Fault("native Bfile requires the expected main idle context");
++    const auto table = read(0x8001007c, 4);
++    if (table != 0x801cdca4 && table != 0x801cdd84)
++        throw Fault("native Bfile dispatcher not audited");
+     const auto fn = read(table + syscall * 4, 4);
+     if (fn < 0x80010000 || fn >= 0x80250000 || (fn & 1))
+         throw Fault("invalid native Bfile target");
+@@ -81,9 +88,11 @@
+                                      NorProfile nor, std::size_t max_g1a_size) {
+     if (max_g1a_size < 128 * 1024 || max_g1a_size > 768 * 1024)
+         throw Fault("invalid G1A research size limit");
+-    if (image.size() != gii_sh4a.flash_bytes ||
+-        sha256(image.subspan(0x10000, 0x240000)) != os_digest)
+-        throw Fault("native import requires the validated CASIOWIN 2.05 OS fingerprint");
++    if (image.size() != gii_sh4a.flash_bytes)
++        throw Fault("native import requires a validated CASIOWIN OS");
++    const auto digest = sha256(image.subspan(0x10000, 0x240000));
++    if (digest != os_digest && digest != casio_os_digest && digest != roadstar_202_digest)
++        throw Fault("native import requires a validated CASIOWIN OS");
+     if (files.empty() || files.size() > 16)
+         throw Fault("native import accepts 1..16 files");
+     std::set<std::string> seen;

@@ -15,6 +15,15 @@ No input method, BASIC encoding extension or emulator is bundled.
 
 **SDK installer candidate, not a hardware release.** The optional `ZHINST.G1A` restores the Chinese install/removal workflow. The default `ZHCHK.G1A` remains read-only. Writing tests run only on disposable Emu98 flash images; emulator results do not establish physical-device safety. Never flash generated virtual images onto hardware.
 
+### Older SH4A firmware: menu-resource compatibility
+
+OS 02.02.0201 has a separate, emulator-verified **menu-only** path: 625 native
+Fn labels, using its own 1,102-entry resource table. It does not patch the OS
+or install Chinese body text. The older message table and renderer require a
+separate port. See [the porting guide](docs/build.md#legacy-resource-porting).
+02.04, 02.09 and 02.11 remain unverified targets. No installable profile is
+created from a version string or a candidate address match.
+
 ## Installer candidate and local package
 
 The optional SDK-built `ZHINST.G1A` is the fx-9860G Chinese localization manager.

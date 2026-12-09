@@ -96,6 +96,38 @@ class AuditTest(unittest.TestCase):
             raw = source.rjust(21) + b"\0"
             self.assertFalse(any(context_matches(rule.pattern, raw) for rule in rules))
 
+    def test_sampling_dialogs_and_interest_results(self) -> None:
+        rules = load_context()
+        for caller, x, prefix, suffix, translated in (
+            (0x801AE1D0, 4, b"0.0005-299 ", b"sec", "秒"),
+            (0x801AE1E0, 4, b"0.2-299 ", b"sec", "秒"),
+            (0x801AE1F0, 7, b"5-240 ", b"min", "分钟"),
+            (0x801AE190, 6, b"20-500 ", b"\xe6Ksec", "微秒"),
+            (0x801AE1A0, 6, b"20-27 ", b"\xe6Ksec", "微秒"),
+        ):
+            raw = prefix + suffix + b"\0"
+            matches = [
+                rule
+                for rule in rules
+                if (rule.caller, rule.x, rule.bound) == (caller, x, 0)
+                and context_matches(rule.pattern, raw)
+            ]
+            self.assertEqual(len(matches), 1)
+            self.assertEqual(matches[0].translation, translated)
+            self.assertEqual(matches[0].start, x + len(prefix))
+            self.assertEqual(uncovered_context_source(matches[0], raw), prefix.strip())
+            self.assertFalse(context_matches(matches[0].pattern, raw[:-1] + b"s\0"))
+        for raw, translated in ((b"SI =\x875\0", "利息"), (b"SFV=\x87105\0", "本息")):
+            matches = [
+                rule
+                for rule in rules
+                if (rule.caller, rule.x, rule.bound) == (0x801763B0, 0, 21)
+                and context_matches(rule.pattern, raw)
+            ]
+            self.assertEqual(len(matches), 1)
+            self.assertEqual(matches[0].translation, translated)
+            self.assertEqual(uncovered_context_source(matches[0], raw), raw[3:-1])
+
     def test_partial_context_retains_uncovered_cells(self) -> None:
         rule = ContextRule(1, 0, 21, 0, 7, b" CH 1  :\x02", " 通道1", 0, 0, "")
         raw = b" CH 1  :Photogate\0"

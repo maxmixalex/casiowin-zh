@@ -29,11 +29,29 @@ std::uint8_t at(int x, int y) {
     return pixels[static_cast<std::size_t>(y * width + x)];
 }
 
-void capture(std::string_view name) {
+// The first raster row is the stock CASIOWIN 19-pixel solid label; unused
+// slots and the two-pixel separators must remain white in every state.
+void check_keys(unsigned enabled) {
+    for (int x = 0; x < width; ++x) {
+        require(at(x, 55) == 0, "Softkey top margin");
+        const int slot = (x - 2) / 21;
+        const bool active = x >= 2 && slot < 6 && (x - 2) % 21 < 19 &&
+                            (enabled & (1u << static_cast<unsigned>(slot))) != 0;
+        require(at(x, 56) == static_cast<unsigned>(active), "Native softkey bounds");
+        if (!active) {
+            for (int y = 57; y < height; ++y) {
+                require(at(x, y) == 0, "Unexpected visible action");
+            }
+        }
+    }
+}
+
+void capture(std::string_view name, unsigned enabled = 0) {
     require(updates == 1, "Each screen must publish exactly one frame");
     updates = 0;
     require(at(0, 0) == 1 && at(127, 10) == 1, "Missing header");
     require(at(0, 12) == 0 && at(127, 52) == 0, "Missing content margin");
+    check_keys(enabled);
     // Exact host framebuffer, rendered by the production UI source.
     if (!output.empty()) {
         std::ofstream file(output / (std::string(name) + ".pbm"), std::ios::binary);
@@ -100,9 +118,9 @@ int main(int argc, char** argv) {
         std::filesystem::create_directories(output);
     }
     home(false);
-    capture("home");
+    capture("home", 0x23);
     home(true);
-    capture("home-test");
+    capture("home-test", 0x23);
     checking(CheckStage::files);
     capture("check-files");
     checking(CheckStage::simulation);
@@ -112,10 +130,10 @@ int main(int argc, char** argv) {
     for (auto mode : {Mode::stock, Mode::localized}) {
         const std::string suffix = mode == Mode::stock ? "-install" : "-restore";
         checked(mode);
-        capture("checked" + suffix);
+        capture("checked" + suffix, 0x23);
         for (bool virtual_only : {false, true}) {
             confirm(mode, virtual_only);
-            capture("confirm" + suffix + (virtual_only ? "-test" : ""));
+            capture("confirm" + suffix + (virtual_only ? "-test" : ""), 0x21);
         }
         for (unsigned i = 0; i <= 5; ++i) {
             progress(mode, i);
@@ -133,13 +151,13 @@ int main(int argc, char** argv) {
     for (auto error : {Error::io, Error::firmware, Error::resource, Error::packet, Error::source,
                        Error::target}) {
         rejected(error);
-        capture("rejected-" + std::to_string(static_cast<int>(error)));
+        capture("rejected-" + std::to_string(static_cast<int>(error)), 0x22);
     }
     unsupported();
-    capture("unsupported");
+    capture("unsupported", 0x20);
     unarmed();
-    capture("unarmed");
+    capture("unarmed", 0x22);
     hardware_rejected();
-    capture("hardware-rejected");
+    capture("hardware-rejected", 0x20);
     std::cout << "All installer UI layouts and progress states passed\n";
 }

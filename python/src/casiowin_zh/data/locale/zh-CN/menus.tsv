@@ -348,7 +348,7 @@ id	source	translation
 562	SKTCH	草图
 563	GSLV	求解
 565	GOF	拟合
-566	FACT	比例
+566	FACT	倍率
 567	IN	放大
 568	OUT	缩小
 569	ORIG	原点
@@ -356,15 +356,15 @@ id	source	translation
 571	RND	取整
 572	INTG	整数
 573	PRE	前次
-574	FACT	比例
+574	FACT	倍率
 576	EQUA	方程
 577	TVM	金融
 578	min	最小
 579	max	最大
 580	Scal	刻度
 587	Ptch	步长
-588	Xfct	横比
-589	Yfct	纵比
+588	Xfct	横倍
+589	Yfct	纵倍
 590	MODE	模式
 591	PTS	点数
 592	RSLT	结果

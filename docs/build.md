@@ -1045,3 +1045,22 @@ The virtual SDK integration test also covers ignoring F1 on the retry page
 and returning to ready by F2. The calculator candidate still requires
 cross-compiled and virtual full-machine verification, and physical admission
 remains unchanged.
+
+### Native-style installer and sampling input dialogs
+
+The product UI now follows the measured stock bottom-menu geometry (19×8 pixels,
+21-pixel pitch, x=2, y=56). Unused slots are blank. Concise status screens replace
+repeated instructions; confirmation and failed-write warnings remain explicit.
+The host pixel tests exercise all 38 states, including active key geometry, blank
+slots and verified-only progress. The write state machine and hardware guards are
+unchanged. MSVC uses UTF-8 source decoding; glyph array indices are unsigned.
+Host raster tests are not physical-device qualification.
+
+The follow-up audit captured 85,240 draw events across 871 stock navigation
+routes; 531 review candidates include partial matches and intentional native
+text, not 531 confirmed omissions. Nine exact-site rules cover single-interest
+results (SI/SFV), E-CON3 sample-interval/count dialog titles, and five observed
+range suffixes (seconds, microseconds, minutes). The numeric range and result
+pixels stay native. Twelve additional navigation cases exercise all seven
+sampling modes. The zoom factor menu terminology is consistent with the window
+settings. Default/user-defined names and mathematical variables remain native.

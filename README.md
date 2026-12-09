@@ -7,7 +7,7 @@ Simplified Chinese localization for CASIOWIN on monochrome SH4A graphing calcula
 ## Compatibility
 
 The supported target is the verified Roadstar fx-9860GII SD SH4A, OS 02.05.0201.
-The locale includes 638 G1N menu labels, 34 native E-CON3 bitmap labels, 41 active system messages, 1686 contextual
+The locale includes 638 G1N menu labels, 34 native E-CON3 bitmap labels, 41 active system messages, 1695 contextual
 translation rules, ten exact pixel-print label rules, 19 grid-mini label rules plus two guarded numeric-prefix labels, 118 auxiliary label entries, three guarded interval-unit labels, right-aligned sampling duration units,
 and 14 E-CON3 help documents.
 Body and help use the same unscaled 7x7 Fusion Pixel glyphs; help retains an eight-row scrolling viewport.
@@ -19,8 +19,8 @@ No input method, BASIC encoding extension or emulator is bundled.
 
 The optional SDK-built `ZHINST.G1A` restores the Chinese installation/removal
 workflow (F1 start, explicit confirmation, F2 check, EXIT cancel). Its three-step
-UI displays status icons, distinct primary and secondary keys, verified sector
-progress, final verification and specific error guidance. It uses the
+UI uses concise status screens, stock-style 19×8-pixel Fn labels on 21-pixel
+centers, verified sector progress, final verification and specific error guidance. It uses the
 previous narrow Macronix CFI/JEDEC, sector-protection and watchdog policy.
 Physical-device admission is still pending: this candidate is not a release.
 `ZHUI.G1A` is the harness-armed virtual UI variant, and the default `ZHCHK.G1A`

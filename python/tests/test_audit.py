@@ -73,6 +73,27 @@ class AuditTest(unittest.TestCase):
                 self.assertIn(number, uncovered_context_source(match, raw))
                 self.assertNotIn(b"sec", uncovered_context_source(match, raw))
 
+    def test_sampling_duration_patterns(self) -> None:
+        rules = [rule for rule in load_context() if rule.duration_layout]
+        self.assertEqual(len(rules), 59)
+        for source in (
+            b"[0h00m02s]",
+            b"[0h00m00.1s]",
+            b"[0h00m19.96s]",
+            b"[20h00m00s]",
+            b"[3d11h10m00s]",
+            b"[34d17h10m00s]",
+            b"[0h00m00.000001s]",
+            b"[12345d23h59m59s]",
+        ):
+            raw = source.rjust(21) + b"\0"
+            matches = [rule for rule in rules if context_matches(rule.pattern, raw)]
+            self.assertEqual(len(matches), 1)
+            self.assertEqual(uncovered_context_source(matches[0], raw), b"")
+        for source in (b"[0h00m02s]X", b"[0h00m02]", b"[0h00m02sec]", b"[x h00m02s]"):
+            raw = source.rjust(21) + b"\0"
+            self.assertFalse(any(context_matches(rule.pattern, raw) for rule in rules))
+
     def test_partial_context_retains_uncovered_cells(self) -> None:
         rule = ContextRule(1, 0, 21, 0, 7, b" CH 1  :\x02", " 通道1", 0, 0, "")
         raw = b" CH 1  :Photogate\0"
@@ -173,6 +194,19 @@ class AuditTest(unittest.TestCase):
                 match = catalog.matching_context(event)
                 assert match is not None
                 self.assertEqual(match.secondary_translation, "")
+        for caller, mode, y, source, expected in (
+            ("800ceebc", "1", "4", b"[0h00m02s]", True),
+            ("800ceebc", "1", "4", b"[34d17h10m00s]", True),
+            ("800ceeb0", "1", "4", b"[0h00m02s]", False),
+            ("800ceebc", "1", "3", b"[0h00m02s]", False),
+            ("800ceebc", "b", "4", b"[0h00m02s]", False),
+            ("800ceebc", "1", "4", b"[0h0 m02s]", False),
+        ):
+            raw = source.rjust(21) + b"\0"
+            event = parse_trace(f"T 8014be42 {caller} {mode} 88023334 15 0 0 {y} {raw.hex()}")
+            assert event is not None
+            rule = catalog.matching_context(event)
+            self.assertEqual(rule is not None and rule.duration_layout, expected)
         bound = parse_trace("T 8014c408 80136aa0 1 7 88022aa8 20 0 0 4c4f5745523d2d312e3500")
         assert bound is not None
         self.assertEqual(catalog.classify(bound), ("grid-bound-rule", "下限"))

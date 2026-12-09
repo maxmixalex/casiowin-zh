@@ -482,7 +482,7 @@ def sell_menu_code() -> bytes:
     return a.finish()
 
 
-def context_code(table_len: int) -> bytes:
+def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> bytes:
     a = Assembler(BASE + CONTEXT_CODE)
     emit = a.op
     literal = a.lit
@@ -675,6 +675,12 @@ def context_code(table_len: int) -> bytes:
     branch("bra", "done")
     emit(0x9)
     label("fields")
+    emit(0x84C6)  # bit 6 marks a complete, audited duration row
+    emit(0xC840)
+    branch("bt", "ordinary_fields")
+    branch("bra", "duration")
+    emit(0x9)
+    label("ordinary_fields")
 
     def draw_field(first: bool = True) -> None:
         st, en = (0x84C6, 0x84C7) if first else (0x84CA, 0x84CB)
@@ -729,6 +735,89 @@ def context_code(table_len: int) -> bytes:
     for n in reversed(range(8, 15)):
         emit(0x60F6 | n << 8)
     emit(0xB)
+    emit(0x9)
+    # A duration rule has already matched every byte of a complete 21-cell
+    # row, including brackets and the NUL. Its digit wildcard also accepts
+    # spaces for historical rules, so reject internal spaces before drawing.
+    # Restrict to the normal sampling-result row, not configuration names.
+    label("duration")
+    emit(0x60D3)
+    emit(0x600C)  # post-draw cursor may have advanced horizontally
+    emit(0x8804)  # native cursor row 4
+    branch("bf", "done")
+    emit(0x6083)
+    emit(0x8801)  # only the observed normal grid mode
+    branch("bf", "done")
+    emit(0x6A93)  # r10 = source
+    emit(0xEB00)  # r11 = destination x
+    label("duration_padding")
+    emit(0x60A4)
+    emit(0x8820)
+    branch("bf", "duration_body")
+    emit(0x7B06)
+    branch("bra", "duration_padding")
+    emit(0x9)
+    label("duration_body")
+    emit(0x7AFF)  # point at opening bracket
+    emit(0x61A3)
+    emit(0xE260)
+    label("duration_validate")
+    emit(0x6014)
+    emit(0x2008)
+    branch("bt", "duration_clear")
+    emit(0x8820)
+    branch("bt", "done")
+    emit(0x3026)  # only d/h/m/s exceed 0x60 in the matched grammar
+    branch("bf", "duration_validate")
+    emit(0x7BFE)  # each translated unit adds two pixels
+    branch("bra", "duration_validate")
+    emit(0x9)
+    label("duration_clear")
+    emit(0x4B11)  # cmp/pz r11: defensive width guard
+    branch("bf", "done")
+    literal(1, CURSOR)
+    emit(0xE000)
+    emit(0x2100)  # clear from the beginning of the duration row
+    emit(0xE401)
+    literal(5, BASE + SPACE + 1)
+    emit(0xE615)
+    literal(0, BASE + WRAPPER)
+    emit(0x400B)
+    emit(0x9)
+    literal(1, CURSOR)
+    emit(0x21D1)
+    emit(0x7FFC)  # private NUL-terminated native character buffer
+    emit(0xE000)
+    emit(0x80F1)
+    label("duration_character")
+    emit(0x60A4)
+    emit(0x2008)
+    branch("bt", "duration_end")
+    for unit in b"dhms":
+        emit(0x8800 | unit)
+        branch("bt", f"duration_unit_{unit}")
+    emit(0x80F0)
+    emit(0x66F3)
+    emit(0xE906)
+    branch("bra", "duration_print")
+    emit(0x9)
+    for unit, address in zip(b"dhms", duration_labels, strict=True):
+        label(f"duration_unit_{unit}")
+        literal(6, address)
+        branch("bra", "duration_print")
+        emit(0xE908)  # delay slot sets the Chinese glyph advance
+    label("duration_print")
+    emit(0x64B3)
+    emit(0xE520)
+    literal(0, PRINT)
+    emit(0x400B)
+    emit(0xE700)
+    emit(0x3B9C)
+    branch("bra", "duration_character")
+    emit(0x9)
+    label("duration_end")
+    emit(0x7F04)
+    branch("bra", "done")
     emit(0x9)
     result = a.finish()
     if len(result) > CONTEXT_RECORDS - CONTEXT_CODE:

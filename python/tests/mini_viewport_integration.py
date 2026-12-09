@@ -188,6 +188,18 @@ def verify_interval_units(emu: Path, stock: Path, localized: Path, work: Path) -
     selected = ("sample-fast-selected", "sample-sound-selected")
     unselected = ("sample-fast", "sample-sound")
     names = (*INTERVAL_PREVIEWS, "preview-clock", "preview-period", *selected, *unselected)
+    durations = {
+        "sample-normal": "[0h00m02s]",
+        "sample-fast": "[0h00m00.1s]",
+        "sample-realtime": "[0h01m40s]",
+        "sample-extended": "[8h20m00s]",
+        "sample-sound": "[0h00m02s]",
+        "duration-fraction": "[0h00m19.96s]",
+        "duration-hours": "[20h00m00s]",
+        "duration-day": "[3d11h10m00s]",
+        "duration-days": "[34d17h10m00s]",
+    }
+    duration_names = (*durations, "sample-clock", "sample-period")
     native = [
         "wait 25000000",
         *keys("EXE", "2", "+", "3", "EXE"),
@@ -200,7 +212,7 @@ def verify_interval_units(emu: Path, stock: Path, localized: Path, work: Path) -
         folder = work / f"interval-{mode}"
         folder.mkdir()
         replay(emu, image, folder, native)
-        for name in names:
+        for name in dict.fromkeys((*names, *duration_names)):
             replay(
                 emu,
                 image,
@@ -238,3 +250,33 @@ def verify_interval_units(emu: Path, stock: Path, localized: Path, work: Path) -
                         f"Interval unit glyph: {name} {char}",
                     )
     print(f"PASS: {len(names)} interval fields, native digits and inactive-locale frames")
+
+    units = dict(zip("dhms", "天时分秒", strict=True))
+    for name in duration_names:
+        original = pixels(work / "interval-stock" / f"{name}.pbm")
+        inactive = pixels(work / "interval-localized" / f"{name}.pbm")
+        require(original == inactive, f"Inactive duration locale changed LCD: {name}")
+        frame = pixels(work / f"econ-{name}.pbm")
+        if name not in durations:
+            require(frame[32 * 16 : 40 * 16] == original[32 * 16 : 40 * 16], name)
+            continue
+        source = durations[name]
+        old_x = 126 - 6 * len(source)
+        new_x = old_x - 2 * sum(char in units for char in source)
+        for char in source:
+            width = 8 if char in units else 6
+            for row in range(8):
+                for col in range(width):
+                    expected = (
+                        bool(glyphs[units[char]].rows[row] & (128 >> col))
+                        if char in units
+                        else bit(original, old_x + col, 32 + row)
+                    )
+                    require(
+                        bit(frame, new_x + col, 32 + row) == expected,
+                        f"Duration glyph or native digit: {name} {char}",
+                    )
+            old_x += 6
+            new_x += width
+        require(old_x == new_x == 126, f"Duration right alignment: {name}")
+    print(f"PASS: {len(duration_names)} duration rows, native digits and inactive-locale frames")

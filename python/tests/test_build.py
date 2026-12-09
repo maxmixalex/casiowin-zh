@@ -125,12 +125,12 @@ class BuildTest(unittest.TestCase):
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 1627)
+        self.assertEqual(len(rules), 1686)
         self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 343)
         records, pool, directory = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 12036)
+        self.assertEqual(len(records), 12744)
         self.assertEqual(len(directory), 2920)
-        self.assertEqual(len(pool), 17860)
+        self.assertEqual(len(pool), 18837)
         primary, extension = compile_glyphs(glyphs)
         self.assertEqual((len(primary), len(extension)), (4090, 570))
 
@@ -447,7 +447,7 @@ class BuildTest(unittest.TestCase):
                     (
                         rule.x,
                         rule.bound,
-                        rule.start | (0x80 if rule.date_layout else 0),
+                        rule.start | (0x80 if rule.date_layout else 0x40 if rule.duration_layout else 0),
                         rule.end,
                         rule.secondary_start,
                         rule.secondary_end,
@@ -809,10 +809,10 @@ class BuildTest(unittest.TestCase):
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 1627)
+        self.assertEqual(recipe["dynamic_rule_count"], 1686)
         self.assertEqual(recipe["menu_count"], 638)
-        self.assertEqual(recipe["dynamic_record_version"], 7)
-        self.assertEqual(recipe["context_record_count"], 1002)
+        self.assertEqual(recipe["dynamic_record_version"], 8)
+        self.assertEqual(recipe["context_record_count"], 1061)
         self.assertEqual(recipe["context_directory_count"], 364)
         self.assertEqual(recipe["glyph_record_version"], 3)
         self.assertEqual(recipe["glyph_extension_count"], 56)

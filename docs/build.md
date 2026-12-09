@@ -981,3 +981,28 @@ unit field, and five reflect the language-file size/storage capacity. The
 13 interval field checks compare native digit pixels and the complete
 inactive-language LCD. Full image restoration passes; the owned ROM is
 unchanged. No physical calculator was flashed.
+
+### V8 dynamic sampling duration rows
+
+The E-CON3 sampling settings formatter emits a right-aligned 21-cell row
+with a bracketed duration, optionally including days and fractional seconds.
+The V8 record keeps the 12-byte size and uses bit 6 of the first-field start
+byte to select the duration layout. The 59 bounded patterns match complete
+rows with one or two hour digits, optional one-to-five day digits and optional
+one-to-six fractional second digits, only when the translated row fits.
+These are grammar bounds, not claims about the limits of physical sampling.
+The renderer checks the normal grid mode and sampling row, rejects internal
+spaces, and clears/repositions only that row. It preserves native digit,
+decimal-point and bracket rasters, using the existing immutable glyph pool for
+天/时/分/秒. The original sampling settings and source buffer are not modified.
+The native default configuration title remains unchanged because the copied
+preview buffer does not distinguish it from a user-entered title.
+
+The final catalog has 1,686 logical rules and 1,061 physical records. The
+context renderer occupies 860/1,024 bytes and the combined context data
+19,492/20,480 bytes. The mini renderer, G1L, G1N, glyph inventory and five
+erase sectors are unchanged. The four added routes extend the LCD corpus to
+1,077 frames (871 routes). Of 1,073 earlier frames, 1,060 are byte-identical;
+the remaining 13 differ only in the sampling duration row. All 80 Python
+tests including owned-ROM reproduction and the host installer test pass.
+No physical calculator was flashed; real-device performance is unmeasured.

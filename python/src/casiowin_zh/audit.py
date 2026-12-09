@@ -404,7 +404,7 @@ def uncovered_context_source(rule: ContextRule, source: bytes) -> bytes:
     This is a source-level heuristic, not evidence that a field is visible.
     In particular, unmatched suffixes may be user data or deliberate tokens.
     """
-    if rule.date_layout:
+    if rule.date_layout or rule.duration_layout:
         return b""
     fields = [(rule.start, rule.end)]
     if rule.secondary_translation:
@@ -537,6 +537,10 @@ class CatalogIndex:
                 for rule in self.by_caller.get(event.caller, ())
                 if (rule.x, rule.bound) == (event.x, event.r6)
                 and context_matches(rule.pattern, event.source)
+                and (
+                    not rule.duration_layout
+                    or (event.y == 4 and event.r4 == 1 and b" " not in event.source.lstrip(b" "))
+                )
             ),
             None,
         )
@@ -711,7 +715,7 @@ def make_report(rom: bytes, traces: list[Path]) -> dict[str, object]:
             # Ignore calls from our own hook code; retain native callers.
             if (
                 event is not None
-                and text_candidate(event.source)
+                and (text_candidate(event.source) or catalog.matching_context(event) is not None)
                 and BASE + OS_START <= event.caller < BASE + 0x223000
             ):
                 # Preserve the parameters used by the actual dispatchers,

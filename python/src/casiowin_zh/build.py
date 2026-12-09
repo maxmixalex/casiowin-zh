@@ -12,6 +12,7 @@ from casiowin_zh.catalog import (
     CONTEXT_POOL_LIMIT,
     CONTEXT_RECORD,
     CONTEXT_RECORD_LIMIT,
+    DURATION_UNITS,
     GLYPH_EXTENSION_LIMIT,
     LOCALE,
     TARGET,
@@ -86,11 +87,11 @@ OS_SHA256 = "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da"
 BOOT_SHA256 = "3d2d463ad7bd912e9a87b9303ad59f2ac610259273ae592996f0b288aa29a837"
 LANG_SHA256 = "c52c595e132bac233e3bbcbbb2b8668cd17061179fa0eb960d1a1e46d91787a9"
 MENU_SHA256 = "bd20339749718bee515dc198d5480f4ec90688823c075db72f5d9e42cb071a52"
-PATCHED_FIRMWARE_SHA256 = "22f1826cf29733998045289432173bda24f334d9bebd759bb735917ff67aec6a"
+PATCHED_FIRMWARE_SHA256 = "392e0136e100ce0b82facdcfc72f46e541a69e99d6d08e7cc3e580895a10c7dd"
 ALLOWED_SECTORS = frozenset({0x60000, 0x80000, 0x140000, 0x220000, 0x240000})
 
 
-MANIFEST_SHA256 = "6ee571fd5e9ed20342b74187f92ccecf381495877e7919528e90de77f42eb909"
+MANIFEST_SHA256 = "05d4604e0fb676d0245ecd398343e4507ec9e8c6e2afe2910f51e20505125a50"
 
 
 @dataclass(frozen=True)
@@ -285,6 +286,14 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
             offset = len(pool)
             pool += encoded
         date_addresses.append(BASE + CONTEXT_TEXT + offset)
+    duration_addresses: list[int] = []
+    for label in DURATION_UNITS:
+        encoded = encode_text(label, glyphs, context=True)
+        offset = pool.find(encoded, 1)
+        if offset < 0:
+            offset = len(pool)
+            pool += encoded
+        duration_addresses.append(BASE + CONTEXT_TEXT + offset)
     bound_addresses: list[int] = []
     for encoded in (*BOUND_PREFIXES, *(encode_text(t, glyphs, context=True) for t in BOUND_LABELS)):
         offset = pool.find(encoded, 1)
@@ -341,7 +350,15 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         ),
         0x14BE42: bytes.fromhex("d001402b0009") + struct.pack(">I", 0x80227000),
         CONTEXT_DIRECTORY: directory,
-        0x227000: context_code(table_len),
+        0x227000: context_code(
+            table_len,
+            (
+                duration_addresses[0],
+                duration_addresses[1],
+                duration_addresses[2],
+                duration_addresses[3],
+            ),
+        ),
         0x227400: records,
         0x87752: bytes.fromhex("d201422b0009") + struct.pack(">I", BASE + RAW_MENU_CODE),
         RAW_MENU_CODE: raw_menu_code(table_len, bytes(raw_table)),
@@ -381,7 +398,7 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         translation_database_count=len(messages),
         dynamic_rule_count=len(rules),
         context_record_count=len(records) // CONTEXT_RECORD.size - 1,
-        dynamic_record_version=7,
+        dynamic_record_version=8,
         glyph_record_version=3,
         glyph_extension_count=len(extension_glyphs) // 10 - 1,
         context_directory_count=len({rule.caller for rule in rules}),

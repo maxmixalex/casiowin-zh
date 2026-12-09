@@ -116,22 +116,22 @@ class BuildTest(unittest.TestCase):
         glyphs = load_glyphs()
         self.assertEqual(len(load_object(LOCALE / "messages.json")), 80)
         self.assertEqual(
-            sum(g.code is not None and g.scope != "help" for g in glyphs.values()), 461
+            sum(g.code is not None and g.scope != "help" for g in glyphs.values()), 462
         )
-        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 277)
+        self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 278)
         self.assertEqual(sum(g.scope == "help" for g in glyphs.values()), 103)
 
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 1544)
-        self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 265)
+        self.assertEqual(len(rules), 1603)
+        self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 321)
         records, pool, directory = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 13944)
+        self.assertEqual(len(records), 11868)
         self.assertEqual(len(directory), 2920)
-        self.assertEqual(len(pool), 18422)
+        self.assertEqual(len(pool), 18993)
         primary, extension = compile_glyphs(glyphs)
-        self.assertEqual((len(primary), len(extension)), (4090, 540))
+        self.assertEqual((len(primary), len(extension)), (4090, 550))
 
     def test_stat_graph_switch_preserves_colon_and_states(self) -> None:
         callers = {0x80187C0A, 0x80187C16}
@@ -476,12 +476,23 @@ class BuildTest(unittest.TestCase):
             (callers[2], 3 * CONTEXT_RECORD.size, 5 * CONTEXT_RECORD.size),
         )
 
+    def test_audited_groups_share_physical_records(self) -> None:
+        _, _, directory = compile_context(load_context(), load_glyphs())
+        ranges = {caller: (begin, end) for caller, begin, end in CONTEXT_GROUP.iter_unpack(directory)}
+        for first, second in ((0x801B36AE, 0x801B36CE), (0x8006F884, 0x8006F890)):
+            self.assertEqual(ranges[first], ranges[second])
+        for subset, superset in ((0x800CEEB0, 0x800CEEBC), (0x8019D378, 0x800B540E)):
+            start, end = ranges[subset]
+            outer_start, outer_end = ranges[superset]
+            self.assertLessEqual(outer_start, start)
+            self.assertLessEqual(end, outer_end)
+
     def test_sensor_chooser_preserves_selection_geometry(self) -> None:
         rules = load_context()
         selected, unselected = (
             [r for r in rules if r.caller == caller] for caller in (0x801B36AE, 0x801B36CE)
         )
-        self.assertEqual(len(selected), 60)
+        self.assertEqual(len(selected), 61)
         self.assertEqual([replace(r, caller=0x801B36CE) for r in selected[:49]], unselected[:49])
         self.assertCountEqual(
             [replace(r, caller=0x801B36CE) for r in selected[49:]], unselected[49:]
@@ -751,13 +762,13 @@ class BuildTest(unittest.TestCase):
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 1544)
+        self.assertEqual(recipe["dynamic_rule_count"], 1603)
         self.assertEqual(recipe["menu_count"], 638)
         self.assertEqual(recipe["dynamic_record_version"], 6)
-        self.assertEqual(recipe["context_record_count"], 1161)
+        self.assertEqual(recipe["context_record_count"], 988)
         self.assertEqual(recipe["context_directory_count"], 364)
         self.assertEqual(recipe["glyph_record_version"], 3)
-        self.assertEqual(recipe["glyph_extension_count"], 53)
+        self.assertEqual(recipe["glyph_extension_count"], 54)
         self.assertEqual(recipe["pixel_label_count"], 10)
         self.assertEqual(recipe["grid_mini_label_count"], 19)
         self.assertEqual(recipe["raw_menu_count"], 34)

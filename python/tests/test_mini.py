@@ -87,6 +87,30 @@ class MiniTest(unittest.TestCase):
             self.assertEqual(names[sensor_id], text)
             self.assertLessEqual(text_width(text), 60)
 
+    def test_preview_retains_sensor_variant(self) -> None:
+        labels = load_object(LOCALE / "help-text.json")["labels"]
+        assert isinstance(labels, list)
+        names = {
+            row["sensor_id"]: text_value(row["translation"])
+            for row in map(object_dict, labels)
+            if "sensor_id" in row
+        }
+        for variants in (
+            (7, 8),
+            (11, 12, 90, 91),
+            (23, 24),
+            (28, 29, 92, 93),
+            (58, 59, 60, 61, 62, 63),
+            (302, 303, 304, 305, 306),
+            (30, 89),
+            (343, 344),
+            (313, 314, 315),
+            (316, 317),
+            (335, 336, 337),
+        ):
+            self.assertEqual(len({names[variant] for variant in variants}), len(variants))
+            self.assertTrue(all(text_width(names[variant]) <= 60 for variant in variants))
+
     def test_help_only_glyphs_rejected_in_body(self) -> None:
         glyphs = load_glyphs()
         extra = [char for char, glyph in glyphs.items() if glyph.scope == "help"]
@@ -121,7 +145,7 @@ class MiniTest(unittest.TestCase):
             assert isinstance(translated_lines, list)
             strings.extend(text_value(line) for line in translated_lines if line is not None)
         used = {char for value in strings for char in value if ord(char) >= 128}
-        self.assertEqual(len(used), 376)
+        self.assertEqual(len(used), 375)
         expected = bytearray()
         help_only = {char for char in used if source[char].scope == "help"}
         self.assertEqual(len(help_only), 103)

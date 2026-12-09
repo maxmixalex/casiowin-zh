@@ -2660,9 +2660,9 @@
     "scope": "menu"
   },
   "轮": {
-    "code": null,
+    "code": 58913,
     "rows": "48d4a2d458d25e00",
-    "scope": "menu"
+    "scope": "context"
   },
   "轴": {
     "code": 59264,

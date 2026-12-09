@@ -893,3 +893,29 @@ G1N, the glyph inventory and the five permitted erase sectors are unchanged.
 The 1,053-frame regression corpus includes 90 channel-summary frames. Of the
 previous 963 frames, 894 are byte-identical; the other 69 reflect label changes
 or the language-file capacity change. No physical calculator was flashed.
+
+### Context group sharing, sensor variants and time units
+
+Four audited caller groups had identical rules in different orders or a
+contained subset in a different order. Reordering only rules with disjoint
+matching domains makes the existing V6 group interning reuse their physical
+records. The original group-pair reordering was checked for precedence
+inversions: no inverted pair could match the same source at the same fixed
+coordinates (including wildcard and prefix semantics). The optimization-only
+build reproduced all 1,053 previous LCD hashes exactly; 203 physical records
+were freed without any logical-rule removal or renderer ABI change.
+
+Sensor previews now retain C/F, model, range, orientation and accessory
+variants instead of replacing every variant with its broad sensor category.
+Model and numeric units remain native-compatible ASCII where necessary to fit
+the 60-pixel preview field. The existing menu glyph for 轮 is promoted to a
+context-only code; its 7x7 raster and the menu resources are unchanged. The
+photogate's rotating-wheel option is distinct from its gate option. Fixed
+sampling, timer and warm-up fields translate exact numeric-shape + unit
+patterns, retaining the original numeric pixels; unrecognized forms fall back
+to the prior prefix-only rule. Custom probe names are not reinterpreted.
+
+The catalog contains 1,603 logical rules and 988 of 1,172 physical records.
+The 1,053-frame regression inventory is unchanged: 955 frames remain identical
+and 98 reflect intended sensor, time-unit, graph-label or storage-capacity
+changes. No new erase sector, renderer, or physical-device write was added.

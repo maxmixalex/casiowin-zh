@@ -140,7 +140,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "温度",
+      "translation": "温度 C",
       "sensor_id": 7
     },
     {
@@ -151,7 +151,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "温度",
+      "translation": "温度 F",
       "sensor_id": 8
     },
     {
@@ -173,7 +173,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "气压计",
+      "translation": "气压 atm",
       "sensor_id": 14
     },
     {
@@ -195,7 +195,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "温度",
+      "translation": "温度 BT01 C",
       "sensor_id": 302
     },
     {
@@ -206,7 +206,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "温度",
+      "translation": "温度 BT01 F",
       "sensor_id": 303
     },
     {
@@ -217,7 +217,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "加速度计",
+      "translation": "低 G 水平",
       "sensor_id": 11
     },
     {
@@ -228,7 +228,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "加速度计",
+      "translation": "25G 水平",
       "sensor_id": 12
     },
     {
@@ -239,7 +239,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "气压计",
+      "translation": "气压 inHg",
       "sensor_id": 13
     },
     {
@@ -338,7 +338,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "双量程力计",
+      "translation": "力计 +/-50N",
       "sensor_id": 23
     },
     {
@@ -349,7 +349,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "双量程力计",
+      "translation": "力计 +/-10N",
       "sensor_id": 24
     },
     {
@@ -382,7 +382,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "磁场",
+      "translation": "高量程 G",
       "sensor_id": 28
     },
     {
@@ -393,7 +393,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "磁场",
+      "translation": "低量程 G",
       "sensor_id": 29
     },
     {
@@ -426,7 +426,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "压力",
+      "translation": "压力 atm",
       "sensor_id": 32
     },
     {
@@ -470,7 +470,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "气压计",
+      "translation": "气压 mmHg",
       "sensor_id": 52
     },
     {
@@ -481,7 +481,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "气压计",
+      "translation": "气压 mbar",
       "sensor_id": 53
     },
     {
@@ -492,7 +492,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "气体压力",
+      "translation": "气压 mmHg",
       "sensor_id": 58
     },
     {
@@ -503,7 +503,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "气体压力",
+      "translation": "气压 inHg",
       "sensor_id": 59
     },
     {
@@ -514,7 +514,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "气体压力",
+      "translation": "气压 kPa",
       "sensor_id": 60
     },
     {
@@ -525,7 +525,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "气体压力",
+      "translation": "气压 atm",
       "sensor_id": 61
     },
     {
@@ -536,7 +536,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "气体压力",
+      "translation": "气压 mbar",
       "sensor_id": 62
     },
     {
@@ -547,7 +547,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "气体压力",
+      "translation": "气压 psi",
       "sensor_id": 63
     },
     {
@@ -558,7 +558,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "压力",
+      "translation": "压力 mmHg",
       "sensor_id": 73
     },
     {
@@ -569,7 +569,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "压力",
+      "translation": "压力 kPa",
       "sensor_id": 74
     },
     {
@@ -580,7 +580,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "压力",
+      "translation": "压力 psi",
       "sensor_id": 75
     },
     {
@@ -591,7 +591,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "温度",
+      "translation": "超长温度 C",
       "sensor_id": 76
     },
     {
@@ -602,7 +602,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "温度",
+      "translation": "超长温度 F",
       "sensor_id": 77
     },
     {
@@ -635,7 +635,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "氧气",
+      "translation": "氧气 %",
       "sensor_id": 84
     },
     {
@@ -646,7 +646,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "氧气",
+      "translation": "氧气 ppm",
       "sensor_id": 85
     },
     {
@@ -657,7 +657,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "光电门",
+      "translation": "光电门转轮",
       "sensor_id": 89
     },
     {
@@ -668,7 +668,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "加速度计",
+      "translation": "低 G 垂直",
       "sensor_id": 90
     },
     {
@@ -679,7 +679,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "加速度计",
+      "translation": "25G 垂直",
       "sensor_id": 91
     },
     {
@@ -690,7 +690,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "磁场",
+      "translation": "高量程 mT",
       "sensor_id": 92
     },
     {
@@ -701,7 +701,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "磁场",
+      "translation": "低量程 mT",
       "sensor_id": 93
     },
     {
@@ -712,7 +712,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "电压",
+      "translation": "差分 +/-10V",
       "sensor_id": 300
     },
     {
@@ -723,7 +723,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "电压",
+      "translation": "+/-500mV",
       "sensor_id": 301
     },
     {
@@ -734,7 +734,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "温度",
+      "translation": "温度 0511 C",
       "sensor_id": 304
     },
     {
@@ -745,7 +745,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "温度",
+      "translation": "温度 0511 F",
       "sensor_id": 305
     },
     {
@@ -756,7 +756,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "温度",
+      "translation": "温度 016i C",
       "sensor_id": 306
     },
     {
@@ -778,7 +778,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "加速度计",
+      "translation": "加速度 低G",
       "sensor_id": 308
     },
     {
@@ -789,7 +789,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "加速度计",
+      "translation": "加速度 高G",
       "sensor_id": 309
     },
     {
@@ -833,7 +833,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "电荷",
+      "translation": "+/-5nC",
       "sensor_id": 313
     },
     {
@@ -844,7 +844,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "电荷",
+      "translation": "+/-20nC",
       "sensor_id": 314
     },
     {
@@ -855,7 +855,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "电荷",
+      "translation": "+/-97nC",
       "sensor_id": 315
     },
     {
@@ -866,7 +866,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "二氧化碳",
+      "translation": "0-5000ppm",
       "sensor_id": 316
     },
     {
@@ -877,7 +877,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "二氧化碳",
+      "translation": "0-1e5ppm",
       "sensor_id": 317
     },
     {
@@ -932,7 +932,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "电流",
+      "translation": "+/-500mA",
       "sensor_id": 322
     },
     {
@@ -943,7 +943,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "电流",
+      "translation": "电流 +/-5A",
       "sensor_id": 323
     },
     {
@@ -998,7 +998,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "力",
+      "translation": "力 +/-5N",
       "sensor_id": 328
     },
     {
@@ -1009,7 +1009,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "力",
+      "translation": "力 +/-50N",
       "sensor_id": 329
     },
     {
@@ -1020,7 +1020,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "测力板",
+      "translation": "-200~800N",
       "sensor_id": 330
     },
     {
@@ -1031,7 +1031,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "测力板",
+      "translation": "-800~3500N",
       "sensor_id": 331
     },
     {
@@ -1075,7 +1075,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "光照",
+      "translation": "0-10 lux",
       "sensor_id": 335
     },
     {
@@ -1086,7 +1086,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "光照",
+      "translation": "0-200 lux",
       "sensor_id": 336
     },
     {
@@ -1097,7 +1097,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "光照",
+      "translation": "0-150klux",
       "sensor_id": 337
     },
     {
@@ -1108,7 +1108,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "磁场",
+      "translation": "-10~50mT",
       "sensor_id": 338
     },
     {
@@ -1119,7 +1119,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "磁场",
+      "translation": "-100~500mT",
       "sensor_id": 339
     },
     {
@@ -1174,7 +1174,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "光电门",
+      "translation": "光电门转轮",
       "sensor_id": 344
     },
     {
@@ -1240,7 +1240,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "热电偶",
+      "translation": "-200~1300C",
       "sensor_id": 350
     },
     {
@@ -1251,7 +1251,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "热电偶",
+      "translation": "-20~110C",
       "sensor_id": 351
     },
     {

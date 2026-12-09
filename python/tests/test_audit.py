@@ -17,7 +17,7 @@ from casiowin_zh.audit import (
     uncovered_context_source,
 )
 from casiowin_zh.build import OS_START, require_rom
-from casiowin_zh.catalog import ContextRule
+from casiowin_zh.catalog import ContextRule, load_context
 from casiowin_zh.renderer import BASE, PRINT_GRID
 
 
@@ -33,6 +33,29 @@ class AuditTest(unittest.TestCase):
         self.assertFalse(context_matches(b"A\0", b"A"))
         self.assertTrue(context_matches(b"\xf9\xc9Done\0", b"\xf9\xc9Done\0"))
         self.assertFalse(context_matches(b"\xf9\xc9Done\0", b"  Done\0"))
+
+    def test_numeric_unit_fields_preserve_values(self) -> None:
+        rules = load_context()
+        for caller in (0x800CEEB0, 0x800CEEBC):
+            group = [rule for rule in rules if rule.caller == caller]
+            for prefix, number, suffix, padding, translated in (
+                (b" Interval  :", b"0.02", b"sec", b"", "秒"),
+                (b" Interval  :", b"1.25", b"sec", b"", "秒"),
+                (b" Interval  :", b"5", b"min", b"", "分钟"),
+                (b" Timer    :", b"123", b"sec", b"", "秒"),
+                (b" Warm-up  :", b"0", b"sec", b"      ", "秒"),
+            ):
+                raw = prefix + number + suffix + padding + b"\0"
+                match = next(rule for rule in group if context_matches(rule.pattern, raw))
+                self.assertEqual(match.secondary_translation, translated)
+                self.assertEqual(match.secondary_start, len(prefix + number))
+                self.assertEqual(match.secondary_end, len(prefix + number + suffix))
+                residual = uncovered_context_source(match, raw)
+                self.assertIn(number, residual)
+                self.assertNotIn(suffix, residual)
+            for raw in (b" Interval  :testsec\0", b" Timer    :7seconds\0"):
+                match = next(rule for rule in group if context_matches(rule.pattern, raw))
+                self.assertFalse(match.secondary_translation)
 
     def test_partial_context_retains_uncovered_cells(self) -> None:
         rule = ContextRule(1, 0, 21, 0, 7, b" CH 1  :\x02", " 通道1", 0, 0, "")
@@ -123,17 +146,13 @@ class AuditTest(unittest.TestCase):
         for caller in ("800ceeb0", "800ceebc"):
             for channel in (1, 2, 3):
                 raw = f" CH {channel}  :UVA".encode() + b"\0"
-                event = parse_trace(
-                    f"T 8014be42 {caller} b 88022a68 15 0 0 1 {raw.hex()}"
-                )
+                event = parse_trace(f"T 8014be42 {caller} b 88022a68 15 0 0 1 {raw.hex()}")
                 assert event is not None
                 match = catalog.matching_context(event)
                 assert match is not None
                 self.assertEqual(match.secondary_translation, "UVA 紫外线")
                 custom = raw[:-1].ljust(24, b" ") + b"\0"
-                event = parse_trace(
-                    f"T 8014be42 {caller} b 88022a68 15 0 0 1 {custom.hex()}"
-                )
+                event = parse_trace(f"T 8014be42 {caller} b 88022a68 15 0 0 1 {custom.hex()}")
                 assert event is not None
                 match = catalog.matching_context(event)
                 assert match is not None

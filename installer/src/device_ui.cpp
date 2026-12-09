@@ -258,7 +258,7 @@ void progress_bar(unsigned sector, unsigned pages) {
 
 void page_counter(unsigned sector, unsigned pages, bool preparing) {
     const std::array<char32_t, 5> label{U'区', U' ', U'0' + std::min(sector + 1, sector_count),
-                                      U'/', U'5'};
+                                        U'/', U'5'};
     text(4, 36, {label.data(), label.size()});
     if (preparing) {
         right(36, U"准备中");

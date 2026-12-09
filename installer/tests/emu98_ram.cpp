@@ -201,9 +201,12 @@ void synthetic(const Bytes& worker) {
                 std::fill_n(projected.begin() + offset, sector_size, 0xff);
             }
             const auto pos = page * csw::ram::page_size;
-            std::copy_n(varied.begin() + pos, csw::ram::page_size, projected.begin() + offset + pos);
-            require(equal(paged.flash_image(), projected), "page affected bytes outside its window");
-            require(paged.nor_status()->erases == static_cast<unsigned>(erase), "page erased again");
+            std::copy_n(varied.begin() + pos, csw::ram::page_size,
+                        projected.begin() + offset + pos);
+            require(equal(paged.flash_image(), projected),
+                    "page affected bytes outside its window");
+            require(paged.nor_status()->erases == static_cast<unsigned>(erase),
+                    "page erased again");
         }
         start(paged, worker, offset, 1, varied, &pages, csw::ram::page_count);
         finish(paged, worker, Status::invalid);
@@ -215,7 +218,8 @@ void synthetic(const Bytes& worker) {
     emu98::Machine blocked(incompatible, true, emu98::NorProfile{});
     start(blocked, worker, offset, 0, varied, &pages, 0);
     finish(blocked, worker, Status::source);
-    require(equal(blocked.flash_image(), incompatible), "incompatible later page was not prechecked");
+    require(equal(blocked.flash_image(), incompatible),
+            "incompatible later page was not prechecked");
     require(blocked.peek(csw::ram::job_address + offsetof(csw::ram::Job, next_page), 4) == 0,
             "failed page advanced progress");
     // Calling only the last page cannot report success for an incomplete sector.

@@ -87,14 +87,10 @@ unsigned row_bits(char32_t ch, int row) {
             std::array<unsigned, 7> rows;
         };
         constexpr Latin latin[] = {
-            {U'/', {1, 1, 2, 4, 8, 16, 16}},
-            {U'.', {0, 0, 0, 0, 0, 4, 4}},
-            {U'A', {14, 17, 17, 31, 17, 17, 17}},
-            {U'B', {30, 17, 17, 30, 17, 17, 30}},
-            {U'E', {31, 16, 16, 30, 16, 16, 31}},
-            {U'H', {17, 17, 17, 31, 17, 17, 17}},
-            {U'R', {30, 17, 17, 30, 20, 18, 17}},
-            {U'S', {15, 16, 16, 14, 1, 1, 30}},
+            {U'/', {1, 1, 2, 4, 8, 16, 16}},      {U'.', {0, 0, 0, 0, 0, 4, 4}},
+            {U'A', {14, 17, 17, 31, 17, 17, 17}}, {U'B', {30, 17, 17, 30, 17, 17, 30}},
+            {U'E', {31, 16, 16, 30, 16, 16, 31}}, {U'H', {17, 17, 17, 31, 17, 17, 17}},
+            {U'R', {30, 17, 17, 30, 20, 18, 17}}, {U'S', {15, 16, 16, 14, 1, 1, 30}},
             {U'T', {31, 4, 4, 4, 4, 4, 4}},
         };
         for (const auto& glyph : latin) {
@@ -231,8 +227,9 @@ void check_home(csw::Mode mode) {
     }
     check_right(26, mode == csw::Mode::unknown ? U"未知" : U"02.05.0201");
     check_right(35, U"SH7305");
-    const auto status = mode == csw::Mode::stock ? U"未安装" :
-                        mode == csw::Mode::localized ? U"已安装" : U"未知";
+    const auto status = mode == csw::Mode::stock       ? U"未安装"
+                        : mode == csw::Mode::localized ? U"已安装"
+                                                       : U"未知";
     check_right(44, status);
 }
 
@@ -328,7 +325,8 @@ int main(int argc, char** argv) {
                 label += U"/5";
                 check_text(4, 36, label);
                 capture("progress" + suffix + "-" + std::to_string(sector) + "-" +
-                            std::to_string(page), 0, Footer::passive);
+                            std::to_string(page),
+                        0, Footer::passive);
             }
         }
         verifying(mode);

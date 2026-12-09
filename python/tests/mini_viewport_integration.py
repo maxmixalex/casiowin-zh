@@ -11,7 +11,7 @@ from casiowin_zh.catalog import (
     text_value,
     text_width,
 )
-from casiowin_zh.mini import native_help_lines
+from casiowin_zh.mini import PREVIEW_SENSOR_OFFSETS, native_help_lines
 from econ_navigation import econ_navigation
 from emu98_integration import keys, replay, require
 
@@ -98,3 +98,49 @@ def verify_viewports(emu: Path, localized: Path, work: Path, stock: bytes) -> No
                             require(actual == expected, f"Mini raster mismatch: {name} {i} {char}")
                             checks += 1
     print(f"PASS: {len(HELP_ROUTES)} complete help documents, {shifts} scrolls, {checks} pixels")
+
+
+def verify_sensor_preview_glyphs(work: Path) -> None:
+    """Validate all mapped sensor names against their shared-source glyphs."""
+    entries = load_object(LOCALE / "help-text.json")["labels"]
+    assert isinstance(entries, list)
+    names: dict[int, str] = {}
+    for value in entries:
+        row = object_dict(value)
+        if "sensor_id" in row:
+            sensor_id = row["sensor_id"]
+            assert type(sensor_id) is int
+            names[sensor_id] = text_value(row["translation"])
+    require(set(names) == set(PREVIEW_SENSOR_OFFSETS), "Sensor name inventory mismatch")
+    existing = {
+        0: "preview-no-sensor",
+        2: "preview",
+        7: "preview-temperature",
+        8: "preview-temp-fahrenheit",
+        9: "preview-casio-optical",
+        14: "preview-vernier-barometer",
+        111: "preview-mic-sound",
+        302: "preview-cma-temperature",
+        303: "preview-cma-fahrenheit",
+    }
+    glyphs = load_glyphs()
+    checks = 0
+    for sensor_id, text in sorted(names.items()):
+        name = existing.get(sensor_id, f"preview-sensor-{sensor_id:04}")
+        frame = pixels(work / f"econ-{name}.pbm")
+        xx = 55
+        for char in text:
+            if ord(char) < 128:
+                xx += 6
+                continue
+            for y, row in enumerate(glyphs[char].rows, 25):
+                for x in range(8):
+                    bit = xx + x
+                    actual = bool(frame[y * 16 + bit // 8] & (128 >> (bit % 8)))
+                    require(actual == bool(row & (128 >> x)), f"Sensor raster: {sensor_id}")
+                    checks += 1
+            xx += 8
+        for y in range(25, 33):
+            for x in range(xx, 115):
+                require(not frame[y * 16 + x // 8] & (128 >> (x % 8)), f"Sensor tail: {sensor_id}")
+    print(f"PASS: {len(names)} sensor previews, {checks} CJK raster pixels")

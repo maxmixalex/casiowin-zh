@@ -421,12 +421,12 @@ physical-device safety or verify real external sensors.
 ### E-CON3 scrolling help and auxiliary language resources
 
 The native message offset table is preserved. `ZH_CN.G1L` appends an aligned
-`ZHM4` auxiliary trailer (9,575 bytes including alignment padding). The full
-file is 31,093 bytes. The compiler verifies the native table round trip and
+`ZHM4` auxiliary trailer (11,625 bytes including alignment padding). The full
+file is 33,143 bytes. The compiler verifies the native table round trip and
 exact trailer; the normal reader rejects unexpected trailing bytes. The
 installer binds the resource length and digest.
 
-`help-text.json` specifies the nineteen audited mini-print label entries and fourteen
+`help-text.json` specifies 117 audited mini-print label entries and fourteen
 native help documents by offset and source SHA-256. The native viewer splits
 on pipes or every 30 source bytes; the compiler preserves the source line
 boundaries, order and navigation. The final padded-row call matches a terminal
@@ -440,7 +440,7 @@ All translated help and checklist text uses unscaled 7x7 Fusion Pixel glyphs
 from the shared catalog, with the same eight-pixel CJK advance and native
 six-pixel ASCII advance as normal body text. The independently maintained
 small-font catalog and six-pixel CJK drawing branch have been removed. The
-352 auxiliary glyph records are generated directly from the shared source,
+376 auxiliary glyph records are generated directly from the shared source,
 including 104 help-only glyphs that cannot be encoded into ordinary messages
 or context strings. Their separate compiled bank preserves pointer scope and
 does not consume body glyph slots. The compiler checks each mixed-width line
@@ -573,3 +573,26 @@ by 204 bytes to 31,093 bytes; the context pool remains 19,470/20,480 bytes,
 body glyph count remains 456, G1N is unchanged, and no erase sector is added.
 Calibration and other unlisted sensor screens remain outside this verified
 coverage. No physical-device or external-sensor testing was performed.
+
+
+### Expanded E-CON3 built-in preview names
+
+A disposable Emu98 trace audit visited 434 native sensor and unit-selection
+paths across the CASIO, Vernier and CMA channel menus. Ninety-eight additional
+observed IDs are bound to the corresponding fingerprinted native records.
+The preview uses the same category names as the translated chooser, without
+changing the selected unit, scale, calibration, sampling interval, count or
+editable names. The ID table now covers 106 built-in sensor IDs plus the
+no-enabled-sensor case. Unlisted IDs, custom probe IDs and other callers still
+use native rendering. The original fixed 7x7 shared glyph catalog is unchanged.
+
+The regression now includes one new interactive LCD golden for each of the 98
+added IDs. Against the preceding localized firmware, every new preview matches
+outside the sensor-name rectangle (55..114, 25..32). The downstream replay also
+checks the exact CJK raster and blank right-hand tail for all 107 mapped cases.
+Of the previous 775 frames, 762 remain identical; one previously untranslated
+sensor field and twelve storage-capacity displays change as expected. The
+873-frame replay, eleven complete help documents (318 scroll transitions),
+31 cross-bank frames, and complete image restoration pass. The G1L resource is
+33,143 bytes, with an 11,625-byte auxiliary trailer; the body context pool and
+five-sector erase scope remain unchanged. The checks are emulator-only.

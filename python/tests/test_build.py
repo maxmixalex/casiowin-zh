@@ -666,8 +666,8 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(recipe["raw_menu_count"], 34)
         self.assertEqual(recipe["help_document_count"], 14)
         self.assertEqual(recipe["help_line_count"], 359)
-        self.assertEqual(recipe["mini_label_count"], 19)
-        self.assertEqual(recipe["mini_glyph_count"], 352)
+        self.assertEqual(recipe["mini_label_count"], 117)
+        self.assertEqual(recipe["mini_glyph_count"], 376)
         self.assertEqual(recipe["help_only_glyph_count"], 104)
         self.assertNotIn("xor_hex", TARGET.read_text(encoding="utf-8"))
 

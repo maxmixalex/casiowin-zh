@@ -67,6 +67,7 @@ class MiniTest(unittest.TestCase):
             if int(text_value(row["caller"]), 16) == PREVIEW_SENSOR_CALLER
         }
         self.assertEqual(sensors, PREVIEW_SENSOR_OFFSETS)
+        self.assertEqual(len(sensors), 107)
         self.assertTrue(all(not 2001 <= sensor_id <= 2099 for sensor_id in PREVIEW_SENSOR_OFFSETS))
 
     def test_help_only_glyphs_rejected_in_body(self) -> None:
@@ -91,8 +92,8 @@ class MiniTest(unittest.TestCase):
         )
         self.assertLessEqual(len(code), MINI_LIMIT)
         self.assertEqual(trailer.lstrip(b"\0")[:4], MINI_MAGIC)
-        self.assertEqual((count, documents, lines), (352, 14, 359))
-        self.assertEqual(text - glyphs, 3530)
+        self.assertEqual((count, documents, lines), (376, 14, 359))
+        self.assertEqual(text - glyphs, 3770)
         source = load_glyphs()
         catalog = load_object(LOCALE / "help-text.json")
         labels, documents_catalog = catalog["labels"], catalog["documents"]
@@ -103,7 +104,7 @@ class MiniTest(unittest.TestCase):
             assert isinstance(translated_lines, list)
             strings.extend(text_value(line) for line in translated_lines if line is not None)
         used = {char for value in strings for char in value if ord(char) >= 128}
-        self.assertEqual(len(used), 352)
+        self.assertEqual(len(used), 376)
         expected = bytearray()
         for char in sorted(used):
             code_value = source[char].code

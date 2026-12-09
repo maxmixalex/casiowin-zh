@@ -16,7 +16,7 @@ from emu98_integration import execute, keys, replay, require
 from extended_navigation import extended_navigation
 from feedback_navigation import feedback_navigation
 from glyph_bank_integration import verify_glyph_banks
-from mini_viewport_integration import verify_viewports
+from mini_viewport_integration import verify_sensor_preview_glyphs, verify_viewports
 
 GOLDENS = Path(__file__).with_name("setup_goldens.json")
 
@@ -515,6 +515,7 @@ def run(emu: Path, installer: Path, rom: Path, work: Path) -> None:
             for name in ("picture-store-number", "picture-bg-number")
         }
     )
+    verify_sensor_preview_glyphs(work)
     verify_viewports(emu, localized, work, original)
     verify_glyph_banks(emu, localized, work, language_selection(), bank_routes)
     execute([str(installer), "undo", str(localized), str(work), "restored"], work)

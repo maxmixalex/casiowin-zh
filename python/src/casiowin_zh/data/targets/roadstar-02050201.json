@@ -4,7 +4,7 @@
   "font_sha256": "9c1b28c87533ec5628bde1a66ef776ab6cf3a3caa05dcf6012424dabed2d2ed7",
   "message_count": 41,
   "glyph_count": 456,
-  "resource_sha256": "e3a1d865a7d82751c53643213c18ea4d0015f9347324d82504633b7638458e2e",
+  "resource_sha256": "c2a4c9257f8ca6cd3d48355c14f1eee5b4b706eaf9e6c0c577fad1409421a774",
   "ranges": [
     {
       "offset": 441700,
@@ -58,13 +58,13 @@
     },
     {
       "offset": 2257920,
-      "length": 11832,
-      "before_sha256": "9552b15555b344845bf66583e301e6515a080d7185bc2a7fb008fb438ee04b0d"
+      "length": 11880,
+      "before_sha256": "085e37943ca5c67b33e8e17d9a952629519d8f5e92e0ee43ef75bc1873881d5e"
     },
     {
       "offset": 2273280,
-      "length": 19470,
-      "before_sha256": "6092b124f9276252ab81adcbe9fdf8f695b5bdfe85af9035d916a32adc0f24a1"
+      "length": 19536,
+      "before_sha256": "ac65e2da30b3bda11b45f5bf3e750dc25d6e294de894c7dd14470a6dd589ca84"
     },
     {
       "offset": 2240512,
@@ -118,8 +118,8 @@
     },
     {
       "offset": 2252800,
-      "length": 2864,
-      "before_sha256": "a1f86491af70394888c72657883f454f07d32afaf1ee6bd52f9b8bb01eff7951"
+      "length": 2904,
+      "before_sha256": "944429363990543e7f270bc4204623a00bb8d806ae25398dbd7ba66d3c338f05"
     },
     {
       "offset": 2247168,
@@ -204,7 +204,7 @@
     576
   ],
   "translation_database_count": 80,
-  "dynamic_rule_count": 1410,
+  "dynamic_rule_count": 1415,
   "dynamic_record_version": 5,
   "scoped_glyph_count": 272,
   "two_field_rules": 176,
@@ -214,15 +214,15 @@
   "base_version": "0.25",
   "menu_count": 638,
   "menu_sha256": "bd20339749718bee515dc198d5480f4ec90688823c075db72f5d9e42cb071a52",
-  "firmware_sha256": "ca8adcee7de1311a20f6212c4e2cf2bf63155917493326d2c0c1f1c57b22e9bc",
+  "firmware_sha256": "3a48d4c4872b581dc81ba35028c8b30fcb74b2fc3c20c32d1ea25fd9d31fbe33",
   "glyph_record_version": 3,
   "pixel_label_count": 10,
-  "context_directory_count": 357,
+  "context_directory_count": 362,
   "glyph_extension_count": 48,
-  "context_record_count": 985,
+  "context_record_count": 989,
   "raw_menu_count": 34,
   "mini_label_count": 117,
-  "mini_trailer_size": 11625,
+  "mini_trailer_size": 11628,
   "mini_glyph_count": 376,
   "help_only_glyph_count": 104,
   "help_document_count": 14,

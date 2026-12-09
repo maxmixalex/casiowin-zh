@@ -70,6 +70,23 @@ class MiniTest(unittest.TestCase):
         self.assertEqual(len(sensors), 107)
         self.assertTrue(all(not 2001 <= sensor_id <= 2099 for sensor_id in PREVIEW_SENSOR_OFFSETS))
 
+    def test_sensor_mixed_script_padding(self) -> None:
+        labels = load_object(LOCALE / "help-text.json")["labels"]
+        assert isinstance(labels, list)
+        names = {
+            row["sensor_id"]: text_value(row["translation"])
+            for row in map(object_dict, labels)
+            if "sensor_id" in row
+        }
+        for sensor_id, text in (
+            (31, "pH 值"),
+            (342, "pH 值"),
+            (353, "UVA 紫外线"),
+            (354, "UVB 紫外线"),
+        ):
+            self.assertEqual(names[sensor_id], text)
+            self.assertLessEqual(text_width(text), 60)
+
     def test_help_only_glyphs_rejected_in_body(self) -> None:
         glyphs = load_glyphs()
         extra = [char for char, glyph in glyphs.items() if glyph.scope == "help"]

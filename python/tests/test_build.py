@@ -123,14 +123,33 @@ class BuildTest(unittest.TestCase):
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()
-        self.assertEqual(len(rules), 1410)
+        self.assertEqual(len(rules), 1415)
         self.assertEqual(sum(bool(r.secondary_translation) for r in rules), 176)
         records, pool, directory = compile_context(rules, glyphs)
-        self.assertEqual(len(records), 11832)
-        self.assertEqual(len(directory), 2864)
-        self.assertEqual(len(pool), 19402)
+        self.assertEqual(len(records), 11880)
+        self.assertEqual(len(directory), 2904)
+        self.assertEqual(len(pool), 19468)
         primary, extension = compile_glyphs(glyphs)
         self.assertEqual((len(primary), len(extension)), (4090, 490))
+
+    def test_exam_confirmation_and_sensor_padding(self) -> None:
+        rules = load_context()
+        for caller in (0x801B36AE, 0x801B36CE):
+            for name, translated in (
+                (b"UVA", "UVA 紫外线"),
+                (b"UVB", "UVB 紫外线"),
+                (b"pH", "pH 值"),
+            ):
+                rule = next(
+                    r for r in rules if r.caller == caller and r.pattern[1:].startswith(name)
+                )
+                self.assertEqual(rule.translation, translated)
+        exam = {r.caller: r for r in rules if 0x8014DEF6 <= r.caller <= 0x8014DF3A}
+        self.assertEqual(len(exam), 5)
+        self.assertEqual(exam[0x8014DEF6].translation.strip(), "确定重置?")
+        self.assertEqual(exam[0x8014DF1A].translation.strip(), "考试模式")
+        self.assertEqual(exam[0x8014DF2A].translation.strip(), "是:[F1]")
+        self.assertEqual(exam[0x8014DF3A].translation.strip(), "否:[F6]")
 
     def test_eactivity_capacity_preserves_numeric_fields(self) -> None:
         rules = {rule.caller: rule for rule in load_context()}
@@ -655,11 +674,11 @@ class BuildTest(unittest.TestCase):
         recipe = load_object(TARGET)
         self.assertIs(recipe["simulation_only"], True)
         self.assertIs(recipe["mini_experiment"], False)
-        self.assertEqual(recipe["dynamic_rule_count"], 1410)
+        self.assertEqual(recipe["dynamic_rule_count"], 1415)
         self.assertEqual(recipe["menu_count"], 638)
         self.assertEqual(recipe["dynamic_record_version"], 5)
-        self.assertEqual(recipe["context_record_count"], 985)
-        self.assertEqual(recipe["context_directory_count"], 357)
+        self.assertEqual(recipe["context_record_count"], 989)
+        self.assertEqual(recipe["context_directory_count"], 362)
         self.assertEqual(recipe["glyph_record_version"], 3)
         self.assertEqual(recipe["glyph_extension_count"], 48)
         self.assertEqual(recipe["pixel_label_count"], 10)

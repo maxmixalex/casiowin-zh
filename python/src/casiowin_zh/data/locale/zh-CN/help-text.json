@@ -405,7 +405,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "pH值",
+      "translation": "pH 值",
       "sensor_id": 31
     },
     {
@@ -1142,7 +1142,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "pH值",
+      "translation": "pH 值",
       "sensor_id": 342
     },
     {
@@ -1263,7 +1263,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "UVA紫外线",
+      "translation": "UVA 紫外线",
       "sensor_id": 353
     },
     {
@@ -1274,7 +1274,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "UVB紫外线",
+      "translation": "UVB 紫外线",
       "sensor_id": 354
     }
   ],

@@ -596,3 +596,36 @@ sensor field and twelve storage-capacity displays change as expected. The
 31 cross-bank frames, and complete image restoration pass. The G1L resource is
 33,143 bytes, with an 11,625-byte auxiliary trailer; the body context pool and
 five-sector erase scope remain unchanged. The checks are emulator-only.
+
+
+### Mixed-script sensor labels and examination confirmation
+
+The native six-pixel Latin and eight-pixel CJK cells can touch when an
+abbreviation directly precedes a Han character. The chooser and preview
+translations for UVA, UVB and pH now include an explicit native space.
+The three brand headings and low-G/25G chooser labels receive the same
+separation. No renderer, font, sensor-ID or custom-probe behavior changes.
+The downstream checks require six background columns between Latin and
+CJK in the affected previews and in both normal and inverse CMA UV rows.
+The previous mypy failure was caused by reusing a dictionary variable as
+a raster-row integer; the raster loop now uses a distinct name.
+
+A 70-route application audit also identified the untranslated native
+examination-mode reset confirmation. Five exact context rules localize its
+question, two explanation rows and confirmation/cancellation labels. The
+regression visits the menu, opens the confirmation and cancels back to the
+identical menu; it does not execute the reset or change exam-mode behavior.
+
+The complete 876-frame replay includes three new exam-dialog goldens. Of
+873 prior frames, 795 remain identical; 73 change only in the intended
+spacing regions and five only in storage-file size/capacity digits. All
+107 sensor previews pass 19,134 glyph and spacing pixel checks, eleven
+reachable help documents pass 318 scroll transitions, and 31 cross-bank
+frames pass. Host installation and full restoration remain byte-identical.
+The 59 Python tests with an owned ROM and C++ installer tests pass locally.
+There are now 1,415 context rules, 989 physical records and 362 caller
+groups. The combined context text pool uses 19,536 of 20,480 bytes; the
+G1L file uses 33,146 bytes (11,628-byte auxiliary trailer). G1N and both
+font catalogs remain unchanged. The same five NOR erase sectors are used.
+No physical-device, actual exam-mode reset, or sensor hardware test was
+performed.

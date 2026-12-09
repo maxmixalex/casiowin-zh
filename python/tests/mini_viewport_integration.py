@@ -131,16 +131,38 @@ def verify_sensor_preview_glyphs(work: Path) -> None:
         xx = 55
         for char in text:
             if ord(char) < 128:
+                if char == " ":
+                    for y in range(25, 33):
+                        for x in range(xx, xx + 6):
+                            require(
+                                not frame[y * 16 + x // 8] & (128 >> (x % 8)),
+                                f"Sensor mixed-script gap: {sensor_id}",
+                            )
+                            checks += 1
                 xx += 6
                 continue
-            for y, row in enumerate(glyphs[char].rows, 25):
+            for y, raster_row in enumerate(glyphs[char].rows, 25):
                 for x in range(8):
                     bit = xx + x
                     actual = bool(frame[y * 16 + bit // 8] & (128 >> (bit % 8)))
-                    require(actual == bool(row & (128 >> x)), f"Sensor raster: {sensor_id}")
+                    require(actual == bool(raster_row & (128 >> x)), f"Sensor raster: {sensor_id}")
                     checks += 1
             xx += 8
         for y in range(25, 33):
             for x in range(xx, 115):
                 require(not frame[y * 16 + x // 8] & (128 >> (x % 8)), f"Sensor tail: {sensor_id}")
-    print(f"PASS: {len(names)} sensor previews, {checks} CJK raster pixels")
+    # In the scrolling CMA chooser, the final UV labels use grid text rather
+    # than preview text. Assert the same six-column gap in normal and inverse
+    # rows (the background is black for the selected row).
+    for name, y, inverse in (
+        ("econ-sensor-3-33.pbm", 48, True),
+        ("econ-sensor-3-34.pbm", 40, False),
+        ("econ-sensor-3-34.pbm", 48, True),
+    ):
+        frame = pixels(work / name)
+        for row_y in range(y, y + 7):
+            for x in range(36, 42):
+                actual = bool(frame[row_y * 16 + x // 8] & (128 >> (x % 8)))
+                require(actual == inverse, f"Sensor chooser mixed-script gap: {name}")
+                checks += 1
+    print(f"PASS: {len(names)} sensor previews, {checks} glyph and spacing pixels")

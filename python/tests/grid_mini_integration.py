@@ -11,10 +11,32 @@ LABELS = {
     "graph-solve-root-label": "求根",
     "graph-solve-max-label": "最大",
     "graph-solve-min-label": "最小",
-    "graph-solve-intercept-label": "截距",
+    "graph-solve-intercept-label": "纵截距",
     "graph-solve-intersection-label": "交点",
     "graph-solve-y-label": "求纵",
     "graph-solve-x-label": "求横",
+    "graph-integral-lower": "下限",
+    "graph-integral-upper": "上限",
+    "conic-focus": "焦点",
+    "conic-symmetry": "对称轴",
+    "conic-directrix": "准线",
+    "conic-vertex": "顶点",
+    "conic-length": "长度",
+    "conic-x-intercept": "横截距",
+    "conic-y-intercept": "纵截距",
+    "conic-eccentricity": "离心率",
+    "conic-circle-center": "中心",
+    "conic-circle-radius": "半径",
+    "conic-circle-x-intercept": "横截距",
+    "conic-circle-y-intercept": "纵截距",
+    "conic-ellipse-focus": "焦点",
+    "conic-ellipse-vertex": "顶点",
+    "conic-ellipse-center": "中心",
+    "conic-ellipse-eccentricity": "离心率",
+    "conic-hyperbola-focus": "焦点",
+    "conic-hyperbola-vertex": "顶点",
+    "conic-hyperbola-center": "中心",
+    "conic-hyperbola-eccentricity": "离心率",
     "stat-list-subname": "名",
     "stat-list-subname-selected": "名",
     "stat-list-subname-next": "名",
@@ -30,7 +52,7 @@ def verify_grid_mini(emu: Path, stock: Path, localized: Path, work: Path) -> Non
         header = b"P4\n128 64\n"
         require(frame.startswith(header) and len(frame) == len(header) + 1024, "Invalid LCD")
         pixels = frame[len(header) :]
-        x, y = (4, 9) if text == "名" else (112, 50)
+        x, y = (4, 9) if text == "名" else (128 - len(text) * 8, 50)
         for i, char in enumerate(text):
             for row in range(7):
                 for col in range(8):

@@ -47,7 +47,49 @@ def coverage_navigation() -> dict[str, tuple[str, ...]]:
     stat_app = ("UP", "UP", "UP", "LEFT", "LEFT", "EXE")
     stat_switch = (*stat_app, "F1", "F4")
     solve_graph = (*graph_app, "XTT", "SQUARE", "EXE", "F6", "F5")
+    conic = ("UP", "LEFT", "LEFT", "LEFT", "EXE")
+    integral = (*solve_graph, "F6", "F3")
+    parabola = (*conic, "EXE", "1", "EXE", "F6", "F5")
+    circle = (
+        *conic,
+        *("DOWN",) * 4,
+        "EXE",
+        "0",
+        "EXE",
+        "0",
+        "EXE",
+        "2",
+        "EXE",
+        "F6",
+        "F5",
+        "F5",
+    )
+    ellipse = (*conic, *("DOWN",) * 6, "EXE", "2", "EXE", "1", "EXE", "F6", "F5", "F5")
+    hyperbola = (*conic, *("DOWN",) * 7, "EXE", "2", "EXE", "1", "EXE", "F6", "F5")
     result: dict[str, tuple[str, ...]] = {
+        "graph-integral-lower": integral,
+        "graph-integral-upper": (*integral, "1", "EXE"),
+        "graph-integral-result": (*integral, "1", "EXE", "2", "EXE"),
+        "conic-focus": (*parabola, "F1"),
+        "conic-symmetry": (*parabola, "F2"),
+        "conic-directrix": (*parabola, "F3"),
+        "conic-vertex": (*parabola, "F4"),
+        "conic-length": (*parabola, "F5"),
+        "conic-x-intercept": (*parabola, "F6", "F1"),
+        "conic-y-intercept": (*parabola, "F6", "F2"),
+        "conic-eccentricity": (*parabola, "F6", "F3"),
+        "conic-circle-center": (*circle, "F1"),
+        "conic-circle-radius": (*circle, "F2"),
+        "conic-circle-x-intercept": (*circle, "F3"),
+        "conic-circle-y-intercept": (*circle, "F4"),
+        "conic-ellipse-focus": (*ellipse, "F1"),
+        "conic-ellipse-vertex": (*ellipse, "F4"),
+        "conic-ellipse-center": (*ellipse, "F5"),
+        "conic-ellipse-eccentricity": (*ellipse, "F6", "F1"),
+        "conic-hyperbola-focus": (*hyperbola, "F1"),
+        "conic-hyperbola-vertex": (*hyperbola, "F4"),
+        "conic-hyperbola-center": (*hyperbola, "F6", "F1"),
+        "conic-hyperbola-eccentricity": (*hyperbola, "F6", "F2"),
         "graph-solve-root-label": (*solve_graph, "F1"),
         "graph-solve-no-maximum": (*solve_graph, "F2"),
         "graph-solve-min-label": (*solve_graph, "F3"),
@@ -56,7 +98,15 @@ def coverage_navigation() -> dict[str, tuple[str, ...]]:
         "graph-solve-more": (*solve_graph, "F6"),
         "graph-solve-max-label": (*graph_app, "NEG", "XTT", "SQUARE", "EXE", "F6", "F5", "F2"),
         "graph-solve-intersection-label": (
-            *graph_app, "XTT", "SQUARE", "EXE", "XTT", "EXE", "F6", "F5", "F5"
+            *graph_app,
+            "XTT",
+            "SQUARE",
+            "EXE",
+            "XTT",
+            "EXE",
+            "F6",
+            "F5",
+            "F5",
         ),
         "graph-solve-y-label": (*solve_graph, "F6", "F1", "1", "EXE"),
         "graph-solve-x-label": (*solve_graph, "F6", "F2", "1", "EXE"),

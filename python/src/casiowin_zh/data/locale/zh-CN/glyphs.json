@@ -555,9 +555,9 @@
     "scope": "context"
   },
   "半": {
-    "code": null,
+    "code": 58805,
     "rows": "1054107c10fe1000",
-    "scope": "menu"
+    "scope": "context"
   },
   "单": {
     "code": 59310,
@@ -1170,9 +1170,9 @@
     "scope": "message"
   },
   "径": {
-    "code": null,
+    "code": 58806,
     "rows": "5c8448f65c487e00",
-    "scope": "menu"
+    "scope": "context"
   },
   "待": {
     "code": 59318,
@@ -1900,9 +1900,9 @@
     "scope": "context"
   },
   "焦": {
-    "code": null,
+    "code": 58803,
     "rows": "283e7ca83e00aa00",
-    "scope": "menu"
+    "scope": "context"
   },
   "然": {
     "code": 58733,
@@ -2087,7 +2087,7 @@
   "离": {
     "code": 58742,
     "rows": "10fe546cfeaab600",
-    "scope": "help"
+    "scope": "context"
   },
   "种": {
     "code": 58743,
@@ -2995,9 +2995,9 @@
     "scope": "message"
   },
   "顶": {
-    "code": null,
+    "code": 58804,
     "rows": "fe485e525ac81200",
-    "scope": "menu"
+    "scope": "context"
   },
   "项": {
     "code": 59289,

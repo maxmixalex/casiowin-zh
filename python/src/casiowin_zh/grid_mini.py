@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Exact labels at the native four-pixel grid-mini entry.
 
-Only the audited graph-status and statistics subname calls are eligible.
+Only the audited graph/conic-status and statistics subname calls are eligible.
 The normal mini renderer, formula text and all other callers are untouched.
 """
 
@@ -9,8 +9,8 @@ import struct
 from pathlib import Path
 
 from casiowin_zh.assembler import Assembler
-from casiowin_zh.catalog import LOCALE, Glyph, encode_text, read_tsv, text_width
-from casiowin_zh.renderer import BASE, PRINT, guard
+from casiowin_zh.catalog import CONTEXT_POOL_LIMIT, LOCALE, Glyph, encode_text, read_tsv, text_width
+from casiowin_zh.renderer import BASE, CONTEXT_TEXT, PRINT, guard
 
 GRID_MINI = 0x14C408
 GRID_MINI_CODE = 0x225A30
@@ -19,16 +19,31 @@ GRID_MINI_SUPPORT = 0x225840
 GRID_MINI_SUPPORT_LIMIT = 0xC0
 GRID_MINI_DRAW = 0x2258C0
 GRID_MINI_STOCK = 0x2258E0
-GRID_MINI_TABLE = 0x225270
-GRID_MINI_TABLE_LIMIT = 0x90
+GRID_MINI_TABLE_LIMIT = 0x200
 GRID_RECORD = struct.Struct(">IBBBBII")
 GRAPH_CALLER = 0x8013592A
 STAT_CALLER = 0x8018687E
 GRAPH_SOURCES = frozenset(
     {b"  ROOT\0", b"  MAX\0", b" MIN\0", b"Y-ICPT\0", b" ISECT\0", b" Y-CAL\0", b" X-CAL\0"}
 )
+GRAPH_EXTRA_SITES = frozenset(
+    {
+        (27, b"LOWER\0"),
+        (27, b" UPPER\0"),
+        (28, b"FOCUS\0"),
+        (23, b"SYMMETRY\0"),
+        (24, b"DIRECTRIX\0"),
+        (27, b"VERTEX\0"),
+        (26, b"LENGTH\0"),
+        (20, b"ECCENTRICITY\0"),
+        (26, b"CENTER\0"),
+        (27, b"RADIUS\0"),
+        (27, b"X-ICPT\0"),
+    }
+)
 GRID_SITES = frozenset(
     {(GRAPH_CALLER, 27, 7, 0x10, text) for text in GRAPH_SOURCES}
+    | {(GRAPH_CALLER, x, 7, 0x10, text) for x, text in GRAPH_EXTRA_SITES}
     | {(STAT_CALLER, 1, 2, 0x20, b"SUB\0")}
 )
 
@@ -58,9 +73,9 @@ def compile_grid_mini(
         if site not in GRID_SITES or site in seen:
             raise ValueError("Invalid or duplicate grid-mini label site")
         seen.add(site)
-        # Graph statuses occupy the last six mini cells. SUB has three cells
-        # before the first statistics-list column; preserve its vertical line.
-        left, right = (104, 128) if caller == GRAPH_CALLER else (0, 12)
+        # A graph status starts at its audited native mini-grid column.
+        # SUB has three cells before the statistics-list column divider.
+        left, right = (4 * (x - 1), 128) if caller == GRAPH_CALLER else (0, 12)
         text = row["translation"]
         draw_x = right - text_width(text)
         if not text or draw_x < left:
@@ -129,8 +144,11 @@ def grid_mini_support(table_len: int) -> bytes:
     return result
 
 
-def grid_mini_code() -> bytes:
+def grid_mini_code(table_address: int) -> bytes:
     """Fast caller gate, exact field/text match, original fallback."""
+    pool_start = BASE + CONTEXT_TEXT
+    if table_address & 3 or not pool_start <= table_address < pool_start + CONTEXT_POOL_LIMIT:
+        raise ValueError("Grid-mini table is outside its aligned context allocation")
     a = Assembler(BASE + GRID_MINI_CODE)
     emit, literal, branch, label = a.op, a.lit, a.branch, a.label
     emit(0x022A)  # sts pr,r2
@@ -152,7 +170,7 @@ def grid_mini_code() -> bytes:
     branch("bt", "miss")
     emit(0x2668)
     branch("bt", "miss")
-    literal(9, BASE + GRID_MINI_TABLE)
+    literal(9, table_address)
     label("row")
     emit(0x6092)
     emit(0x2008)

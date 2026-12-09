@@ -523,6 +523,10 @@ def run(emu: Path, installer: Path, rom: Path, work: Path) -> None:
                 "picture-bg-number",
                 "graph-solve-root-label",
                 "stat-list-subname",
+                "conic-focus",
+                "conic-vertex",
+                "conic-circle-radius",
+                "conic-eccentricity",
             )
         }
     )

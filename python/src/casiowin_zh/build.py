@@ -38,8 +38,6 @@ from casiowin_zh.grid_mini import (
     GRID_MINI_CODE_LIMIT,
     GRID_MINI_SUPPORT,
     GRID_MINI_SUPPORT_LIMIT,
-    GRID_MINI_TABLE,
-    GRID_MINI_TABLE_LIMIT,
     compile_grid_mini,
     grid_mini_code,
     grid_mini_support,
@@ -81,13 +79,13 @@ PROTECTED_START = 0x231AA8
 CHECKSUM = 0x24FFF8
 OS_SHA256 = "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da"
 BOOT_SHA256 = "3d2d463ad7bd912e9a87b9303ad59f2ac610259273ae592996f0b288aa29a837"
-LANG_SHA256 = "627671d2c4cacf6212388fb695b60ca10114193fcbe21c04b493dd28d089f4b8"
+LANG_SHA256 = "11d91a71c451b243199cbfdd9011a8189cdfd5beed9266c013c6993b5ff6c18c"
 MENU_SHA256 = "bd20339749718bee515dc198d5480f4ec90688823c075db72f5d9e42cb071a52"
-PATCHED_FIRMWARE_SHA256 = "7cec2bc2aff63c549fcc90e3817a1ced567f43ca8ce47cc21877a8a79b78e5bd"
+PATCHED_FIRMWARE_SHA256 = "b88f5926b7583638a520cb4e1622563516fadd7aaf67615985a8dfa58f6526b0"
 ALLOWED_SECTORS = frozenset({0x60000, 0x80000, 0x140000, 0x220000, 0x240000})
 
 
-MANIFEST_SHA256 = "e8a4137355db07dc8ed50784e50e6ce94b9ea68920f6eb3506482aaed5718b33"
+MANIFEST_SHA256 = "88b3ac20487ea7247292b66b0ed86d762b2e8478ceaa60816d64c4d0cd89cfeb"
 
 
 @dataclass(frozen=True)
@@ -179,7 +177,6 @@ SLOTS = {
     GRID_MINI: 12,
     GRID_MINI_CODE: GRID_MINI_CODE_LIMIT,
     GRID_MINI_SUPPORT: GRID_MINI_SUPPORT_LIMIT,
-    GRID_MINI_TABLE: GRID_MINI_TABLE_LIMIT,
     MINI_PRINT: 12,
     MINI_CODE: MINI_LIMIT,
     0x223000: 0x200,
@@ -282,8 +279,14 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
             offset = len(pool)
             pool += encoded
         date_addresses.append(BASE + CONTEXT_TEXT + offset)
+    # The grid-mini table now grows in the existing context allocation, after
+    # all text. It is word-aligned and excluded from the painter's text bounds.
+    context_text_len = len(pool)
+    pool += bytes((-len(pool)) % 4)
+    grid_table_address = BASE + CONTEXT_TEXT + len(pool)
+    pool += grid_table
     if len(pool) > CONTEXT_POOL_LIMIT:
-        raise ValueError("Combined context and pixel label text pool exceeds its allocation")
+        raise ValueError("Combined context text and grid-mini table exceeds its allocation")
     (
         mini_code,
         trailer,
@@ -331,13 +334,12 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         RAW_MENU_CODE: raw_menu_code(table_len, bytes(raw_table)),
         0x22B000: pool,
         GRID_MINI: bytes.fromhex("d001402b00090009") + struct.pack(">I", BASE + GRID_MINI_CODE),
-        GRID_MINI_CODE: grid_mini_code(),
+        GRID_MINI_CODE: grid_mini_code(grid_table_address),
         GRID_MINI_SUPPORT: grid_mini_support(table_len),
-        GRID_MINI_TABLE: grid_table,
         MINI_PRINT: bytes.fromhex("d001402b00090009") + struct.pack(">I", BASE + MINI_CODE),
         MINI_CODE: mini_code,
         0x223000: pixel_painter(
-            table_len, len(pool), mini_text_start, mini_trailer_start, mini_glyph_start
+            table_len, context_text_len, mini_text_start, mini_trailer_start, mini_glyph_start
         ),
         DATE_CODE: date_code(
             (date_addresses[0], date_addresses[1], date_addresses[2], date_addresses[3])

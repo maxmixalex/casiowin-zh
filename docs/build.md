@@ -726,3 +726,34 @@ check and eleven inactive-locale stock/patched comparisons pass; the full
 318-scroll help suite, 107 sensor previews, 38 relocated-bank frames, 65
 owned-ROM Python tests, C++ installer tests and byte-identical virtual
 image restoration pass. Physical-device safety remains unverified.
+
+
+### Conic-analysis labels and integral bound selection
+
+The same 0x8013592A grid-mini caller emits eleven additional exact status
+strings at their observed native columns, including LOWER/UPPER, FOCUS,
+SYMMETRY, DIRECTRIX, VERTEX, LENGTH, ECCENTRICITY, CENTER, RADIUS and X-ICPT.
+The Y-ICPT translation is now explicit (vertical intercept). The native
+numeric fields and equation/curve areas outside the status field remain
+unchanged. The final integral result uses a different dynamic text path and
+retains the native LOWER= and UPPER= numeric fields in this revision.
+
+The table is now placed after the context strings at a word-aligned address
+inside the existing context allocation, with its table bytes excluded from
+the painter's text-pointer bounds. The 320-byte table includes its terminator;
+the old 144-byte fixed table slot is no longer patched. Combined text, table
+and alignment occupy 18,052 of 20,480 bytes, with 2,428 bytes remaining. Four
+menu-only glyphs and one help-only glyph are promoted to context scope using
+unchanged Fusion Pixel rasters; the 461 coded body glyphs include 53 in the
+extension bank. The G1L trailer shrinks by ten bytes to 8,898 and the file to
+30,416; G1N is byte-identical. The patch has 33 ranges in the original five
+NOR sectors.
+
+The 931-frame LCD regression adds 23 scenarios. Of the 908 prior frames,
+895 remain identical, one changes the Y-ICPT label and twelve change only
+storage size/capacity numbers. All 33 inactive-locale fallback comparisons,
+3,976 grid-mini raster pixels, 107 sensor previews, 318 help scroll transitions,
+42 relocated-bank frames, 66 Python tests with the owned ROM, C++ installer
+tests and full virtual image restoration pass. No physical-device tests were
+performed. The preceding CI formatting issues in coverage_navigation and
+test_grid_mini were also corrected.

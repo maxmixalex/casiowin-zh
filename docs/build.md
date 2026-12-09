@@ -426,7 +426,7 @@ file is 30,426 bytes. The compiler verifies the native table round trip and
 exact trailer; the normal reader rejects unexpected trailing bytes. The
 installer binds the resource length and digest.
 
-`help-text.json` specifies 117 audited mini-print label entries and fourteen
+`help-text.json` specifies 118 audited mini-print label entries and fourteen
 native help documents by offset and source SHA-256. The native viewer splits
 on pipes or every 30 source bytes; the compiler preserves the source line
 boundaries, order and navigation. The final padded-row call matches a terminal
@@ -875,3 +875,21 @@ No physical-device tests were performed. Prior audit-module lint, formatting
 and strict typing diagnostics were addressed without changing the original
 static-reference matching semantics. The final CI outcome must be checked
 separately.
+
+### Context-aware channel summaries and terminology
+
+The 757-route trace corpus yielded 556 review candidates, not 556 proven missing
+translations. The channel-summary callers now share 37 exact NUL-terminated
+built-in sensor names across CH1, CH2 and CH3, in both drawing states. The original
+channel number and colon are retained; padded custom-probe names keep the original
+value through the existing prefix fallback. The immutable TRIGGER preview label
+is translated only at its audited ROM pointer and caller. Financial margin,
+inverse-normal region, sensor range and photogate open-to-open timing terminology
+are corrected in their respective contexts.
+
+The catalog now has 1,544 logical rules and 1,161 of 1,172 physical records.
+The combined context reservation uses 19,076/20,480 bytes. G1L is 30,439 bytes;
+G1N, the glyph inventory and the five permitted erase sectors are unchanged.
+The 1,053-frame regression corpus includes 90 channel-summary frames. Of the
+previous 963 frames, 894 are byte-identical; the other 69 reflect label changes
+or the language-file capacity change. No physical calculator was flashed.

@@ -91,6 +91,16 @@
       "translation": "间隔"
     },
     {
+      "caller": "800CE900",
+      "offset": "1DD248",
+      "sha256": "ba0aa08c4032b5a41a1be821f737cb1210526cc8a9daf46b2038a770356b405d",
+      "x": 55,
+      "y": 34,
+      "draw_x": 55,
+      "draw_y": 33,
+      "translation": "触发"
+    },
+    {
       "caller": "800CE90A",
       "offset": "1DD250",
       "sha256": "f0790b0eb94baa9c66f7eac8e6c015cd08df3f28b216ce912f36786039a30e10",
@@ -328,7 +338,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "双量程力",
+      "translation": "双量程力计",
       "sensor_id": 23
     },
     {
@@ -339,7 +349,7 @@
       "y": 26,
       "draw_x": 55,
       "draw_y": 25,
-      "translation": "双量程力",
+      "translation": "双量程力计",
       "sensor_id": 24
     },
     {

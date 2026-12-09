@@ -559,10 +559,12 @@ class CatalogIndex:
                 BOUND_LABELS,
                 strict=True,
             ):
-                if (
-                    (event.caller, event.r4, event.r5, event.r7) == (caller, x, 7, 0x20)
-                    and raw.startswith(prefix[:-1])
-                ):
+                if (event.caller, event.r4, event.r5, event.r7) == (
+                    caller,
+                    x,
+                    7,
+                    0x20,
+                ) and raw.startswith(prefix[:-1]):
                     return "grid-bound-rule", label.rstrip()
             for row in self.grid_mini:
                 if (

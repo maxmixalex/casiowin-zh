@@ -169,6 +169,7 @@ MINI_LABEL_SITES = frozenset(
         (0x800CE81A, 0x1DD220),
         (0x800CE842, 0x1DD22C),
         (0x800CE8A2, 0x1DD23C),
+        (0x800CE900, 0x1DD248),
         (0x800CE90A, 0x1DD250),
         *((PREVIEW_SENSOR_CALLER, offset) for offset in PREVIEW_SENSOR_OFFSETS.values()),
     }

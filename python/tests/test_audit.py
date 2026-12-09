@@ -115,7 +115,29 @@ class AuditTest(unittest.TestCase):
             "T 8014be42 800ceeb0 b 88022a68 15 0 0 1 204348203120203a50686f746f6761746500"
         )
         assert partial is not None
-        self.assertEqual(catalog.classify(partial), ("context-partial-review", " 通道1"))
+        self.assertEqual(catalog.classify(partial), ("context-rule", " 通道"))
+        rule = catalog.matching_context(partial)
+        assert rule is not None
+        self.assertEqual(rule.secondary_translation, "光电门")
+        # The original custom-probe name field is padded, unlike the built-in strings.
+        for caller in ("800ceeb0", "800ceebc"):
+            for channel in (1, 2, 3):
+                raw = f" CH {channel}  :UVA".encode() + b"\0"
+                event = parse_trace(
+                    f"T 8014be42 {caller} b 88022a68 15 0 0 1 {raw.hex()}"
+                )
+                assert event is not None
+                match = catalog.matching_context(event)
+                assert match is not None
+                self.assertEqual(match.secondary_translation, "UVA 紫外线")
+                custom = raw[:-1].ljust(24, b" ") + b"\0"
+                event = parse_trace(
+                    f"T 8014be42 {caller} b 88022a68 15 0 0 1 {custom.hex()}"
+                )
+                assert event is not None
+                match = catalog.matching_context(event)
+                assert match is not None
+                self.assertEqual(match.secondary_translation, "")
         bound = parse_trace("T 8014c408 80136aa0 1 7 88022aa8 20 0 0 4c4f5745523d2d312e3500")
         assert bound is not None
         self.assertEqual(catalog.classify(bound), ("grid-bound-rule", "下限"))

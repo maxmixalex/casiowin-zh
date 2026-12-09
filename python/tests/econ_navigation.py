@@ -221,6 +221,55 @@ def econ_navigation() -> dict[str, tuple[str, ...]]:
         if subchoice >= 0:
             selection = (*selection, *("DOWN",) * subchoice, "EXE")
         result[f"preview-sensor-{sensor_id:04}"] = (*selection, *preview_exit)
+    # Both channel-summary print sites, including representative CH2 and CH3 routes.
+    for sensor_id in (
+        15,
+        58,
+        11,
+        28,
+        30,
+        32,
+        79,
+        334,
+        313,
+        21,
+        33,
+        23,
+        41,
+        328,
+        330,
+        26,
+        84,
+        27,
+        310,
+        311,
+        312,
+        321,
+        22,
+        325,
+        43,
+        326,
+        327,
+        83,
+        307,
+        340,
+        341,
+        347,
+        348,
+        349,
+        352,
+        353,
+        354,
+    ):
+        route = result[f"preview-sensor-{sensor_id:04}"][: -len(preview_exit)]
+        name = f"summary-{sensor_id:04}"
+        result[name] = route
+        result[f"{name}-unselected"] = (*route, "DOWN")
+        if sensor_id in (15, 23, 353, 354):
+            for number in (2, 3):
+                other = (*channel, *("DOWN",) * (number - 1), *route[len(channel) :])
+                result[f"{name}-ch{number}"] = other
+                result[f"{name}-ch{number}-unselected"] = (*other, "UP")
     help_routes = {
         "main": (*econ, "F6"),
         "setup-memory": (*setup_list, "F6"),

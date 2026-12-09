@@ -46,9 +46,9 @@
       "sha256": "bdb8ab6b674f9ee907e53188ccc8949c70d8fc496dddc206c08edb6db50f41a7",
       "x": 18,
       "y": 7,
-      "draw_x": 48,
+      "draw_x": 36,
       "draw_y": 6,
-      "translation": "当前配置"
+      "translation": "= 当前配置 ="
     },
     {
       "caller": "800CE80E",
@@ -56,9 +56,9 @@
       "sha256": "e300b8d4012151ea7206fd0d5837ba46b3043bfa48068fbd44492f8e2a94605a",
       "x": 36,
       "y": 7,
-      "draw_x": 48,
+      "draw_x": 36,
       "draw_y": 6,
-      "translation": "存储配置"
+      "translation": "= 存储配置 ="
     },
     {
       "caller": "800CE81A",
@@ -99,6 +99,105 @@
       "draw_x": 14,
       "draw_y": 41,
       "translation": "数量"
+    },
+    {
+      "caller": "800CE898",
+      "offset": "1DD234",
+      "sha256": "a51ad9ee4c1a460069eb1e05d3a1ed269248ccad439b710ccc2095ab03bd169f",
+      "x": 55,
+      "y": 26,
+      "draw_x": 55,
+      "draw_y": 25,
+      "translation": "无",
+      "sensor_id": 0
+    },
+    {
+      "caller": "800CE898",
+      "offset": "1F56A0",
+      "sha256": "140a572be1ede23dc5a145331452e17b01a5487fe3936191dca4bcaf923ecd66",
+      "x": 55,
+      "y": 26,
+      "draw_x": 55,
+      "draw_y": 25,
+      "translation": "电压",
+      "sensor_id": 2
+    },
+    {
+      "caller": "800CE898",
+      "offset": "1F5700",
+      "sha256": "9bd9669aecdd9a002f26b49c089032b57ef3dd277989aae7fc258610ae8f74c0",
+      "x": 55,
+      "y": 26,
+      "draw_x": 55,
+      "draw_y": 25,
+      "translation": "温度",
+      "sensor_id": 7
+    },
+    {
+      "caller": "800CE898",
+      "offset": "1F5730",
+      "sha256": "bb8b46bfb09b55e2e25fe70a31317fbf2500fec9c82b0e6cea26a0aec5de0d7e",
+      "x": 55,
+      "y": 26,
+      "draw_x": 55,
+      "draw_y": 25,
+      "translation": "温度",
+      "sensor_id": 8
+    },
+    {
+      "caller": "800CE898",
+      "offset": "1F5760",
+      "sha256": "e836bd245006c00ea75a5d925c4bd9dd8e4c0cbeaa931fdc0c9ebf954a7595b5",
+      "x": 55,
+      "y": 26,
+      "draw_x": 55,
+      "draw_y": 25,
+      "translation": "光学",
+      "sensor_id": 9
+    },
+    {
+      "caller": "800CE898",
+      "offset": "1F5A90",
+      "sha256": "fbcb18dec1c2f927b92e36e6c2afac8769affd713f04ca1bbabd614a11db5c48",
+      "x": 55,
+      "y": 26,
+      "draw_x": 55,
+      "draw_y": 25,
+      "translation": "气压计",
+      "sensor_id": 14
+    },
+    {
+      "caller": "800CE898",
+      "offset": "1F5850",
+      "sha256": "68b1b736791c5c7770b583cc58d5818901aaac446e685ecb4f7c5c8f6c3fed69",
+      "x": 55,
+      "y": 26,
+      "draw_x": 55,
+      "draw_y": 25,
+      "translation": "麦克风",
+      "sensor_id": 111
+    },
+    {
+      "caller": "800CE898",
+      "offset": "1F6570",
+      "sha256": "e4116f2ac92a688a9d258ec8cfa7ab25cb105ef34fa4c2430f59c64489be70f1",
+      "x": 55,
+      "y": 26,
+      "draw_x": 55,
+      "draw_y": 25,
+      "translation": "温度",
+      "sensor_id": 302
+    },
+    {
+      "caller": "800CE898",
+      "offset": "1F65A0",
+      "sha256": "ec24af77e38fecb6fa109c6910c2548e067416a6ada018901b5f19fde5d4a484",
+      "x": 55,
+      "y": 26,
+      "draw_x": 55,
+      "draw_y": 25,
+      "translation": "温度",
+      "sensor_id": 303
     }
   ],
   "documents": [

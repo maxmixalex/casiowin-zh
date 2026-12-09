@@ -421,12 +421,12 @@ physical-device safety or verify real external sensors.
 ### E-CON3 scrolling help and auxiliary language resources
 
 The native message offset table is preserved. `ZH_CN.G1L` appends an aligned
-`ZHM3` auxiliary trailer (9,371 bytes including alignment padding). The full
-file is 30,889 bytes. The compiler verifies the native table round trip and
+`ZHM4` auxiliary trailer (9,575 bytes including alignment padding). The full
+file is 31,093 bytes. The compiler verifies the native table round trip and
 exact trailer; the normal reader rejects unexpected trailing bytes. The
 installer binds the resource length and digest.
 
-`help-text.json` specifies the ten audited mini-print label entries and fourteen
+`help-text.json` specifies the nineteen audited mini-print label entries and fourteen
 native help documents by offset and source SHA-256. The native viewer splits
 on pipes or every 30 source bytes; the compiler preserves the source line
 boundaries, order and navigation. The final padded-row call matches a terminal
@@ -434,13 +434,13 @@ record (0xffff), since the native viewer reuses its byte-index register for
 padding. Sixteen model-name lines remain native. The shim validates the active
 locale, trailer header, native caller/document pair, bounded line and text
 offsets and NUL termination. Other native mini-print calls use the original
-path. Old ZHM1/ZHM2 resources do not activate the new translation path.
+path. Old ZHM1/ZHM2/ZHM3 resources do not activate the new translation path.
 
 All translated help and checklist text uses unscaled 7x7 Fusion Pixel glyphs
 from the shared catalog, with the same eight-pixel CJK advance and native
 six-pixel ASCII advance as normal body text. The independently maintained
 small-font catalog and six-pixel CJK drawing branch have been removed. The
-350 auxiliary glyph records are generated directly from the shared source,
+352 auxiliary glyph records are generated directly from the shared source,
 including 104 help-only glyphs that cannot be encoded into ordinary messages
 or context strings. Their separate compiled bank preserves pointer scope and
 does not consume body glyph slots. The compiler checks each mixed-width line
@@ -545,3 +545,31 @@ Of the previous 743 frames, 733 are identical; the ten storage-related
 changes are limited to available-capacity numbers due to the G1L growth.
 All eleven emulator-accessible help documents retain their 318 scroll
 transitions. These results do not constitute real-device or sensor validation.
+
+
+### Configuration preview decorations and built-in sensor identity
+
+Both preview headers retain the native equals-sign decorations and are centered
+using the actual mixed-width text: `= 当前配置 =` and `= 存储配置 =`.
+Nine additional auxiliary entries translate verified built-in sensor IDs at
+one audited preview caller. The shim checks that the source is the native
+stack name buffer; it uses the native enabled-sensor count and selected sensor
+ID rather than matching the displayed string. The compiler checks the stock
+source hashes, ID/offset pairs and field bounds. Unknown IDs and custom probe
+IDs (2001–2099) retain the native rendering, even when a user name resembles a
+stock sensor name. The editable configuration name remains native as well.
+
+Fifteen preview scenarios include current and saved configurations, channels
+1–3, Celsius/Fahrenheit, optical, pressure, microphone, no sensor, an unlisted
+sensor and a saved custom probe. The other fields remain pixel-identical.
+The complete 775-frame replay adds eleven goldens; of 764 prior frames, 748
+are identical, four have expected preview changes and twelve have only
+language-file size or available-capacity changes. All eleven reachable help
+documents retain 318 scroll transitions and 592,088 verified CJK pixels.
+The cross-bank replay passes 31 frames and the complete image restores exactly.
+
+The nineteen auxiliary entries use 352 shared-source glyph records. G1L grows
+by 204 bytes to 31,093 bytes; the context pool remains 19,470/20,480 bytes,
+body glyph count remains 456, G1N is unchanged, and no erase sector is added.
+Calibration and other unlisted sensor screens remain outside this verified
+coverage. No physical-device or external-sensor testing was performed.

@@ -121,7 +121,7 @@ def pixel_painter(
         literal(0, mini_trailer_start)
         emit(0x303C)
         emit(0x6002)
-        literal(1, 0x5A484D33)
+        literal(1, 0x5A484D34)
         emit(0x3010)
         branch("bf", "fallback")
         literal(1, mini_glyph_start)

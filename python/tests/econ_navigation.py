@@ -19,11 +19,24 @@ def econ_navigation() -> dict[str, tuple[str, ...]]:
     probe_editor = (*probes, "F1")
     channel_temperature = (*channel, "F1", "DOWN", "EXE", "EXE")
     setup_saved = (*setup_list, "F2", "1", "EXE", "1", "EXE")
+    preview_exit = ("EXIT", "EXIT", "EXIT", "OPTN")
+    custom_probe = (*probe_editor, "EXE", "1", "EXE", "EXIT", *("UP",) * 4, "EXE", "F4", "EXE")
     result = {
         "preview": (*econ, "OPTN"),
         "preview-fast": (*sample, "F2", "EXIT", "EXIT", "EXIT", "OPTN"),
         "preview-temperature": (*channel_temperature, "EXIT", "EXIT", "EXIT", "OPTN"),
         "preview-saved": (*setup_saved, "OPTN"),
+        "preview-2-voltage": (*channel, "DOWN", "F1", "EXE", *preview_exit),
+        "preview-3-voltage": (*channel, "DOWN", "DOWN", "F1", "EXE", *preview_exit),
+        "preview-casio-optical": (*channel, "F1", "DOWN", "DOWN", "EXE", "EXE", *preview_exit),
+        "preview-vernier-barometer": (*channel, "F2", "DOWN", "EXE", "EXE", *preview_exit),
+        "preview-cma-temperature": (*channel, "F3", "DOWN", "EXE", "EXE", *preview_exit),
+        "preview-mic-sound": (*channel, *("DOWN",) * 4, "F1", *preview_exit),
+        "preview-no-sensor": (*channel, "F5", *preview_exit),
+        "preview-temp-fahrenheit": (*channel, "F1", "DOWN", "EXE", "DOWN", "EXE", *preview_exit),
+        "preview-cma-fahrenheit": (*channel, "F3", "DOWN", "EXE", "DOWN", "EXE", *preview_exit),
+        "preview-other-sensor": (*channel, "F2", "DOWN", "DOWN", "EXE", *preview_exit),
+        "preview-custom-probe": (*custom_probe, *preview_exit),
         "probe-input-slope": (*probe_editor, "DOWN"),
         "probe-input-intercept": (*probe_editor, "DOWN", "DOWN"),
         "probe-input-unit": (*probe_editor, "DOWN", "DOWN", "DOWN"),

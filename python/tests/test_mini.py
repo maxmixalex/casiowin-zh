@@ -16,7 +16,14 @@ from casiowin_zh.catalog import (
     text_value,
     text_width,
 )
-from casiowin_zh.mini import MINI_LIMIT, MINI_MAGIC, compile_mini, native_help_lines
+from casiowin_zh.mini import (
+    MINI_LIMIT,
+    MINI_MAGIC,
+    PREVIEW_SENSOR_CALLER,
+    PREVIEW_SENSOR_OFFSETS,
+    compile_mini,
+    native_help_lines,
+)
 from casiowin_zh.native import COUNTS, HEADER_SIZE, read_native, unpack_resource
 
 
@@ -44,6 +51,24 @@ class MiniTest(unittest.TestCase):
                 if line is not None:
                     self.assertLessEqual(text_width(text_value(line)), 128)
 
+    def test_preview_title_decoration_and_sensor_identity(self) -> None:
+        catalog = load_object(LOCALE / "help-text.json")
+        labels = catalog["labels"]
+        assert isinstance(labels, list)
+        titles = [row for row in map(object_dict, labels) if row["caller"] == "800CE80E"]
+        self.assertEqual(len(titles), 2)
+        for row in titles:
+            text = text_value(row["translation"])
+            self.assertTrue(text.startswith("= ") and text.endswith(" ="))
+            self.assertEqual(row["draw_x"], (128 - text_width(text)) // 2)
+        sensors = {
+            row["sensor_id"]: int(text_value(row["offset"]), 16)
+            for row in map(object_dict, labels)
+            if int(text_value(row["caller"]), 16) == PREVIEW_SENSOR_CALLER
+        }
+        self.assertEqual(sensors, PREVIEW_SENSOR_OFFSETS)
+        self.assertTrue(all(not 2001 <= sensor_id <= 2099 for sensor_id in PREVIEW_SENSOR_OFFSETS))
+
     def test_help_only_glyphs_rejected_in_body(self) -> None:
         glyphs = load_glyphs()
         extra = [char for char, glyph in glyphs.items() if glyph.scope == "help"]
@@ -66,8 +91,8 @@ class MiniTest(unittest.TestCase):
         )
         self.assertLessEqual(len(code), MINI_LIMIT)
         self.assertEqual(trailer.lstrip(b"\0")[:4], MINI_MAGIC)
-        self.assertEqual((count, documents, lines), (350, 14, 359))
-        self.assertEqual(text - glyphs, 3510)
+        self.assertEqual((count, documents, lines), (352, 14, 359))
+        self.assertEqual(text - glyphs, 3530)
         source = load_glyphs()
         catalog = load_object(LOCALE / "help-text.json")
         labels, documents_catalog = catalog["labels"], catalog["documents"]
@@ -78,7 +103,7 @@ class MiniTest(unittest.TestCase):
             assert isinstance(translated_lines, list)
             strings.extend(text_value(line) for line in translated_lines if line is not None)
         used = {char for value in strings for char in value if ord(char) >= 128}
-        self.assertEqual(len(used), 350)
+        self.assertEqual(len(used), 352)
         expected = bytearray()
         for char in sorted(used):
             code_value = source[char].code

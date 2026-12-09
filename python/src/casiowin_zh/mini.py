@@ -19,7 +19,7 @@ from casiowin_zh.renderer import ACTIVE, BASE, PRINT, guard
 MINI_PRINT = 0x14C438
 MINI_CODE = 0x224600
 MINI_LIMIT = 0x300
-MINI_MAGIC = b"ZHM3"
+MINI_MAGIC = b"ZHM4"
 MINI_TRAILER_LIMIT = 0x3000
 MINI_LABEL = struct.Struct(">IIBBBBH2x")
 HELP_GROUP = struct.Struct(">IHH")
@@ -45,6 +45,21 @@ HELP_OFFSETS = frozenset(
         0x1F9535,
     }
 )
+# In the audited configuration preview, the native routine selects the
+# sensor ID at caller SP+44, copies its display name to SP+52 and passes
+# that buffer to PrintMini. Custom probes use IDs 2001..2099, never these IDs.
+PREVIEW_SENSOR_CALLER = 0x800CE898
+PREVIEW_SENSOR_OFFSETS = {
+    0: 0x1DD234,  # no enabled channel: stock None literal
+    2: 0x1F56A0,  # Voltage
+    7: 0x1F5700,  # Temperature, Celsius
+    8: 0x1F5730,  # Temperature, Fahrenheit
+    9: 0x1F5760,  # Optical
+    14: 0x1F5A90,  # Barometer
+    111: 0x1F5850,  # Microphone
+    302: 0x1F6570,  # CMA temperature, Celsius
+    303: 0x1F65A0,  # CMA temperature, Fahrenheit
+}
 MINI_LABEL_SITES = frozenset(
     {
         (0x801BF39E, 0x1F9ED8),
@@ -57,6 +72,7 @@ MINI_LABEL_SITES = frozenset(
         (0x800CE842, 0x1DD22C),
         (0x800CE8A2, 0x1DD23C),
         (0x800CE90A, 0x1DD250),
+        *((PREVIEW_SENSOR_CALLER, offset) for offset in PREVIEW_SENSOR_OFFSETS.values()),
     }
 )
 
@@ -126,6 +142,25 @@ def mini_renderer(
         literal(0, caller)
         emit(0x3200)
         branch("bt", "help")
+    # Default selector is the immutable stock string pointer. Only the
+    # preview sensor caller may instead select by the native stack's ID.
+    emit(0x6763)  # mov r6,r7; original mode is saved on the stack
+    literal(0, PREVIEW_SENSOR_CALLER)
+    emit(0x3200)
+    branch("bf", "label_start")
+    emit(0x60F3)
+    emit(0x7040)  # original SP+52 == saved SP+64
+    emit(0x3600)
+    branch("bf", "fallback")
+    emit(0x50FD)  # original SP+40: enabled sensor count
+    emit(0x2008)
+    branch("bf", "sensor_id")
+    emit(0xE700)  # no enabled sensor
+    branch("bra", "label_start")
+    emit(0x9)
+    label("sensor_id")
+    emit(0x57FE)  # original SP+44: selected sensor ID
+    label("label_start")
     literal(0, group_base)
     emit(0x330C)
     label("label_record")
@@ -136,8 +171,8 @@ def mini_renderer(
     branch("bt", "fallback")
     emit(0x3200)
     branch("bf", "label_next")
-    emit(0x5011)  # source pointer
-    emit(0x3060)
+    emit(0x5011)  # source pointer or verified built-in sensor ID
+    emit(0x3070)
     branch("bf", "label_next")
     emit(0x8418)
     emit(0x600C)
@@ -356,10 +391,21 @@ def compile_mini(
         ):
             raise ValueError("Invalid mini label")
         source_at(offset, row["sha256"])
+        source_key = BASE + offset
+        if caller == PREVIEW_SENSOR_CALLER:
+            sensor_id = number(row["sensor_id"])
+            if (
+                PREVIEW_SENSOR_OFFSETS.get(sensor_id) != offset
+                or (sensor_id != 0 and struct.unpack_from(">H", rom, offset + 28)[0] != sensor_id)
+                or (x, y, dx, dy) != (55, 26, 55, 25)
+                or text_width(translation) > 60
+            ):
+                raise ValueError("Invalid built-in preview sensor")
+            source_key = sensor_id
+        elif "sensor_id" in row:
+            raise ValueError("Unexpected dynamic mini selector")
         seen_labels.add(site)
-        label_table.extend(
-            MINI_LABEL.pack(caller, BASE + offset, x, y, dx, dy, intern(translation))
-        )
+        label_table.extend(MINI_LABEL.pack(caller, source_key, x, y, dx, dy, intern(translation)))
     if seen_labels != MINI_LABEL_SITES:
         raise ValueError("Incomplete mini label catalog")
     label_table.extend(bytes(MINI_LABEL.size))

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "csw/device_ui.hpp"
+#include "csw/ram_worker.hpp"
 #include "ui_glyphs.hpp"
 
 #include <gint/display.h>
@@ -17,7 +18,7 @@ namespace {
 constexpr int screen_width = 128;
 constexpr int footer_y = 56;
 constexpr unsigned sector_count = static_cast<unsigned>(profile::install_order.size());
-static_assert(sector_count == 5);
+static_assert(sector_count == 5 && ram::sector_size == 65536);
 
 // Small, fixed-width Latin glyphs for version labels, filenames and counters.
 // Chinese text uses the existing Fusion Pixel 7x7 subset.
@@ -42,6 +43,7 @@ constexpr LatinGlyph latin[] = {
     {U'-', {0, 0, 0, 14, 0, 0, 0}},       {U'.', {0, 0, 0, 0, 0, 4, 4}},
     {U'/', {1, 1, 2, 4, 8, 16, 16}},      {U'_', {0, 0, 0, 0, 0, 0, 31}},
     {U'R', {30, 17, 17, 30, 20, 18, 17}}, {U'K', {17, 18, 20, 24, 20, 18, 17}},
+    {U'T', {31, 4, 4, 4, 4, 4, 4}},
 };
 
 int width(std::u32string_view value) {
@@ -137,9 +139,8 @@ void changed_field(int y, std::uint32_t changed) {
     field(y, U"改动", {buffer.data() + pos, buffer.size() - pos});
 }
 
-void erase_field(int y, unsigned erases) {
-    const std::array<char32_t, 3> count{U'0' + std::min(erases, sector_count), U'/', U'5'};
-    field(y, U"NOR ERASE", {count.data(), count.size()});
+void sector_field(int y) {
+    field(y, U"写入区", U"5");
 }
 
 void outline(int x, int y, int w, int h) {
@@ -157,17 +158,9 @@ void checkmark(int x, int y, color_t color) {
     }
 }
 
-void chip() {
-    outline(6, 6, 18, 18);
-    drect(9, 9, 20, 20, C_BLACK);
-    text(11, 11, U"中", C_WHITE);
-    for (int pin = 0; pin < 4; ++pin) {
-        const int pos = 9 + 3 * pin;
-        drect(3, pos, 5, pos, C_BLACK);
-        drect(24, pos, 26, pos, C_BLACK);
-        drect(pos, 3, pos, 5, C_BLACK);
-        drect(pos, 24, pos, 26, C_BLACK);
-    }
+void brand() {
+    drect(4, 4, 19, 19, C_BLACK);
+    text(9, 9, U"中", C_WHITE);
 }
 
 // Filled/checkmarked = finished, outlined with dot = active, empty = pending.
@@ -230,8 +223,10 @@ void key(unsigned index, std::u32string_view value) {
     text(x + (w - width(value) + 1) / 2, footer_y + 1, value, C_WHITE);
 }
 
-void home_keys() {
-    key(0, U"开始");
+void home_keys(Mode mode) {
+    if (mode != Mode::unknown) {
+        key(0, mode == Mode::stock ? U"安装" : U"还原");
+    }
     key(1, U"检查");
     key(5, U"退出");
 }
@@ -245,38 +240,75 @@ std::u32string_view action(Mode mode) {
     return mode == Mode::stock ? U"安装中文" : U"还原原版";
 }
 
-void progress_bar(unsigned completed) {
-    completed = std::min(completed, sector_count);
-    // Each segment is filled only after the verified sector worker returns.
+void progress_bar(unsigned sector, unsigned pages) {
     for (unsigned i = 0; i < sector_count; ++i) {
         const int x = 4 + static_cast<int>(i * 24u);
         outline(x, 45, 22, 8);
-        if (i < completed) {
-            drect(x + 2, 47, x + 19, 50, C_BLACK);
+        unsigned filled = 0;
+        if (i < sector) {
+            filled = 18;
+        } else if (i == sector) {
+            filled = std::min(pages, ram::page_count) * 18u / ram::page_count;
+        }
+        if (filled != 0) {
+            drect(x + 2, 47, x + 1 + static_cast<int>(filled), 50, C_BLACK);
         }
     }
 }
 
+void page_counter(unsigned sector, unsigned pages, bool preparing) {
+    const std::array<char32_t, 5> label{U'区', U' ', U'0' + std::min(sector + 1, sector_count),
+                                      U'/', U'5'};
+    text(4, 36, {label.data(), label.size()});
+    if (preparing) {
+        right(36, U"准备中");
+        return;
+    }
+    std::array<char32_t, 15> value{};
+    constexpr std::u32string_view suffix = U"/65536 B";
+    auto pos = value.size() - suffix.size();
+    std::copy(suffix.begin(), suffix.end(), value.begin() + static_cast<std::ptrdiff_t>(pos));
+    auto bytes = std::min(pages, ram::page_count) * ram::page_size;
+    do {
+        value[--pos] = U'0' + bytes % 10u;
+        bytes /= 10u;
+    } while (bytes != 0);
+    right(36, {value.data() + pos, value.size() - pos});
+}
+
 } // namespace
 
-void home(bool virtual_only) {
+void home(bool virtual_only, Mode mode) {
     dclear(C_WHITE);
-    chip();
-    text(32, 5, U"CASIOWIN");
-    text(32, 16, U"简体中文");
-    right(16, U"ZH-CN");
-    divider(29);
-    field(34, U"目标 OS", U"02.05.0201");
-    field(45, U"SH4A", virtual_only ? U"模拟测试" : U"请备份数据");
-    home_keys();
+    brand();
+    text(26, 4, U"CASIOWIN");
+    text(26, 14, U"简体中文");
+    if (virtual_only) {
+        right(14, U"模拟");
+    }
+    divider(23);
+    field(26, U"OS", mode == Mode::unknown ? U"未知" : U"02.05.0201");
+    field(35, U"处理器", U"SH7305");
+    const auto status = mode == Mode::stock       ? U"未安装"
+                        : mode == Mode::localized ? U"已安装"
+                                                  : U"未知";
+    field(44, U"状态", status);
+    home_keys(mode);
     dupdate();
 }
 
 void checking(CheckStage stage) {
     dclear(C_WHITE);
+    if (stage == CheckStage::identity) {
+        brand();
+        text(26, 9, U"CASIOWIN");
+        divider(23);
+        centered(36, U"检查系统");
+        dupdate();
+        return;
+    }
     text(4, 4, stage == CheckStage::recheck ? U"再次检查" : U"检查中");
     const bool simulation = stage == CheckStage::simulation;
-    right(4, simulation ? U"NOR" : U"SHA-256");
     divider(14);
     step(9, 23, simulation ? 2u : 1u);
     text(21, 24, U"系统与备份");
@@ -288,10 +320,9 @@ void checking(CheckStage stage) {
 void confirm(Mode mode, bool virtual_only, PlanSummary summary) {
     dclear(C_WHITE);
     text(4, 4, action(mode));
-    right(4, U"NOR");
     divider(14);
     changed_field(18, summary.changed_bytes);
-    erase_field(28, summary.erase_count);
+    sector_field(28);
     warning(4, 38);
     text(24, 38, virtual_only ? U"仅供模拟测试" : U"确认电量充足");
     text(24, 46, U"请勿断电或重启");
@@ -308,21 +339,19 @@ void checked(Mode mode, PlanSummary summary) {
     divider(14);
     field(18, U"OS", U"02.05.0201");
     changed_field(29, summary.changed_bytes);
-    erase_field(40, summary.erase_count);
+    sector_field(40);
     key(0, mode == Mode::stock ? U"安装" : U"还原");
     key(1, U"检查");
     key(5, U"退出");
     dupdate();
 }
 
-void progress(Mode mode, unsigned completed) {
+void progress(Mode mode, unsigned sector, unsigned completed_pages, bool preparing) {
     dclear(C_WHITE);
     text(4, 3, action(mode));
-    right(3, U"NOR");
     phase(1);
-    const std::array<char32_t, 3> counter{U'0' + std::min(completed, sector_count), U'/', U'5'};
-    field(36, U"已校验区", {counter.data(), counter.size()});
-    progress_bar(completed);
+    page_counter(sector, completed_pages, preparing);
+    progress_bar(sector, completed_pages);
     centered(56, U"请勿断电");
     dupdate();
 }
@@ -330,10 +359,9 @@ void progress(Mode mode, unsigned completed) {
 void verifying(Mode mode) {
     dclear(C_WHITE);
     text(4, 3, action(mode));
-    right(3, U"SHA-256");
     phase(2);
-    field(36, U"已校验区", U"5/5");
-    progress_bar(sector_count);
+    centered(36, U"系统完整性");
+    progress_bar(sector_count, 0);
     centered(56, U"请勿断电");
     dupdate();
 }
@@ -349,11 +377,11 @@ void finished(Mode mode, bool success) {
             drect(62 + i, 13 - i, 62 + i, 14 - i, C_BLACK);
         }
         centered(24, mode == Mode::stock ? U"安装完成" : U"还原完成");
-        centered(34, U"SHA-256 OK");
+        centered(34, U"系统校验通过");
         if (mode == Mode::stock) {
             centered(45, U"重启后选择中文");
         }
-        instruction(U"请重新启动");
+        instruction(U"按机背 RESTART");
     } else {
         error_title(U"写入停止");
         centered(28, U"系统可能不完整");

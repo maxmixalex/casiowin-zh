@@ -277,29 +277,43 @@ csw::Error execute_runtime() {
         return checked;
     }
     // No filesystem calls or world switches once the plan is accepted.
-    // UI draws only before and between completed, verified sector operations.
+    // The product redraws only between verified page operations in array mode.
+    // There are no display calls in the RAM worker or while NOR is busy.
     // Entry is restricted by the caller's virtual or device gate.
     cpu_atomic_start();
     csw::Error result = csw::Error::ok;
 #ifdef CSW_PRODUCT_UI
-    unsigned completed = 0;
-    csw::ui::progress(runtime_plan.source, completed);
+    unsigned sector_index = 0;
 #endif
     for (const auto& sector : runtime_plan.sectors) {
         write_job.offset = sector.offset;
         write_job.erase = static_cast<std::uint32_t>(sector.erase);
         write_job.storage_source = 1;
         std::copy(sector.pages.begin(), sector.pages.end(), write_job.pages.begin());
+#ifdef CSW_PRODUCT_UI
+        write_job.next_page = 0;
+        csw::ui::progress(runtime_plan.source, sector_index, 0, sector.erase);
+        for (unsigned page = 0; page < csw::ram::page_count; ++page) {
+            const auto status =
+                csw_ram_call(&write_job, probe_stack + sizeof(probe_stack), csw_sdk_worker);
+            if (status != 0 || write_job.next_page != page + 1) {
+                result = csw::Error::target;
+                break;
+            }
+            csw::ui::progress(runtime_plan.source, sector_index, write_job.next_page);
+        }
+        if (result != csw::Error::ok) {
+            break;
+        }
+        ++sector_index;
+#else
+        write_job.next_page = csw::ram::whole_sector;
         const auto status =
             csw_ram_call(&write_job, probe_stack + sizeof(probe_stack), csw_sdk_worker);
         if (status != 0) {
             result = csw::Error::target;
             break;
         }
-#ifdef CSW_PRODUCT_UI
-        // Only after the worker has verified the sector and returned in array
-        // mode. No OS/world switch or display call during a busy operation.
-        csw::ui::progress(runtime_plan.source, ++completed);
 #endif
     }
     cpu_atomic_end();
@@ -372,7 +386,18 @@ int product_main() {
 #endif
     enum class Page { ready, retry, blocked };
     auto page = Page::ready;
-    csw::ui::home(virtual_only);
+    if (!supported_hardware()) {
+        page = Page::blocked;
+        csw::ui::unsupported();
+    } else {
+        // Identify the running OS, rather than presenting the target profile
+        // as detected hardware. Unknown images are never advertised as stock.
+        const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
+        csw::ui::checking(csw::ui::CheckStage::identity);
+        const auto mode = csw::firmware_mode(firmware);
+        page = mode == csw::Mode::unknown ? Page::retry : Page::ready;
+        csw::ui::home(virtual_only, mode);
+    }
     for (;;) {
         const int key = getkey().key;
         if (key == KEY_EXIT || key == KEY_F6) {
@@ -426,7 +451,7 @@ int product_main() {
             csw_virtual_arm = 0;
 #endif
             page = Page::ready;
-            csw::ui::home(virtual_only);
+            csw::ui::home(virtual_only, mode);
             continue;
         }
 #ifdef CSW_VIRTUAL_SDK_TEST

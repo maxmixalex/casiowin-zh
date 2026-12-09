@@ -3,9 +3,11 @@
 // Emu98 instance using an owned-ROM copy. Never opens a physical device.
 #include "csw/image.hpp"
 #include "csw/runtime.hpp"
+#include "csw/ram_worker.hpp"
 #include "emu98/machine.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -61,6 +63,7 @@ struct Symbols {
     Address guard{};
     Address checked{};
     Address finished{};
+    Address home{};
 };
 
 Symbols symbols(const std::filesystem::path& path) {
@@ -88,6 +91,8 @@ Symbols symbols(const std::filesystem::path& path) {
             result.guard = static_cast<Address>(std::stoul(value, nullptr, 16));
         } else if (name.ends_with("_ZN3csw2ui7checkedENS_4ModeENS0_11PlanSummaryE")) {
             result.checked = static_cast<Address>(std::stoul(value, nullptr, 16));
+        } else if (name.ends_with("_ZN3csw2ui4homeEbNS_4ModeE")) {
+            result.home = static_cast<Address>(std::stoul(value, nullptr, 16));
         } else if (name.ends_with("_ZN3csw2ui8finishedENS_4ModeEb")) {
             result.finished = static_cast<Address>(std::stoul(value, nullptr, 16));
         }
@@ -137,13 +142,22 @@ Bytes stage(const Bytes& rom, const Resources& r, const Bytes& addin, const char
     return {flash.begin(), flash.end()};
 }
 
-void launch(emu98::Machine& machine, const Symbols& syms) {
+void launch(emu98::Machine& machine, const Symbols& syms, csw::Mode expected = csw::Mode::unknown) {
     machine.run(25'000'000);
     for (auto key : {"DOWN", "DOWN", "DOWN", "DOWN", "RIGHT", "RIGHT"}) {
         machine.key(key);
         machine.run(12'000'000);
     }
+    if (syms.home != 0) {
+        machine.set_breakpoint(syms.home);
+    }
     machine.key("EXE");
+    if (syms.home != 0) {
+        machine.run(preparation_budget);
+        require(machine.at_breakpoint() && machine.cpu.r[5] == static_cast<unsigned>(expected),
+                "home did not identify the running firmware");
+        machine.clear_breakpoint();
+    }
     machine.run(25'000'000);
     require(machine.cpu.illegal == 0 && (syms.arm == 0 || machine.peek(syms.arm, 4) == 0),
             "native Add-in launch or token initialization failed");
@@ -173,7 +187,7 @@ csw::RuntimePlan plan_for(const Bytes& image, const Resources& r) {
 }
 
 void execute_bridge(emu98::Machine& machine, const Symbols& syms, const csw::SectorSource& sector,
-                    bool writing) {
+                    bool writing, Address page = csw::ram::whole_sector) {
     require(machine.at_breakpoint() && machine.cpu.pc == syms.bridge, "SDK bridge not reached");
     const auto before = machine.cpu;
     const auto body = writing ? syms.body : syms.probe;
@@ -192,6 +206,8 @@ void execute_bridge(emu98::Machine& machine, const Symbols& syms, const csw::Sec
         require(machine.peek(before.r[4] + 4, 4) == static_cast<Address>(sector.erase) &&
                     machine.peek(before.r[4] + 8, 4) == 1,
                 "guest erase or source selection mismatch");
+        require(machine.peek(before.r[4] + offsetof(csw::ram::Job, next_page), 4) == page,
+                "guest page cursor mismatch");
     }
     const auto limit = before.cycles + 50'000'000;
     machine.clear_breakpoint();
@@ -219,8 +235,12 @@ void execute_bridge(emu98::Machine& machine, const Symbols& syms, const csw::Sec
                 (machine.cpu.sr & control) == (before.sr & control) &&
                 std::equal(machine.cpu.r.begin() + 8, machine.cpu.r.begin() + 15,
                            before.r.begin() + 8) &&
-                nor && !nor->busy && nor->rejected == 0,
+                nor && !nor->busy && nor->mode == "array" && nor->rejected == 0,
             "RAM bridge failed to restore caller context or NOR state");
+    if (writing && page != csw::ram::whole_sector) {
+        require(machine.peek(before.r[4] + offsetof(csw::ram::Job, next_page), 4) == page + 1,
+                "guest did not advance verified page cursor");
+    }
     if (!writing) {
         require(machine.peek(before.r[4] + 68, 4) == sector.changed &&
                     machine.peek(before.r[4] + 72, 4) == static_cast<Address>(sector.erase),
@@ -260,7 +280,8 @@ void verify_product_check(const Bytes& staged, const Symbols& syms,
                           const emu98::NorProfile& profile) {
     require(syms.checked != 0, "Missing F2 success screen symbol");
     emu98::Machine machine(staged, false, profile);
-    launch(machine, syms);
+    require(syms.home != 0, "Missing product home symbol");
+    launch(machine, syms, csw::Mode::stock);
     const auto initial = *machine.nor_status();
     machine.key("F2");
     machine.set_breakpoint(syms.checked);
@@ -301,7 +322,7 @@ void product_transition(emu98::Machine& machine, const Symbols& syms, const Byte
                     compact_plan.sectors[i].erase == plan.sectors[i].erase,
                 "compact-only plan differs from audited patch");
     }
-    launch(machine, syms);
+    launch(machine, syms, plan.source);
     const auto initial = *machine.nor_status();
     auto no_write = [&] {
         const auto status = *machine.nor_status();
@@ -364,18 +385,30 @@ void product_transition(emu98::Machine& machine, const Symbols& syms, const Byte
     machine.set_breakpoint(syms.bridge);
     Bytes projected = before;
     unsigned index = 0;
+    Address page = 0;
     unsigned read_only = 0;
+    auto last_lcd = machine.lcd;
     while (index < plan.sectors.size()) {
         machine.run(preparation_budget);
         require(machine.at_breakpoint() && machine.cpu.pc == syms.bridge,
                 "product RAM bridge not reached");
         if (machine.cpu.r[6] == syms.body) {
-            const auto& sector = plan.sectors[index++];
-            execute_bridge(machine, syms, sector, true);
-            std::copy_n(desired.begin() + sector.offset, csw::profile::sector_size,
-                        projected.begin() + sector.offset);
-            require(equal(machine.flash_image(), projected), "product sector mismatch");
-            std::cout << "PASS: product sector " << index << "/5\n" << std::flush;
+            const auto& sector = plan.sectors[index];
+            require(machine.lcd != last_lcd, "product LCD did not refresh between page handoffs");
+            last_lcd = machine.lcd;
+            execute_bridge(machine, syms, sector, true, page);
+            if (page == 0 && sector.erase) {
+                std::fill_n(projected.begin() + sector.offset, csw::profile::sector_size, 0xff);
+            }
+            const auto offset = sector.offset + page * csw::ram::page_size;
+            std::copy_n(desired.begin() + offset, csw::ram::page_size, projected.begin() + offset);
+            require(equal(machine.flash_image(), projected), "product page mismatch");
+            if (++page == csw::ram::page_count) {
+                page = 0;
+                ++index;
+                std::cout << "PASS: product sector " << index << "/5 (16 page readbacks)\n"
+                          << std::flush;
+            }
         } else if (machine.cpu.r[6] == syms.probe) {
             require(read_only < 10, "unexpected extra RAM probes");
             execute_bridge(machine, syms, plan.sectors[read_only++ % 5], false);

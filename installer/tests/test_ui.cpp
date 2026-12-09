@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "csw/device_ui.hpp"
+#include "csw/ram_worker.hpp"
 #include "ui_glyphs.hpp"
 #include <gint/display.h>
 
@@ -51,22 +52,97 @@ void check_keys(unsigned enabled) {
 
 enum class Footer { keys, passive, warning, restart };
 
+int text_width(std::u32string_view value) {
+    int result = 0;
+    for (const auto ch : value) {
+        result += ch == U' ' ? 4 : ch < 128 ? 6 : 8;
+    }
+    return result;
+}
+
+// Independent glyph expectations for mixed-script status and restart text.
+unsigned row_bits(char32_t ch, int row) {
+    constexpr std::array<std::array<unsigned, 7>, 10> digits{{
+        {14, 17, 19, 21, 25, 17, 14},
+        {4, 12, 4, 4, 4, 4, 14},
+        {14, 17, 1, 2, 4, 8, 31},
+        {30, 1, 1, 14, 1, 1, 30},
+        {2, 6, 10, 18, 31, 2, 2},
+        {31, 16, 16, 30, 1, 1, 30},
+        {14, 16, 16, 30, 17, 17, 14},
+        {31, 1, 2, 4, 8, 8, 8},
+        {14, 17, 17, 14, 17, 17, 14},
+        {14, 17, 17, 15, 1, 1, 14},
+    }};
+    const auto index = static_cast<std::size_t>(row);
+    if (ch >= U'0' && ch <= U'9') {
+        return digits[static_cast<std::size_t>(ch - U'0')][index] << 3u;
+    }
+    if (ch == U' ') {
+        return 0;
+    }
+    if (ch < 128) {
+        struct Latin {
+            char32_t ch;
+            std::array<unsigned, 7> rows;
+        };
+        constexpr Latin latin[] = {
+            {U'/', {1, 1, 2, 4, 8, 16, 16}},
+            {U'.', {0, 0, 0, 0, 0, 4, 4}},
+            {U'A', {14, 17, 17, 31, 17, 17, 17}},
+            {U'B', {30, 17, 17, 30, 17, 17, 30}},
+            {U'E', {31, 16, 16, 30, 16, 16, 31}},
+            {U'H', {17, 17, 17, 31, 17, 17, 17}},
+            {U'R', {30, 17, 17, 30, 20, 18, 17}},
+            {U'S', {15, 16, 16, 14, 1, 1, 30}},
+            {U'T', {31, 4, 4, 4, 4, 4, 4}},
+        };
+        for (const auto& glyph : latin) {
+            if (glyph.ch == ch) {
+                return glyph.rows[index] << 3u;
+            }
+        }
+        require(false, "Missing Latin expectation");
+        return 0;
+    }
+    const auto it = std::find_if(csw::ui::glyphs.begin(), csw::ui::glyphs.end(),
+                                 [ch](const auto& g) { return g.character == ch; });
+    require(it != csw::ui::glyphs.end(), "Missing expected Chinese glyph");
+    return it->rows[index];
+}
+
+bool text_ink(std::u32string_view value, int col, int row) {
+    if (col < 0 || row < 0 || row >= 7) {
+        return false;
+    }
+    for (const auto ch : value) {
+        const int advance = ch == U' ' ? 4 : ch < 128 ? 6 : 8;
+        if (col < advance) {
+            return (row_bits(ch, row) & (0x80u >> col)) != 0;
+        }
+        col -= advance;
+    }
+    return false;
+}
+
+void check_text(int x, int y, std::u32string_view value) {
+    for (int row = 0; row < 7; ++row) {
+        for (int col = 0; col < text_width(value); ++col) {
+            require(at(x + col, y + row) == static_cast<unsigned>(text_ink(value, col, row)),
+                    "Status text raster mismatch");
+        }
+    }
+}
+
+void check_right(int y, std::u32string_view value) {
+    check_text(124 - text_width(value), y, value);
+}
+
 void check_instruction(std::u32string_view message, bool inverse) {
-    const int left = (width - static_cast<int>(message.size()) * 8 + 1) / 2;
+    const int left = (width - text_width(message) + 1) / 2;
     for (int y = 54; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
-            bool ink = false;
-            if (y >= 56 && y < 63 && x >= left) {
-                const auto index = static_cast<std::size_t>((x - left) / 8);
-                if (index < message.size()) {
-                    const auto ch = message[index];
-                    const auto it = std::find_if(csw::ui::glyphs.begin(), csw::ui::glyphs.end(),
-                                                 [ch](const auto& g) { return g.character == ch; });
-                    require(it != csw::ui::glyphs.end(), "Missing instruction glyph");
-                    ink = (it->rows[static_cast<std::size_t>(y - 56)] &
-                           (0x80u >> ((x - left) % 8))) != 0;
-                }
-            }
+            const bool ink = text_ink(message, x - left, y - 56);
             require(at(x, y) == static_cast<unsigned>(ink != inverse),
                     "Instruction raster mismatch");
         }
@@ -92,7 +168,7 @@ void capture(std::string_view name, unsigned enabled = 0, Footer footer = Footer
             check_instruction(U"请勿断电或重启", true);
             break;
         case Footer::restart:
-            check_instruction(U"请重新启动", true);
+            check_instruction(U"按机背 RESTART", true);
             break;
         case Footer::keys:
             break;
@@ -113,41 +189,12 @@ void capture(std::string_view name, unsigned enabled = 0, Footer footer = Footer
     }
 }
 
-// Independent expectations for the right-aligned diagnostic counters.
 void check_counter(int y, std::string_view expected) {
-    constexpr std::array<std::array<unsigned, 7>, 10> digits{{
-        {14, 17, 19, 21, 25, 17, 14}, {4, 12, 4, 4, 4, 4, 14},
-        {14, 17, 1, 2, 4, 8, 31},     {30, 1, 1, 14, 1, 1, 30},
-        {2, 6, 10, 18, 31, 2, 2},     {31, 16, 16, 30, 1, 1, 30},
-        {14, 16, 16, 30, 17, 17, 14}, {31, 1, 2, 4, 8, 8, 8},
-        {14, 17, 17, 14, 17, 17, 14}, {14, 17, 17, 15, 1, 1, 14},
-    }};
-    constexpr std::array<unsigned, 7> slash{1, 1, 2, 4, 8, 16, 16};
-    constexpr std::array<unsigned, 7> bytes{30, 17, 17, 30, 17, 17, 30};
-    int x = 124;
+    std::u32string value;
     for (const auto ch : expected) {
-        x -= ch == ' ' ? 4 : 6;
+        value += static_cast<char32_t>(ch);
     }
-    for (const auto ch : expected) {
-        const int columns = ch == ' ' ? 4 : 6;
-        for (int row = 0; row < 7; ++row) {
-            unsigned bits = 0;
-            if (ch >= '0' && ch <= '9') {
-                bits = digits[static_cast<std::size_t>(ch - '0')][static_cast<std::size_t>(row)];
-            } else if (ch == '/') {
-                bits = slash[static_cast<std::size_t>(row)];
-            } else if (ch == 'B') {
-                bits = bytes[static_cast<std::size_t>(row)];
-            }
-            for (int col = 0; col < columns; ++col) {
-                const bool ink = col < 5 && (bits & (16u >> col)) != 0;
-                require(at(x + col, y + row) == static_cast<unsigned>(ink),
-                        "Diagnostic counter raster mismatch");
-            }
-        }
-        x += columns;
-    }
-    require(x == 124, "Diagnostic counter alignment");
+    check_right(y, value);
 }
 
 void check_phase(unsigned active) {
@@ -160,17 +207,35 @@ void check_phase(unsigned active) {
     }
 }
 
-void check_progress(unsigned completed) {
+void check_progress(unsigned sector, unsigned pages) {
     for (unsigned i = 0; i < 5; ++i) {
         const int x = 4 + static_cast<int>(i * 24u);
         require(at(x, 48) == 1 && at(x + 21, 48) == 1, "Missing segment outline");
+        const auto filled = i < sector ? 18u : i == sector ? pages * 18u / 16u : 0u;
         for (int y = 47; y <= 50; ++y) {
             for (int dx = 2; dx <= 19; ++dx) {
-                require(at(x + dx, y) == (i < completed ? 1 : 0), "False progress");
+                require(at(x + dx, y) == static_cast<unsigned>(dx - 2 < static_cast<int>(filled)),
+                        "False progress");
             }
         }
     }
 }
+
+void check_home(csw::Mode mode) {
+    // No chip pins outside the solid brand mark.
+    for (int y = 4; y < 20; ++y) {
+        for (int x = 0; x < 24; ++x) {
+            const bool ink = x >= 4 && x <= 19 && !text_ink(U"中", x - 9, y - 9);
+            require(at(x, y) == static_cast<unsigned>(ink), "Home logo raster mismatch");
+        }
+    }
+    check_right(26, mode == csw::Mode::unknown ? U"未知" : U"02.05.0201");
+    check_right(35, U"SH7305");
+    const auto status = mode == csw::Mode::stock ? U"未安装" :
+                        mode == csw::Mode::localized ? U"已安装" : U"未知";
+    check_right(44, status);
+}
+
 } // namespace
 
 void dpixel(int x, int y, color_t color) {
@@ -204,10 +269,20 @@ int main(int argc, char** argv) {
         output = argv[1];
         std::filesystem::create_directories(output);
     }
-    home(false);
+    home(false, Mode::stock);
+    check_home(Mode::stock);
     capture("home", 0x23);
-    home(true);
+    home(false, Mode::localized);
+    check_home(Mode::localized);
+    capture("home-installed", 0x23);
+    home(false, Mode::unknown);
+    check_home(Mode::unknown);
+    capture("home-unknown", 0x22);
+    home(true, Mode::stock);
+    check_home(Mode::stock);
     capture("home-test", 0x23);
+    checking(CheckStage::identity);
+    capture("check-identity");
     checking(CheckStage::files);
     capture("check-files");
     checking(CheckStage::simulation);
@@ -230,25 +305,35 @@ int main(int argc, char** argv) {
         const std::string suffix = mode == Mode::stock ? "-install" : "-restore";
         checked(mode, summary);
         check_counter(29, "47172 B");
-        check_counter(40, mode == Mode::stock ? "4/5" : "5/5");
+        check_counter(40, "5");
         capture("checked" + suffix, 0x23);
         for (bool virtual_only : {false, true}) {
             confirm(mode, virtual_only, summary);
             check_counter(18, "47172 B");
-            check_counter(28, mode == Mode::stock ? "4/5" : "5/5");
+            check_counter(28, "5");
             capture("confirm" + suffix + (virtual_only ? "-test" : ""), 0x21);
         }
-        for (unsigned i = 0; i <= 5; ++i) {
-            progress(mode, i);
-            check_progress(i);
-            check_phase(1);
-            check_counter(36, std::to_string(i) + "/5");
-            capture("progress" + suffix + "-" + std::to_string(i), 0, Footer::passive);
+        for (unsigned sector = 0; sector < 5; ++sector) {
+            progress(mode, sector, 0, true);
+            check_progress(sector, 0);
+            check_right(36, U"准备中");
+            capture("prepare" + suffix + "-" + std::to_string(sector), 0, Footer::passive);
+            for (unsigned page = 0; page <= csw::ram::page_count; ++page) {
+                progress(mode, sector, page);
+                check_progress(sector, page);
+                check_phase(1);
+                check_counter(36, std::to_string(page * csw::ram::page_size) + "/65536 B");
+                std::u32string label = U"区 ";
+                label += U'0' + sector + 1;
+                label += U"/5";
+                check_text(4, 36, label);
+                capture("progress" + suffix + "-" + std::to_string(sector) + "-" +
+                            std::to_string(page), 0, Footer::passive);
+            }
         }
         verifying(mode);
-        check_progress(5);
+        check_progress(5, 0);
         check_phase(2);
-        check_counter(36, "5/5");
         capture("verifying" + suffix, 0, Footer::passive);
         finished(mode, true);
         capture("success" + suffix, 0, Footer::restart);
@@ -257,11 +342,11 @@ int main(int argc, char** argv) {
     }
     checked(Mode::stock, {});
     check_counter(29, "0 B");
-    check_counter(40, "0/5");
+    check_counter(40, "5");
     capture("checked-zero", 0x23);
     checked(Mode::localized, {std::numeric_limits<std::uint32_t>::max(), 5});
     check_counter(29, "4294967295 B");
-    check_counter(40, "5/5");
+    check_counter(40, "5");
     capture("checked-max", 0x23);
     for (auto error : {Error::io, Error::firmware, Error::resource, Error::packet, Error::source,
                        Error::target}) {

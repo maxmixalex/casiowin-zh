@@ -18,12 +18,13 @@ struct PlanSummary {
     return summary;
 }
 
-void home(bool virtual_only);
-enum class CheckStage { files, simulation, recheck };
+void home(bool virtual_only, Mode mode);
+enum class CheckStage { identity, files, simulation, recheck };
 void checking(CheckStage stage);
 void confirm(Mode mode, bool virtual_only, PlanSummary summary);
 void checked(Mode mode, PlanSummary summary);
-void progress(Mode mode, unsigned completed);
+// completed_pages is measured in pages actually read back successfully.
+void progress(Mode mode, unsigned sector, unsigned completed_pages, bool preparing = false);
 void verifying(Mode mode);
 void finished(Mode mode, bool success);
 void rejected(Error error);

@@ -1104,3 +1104,40 @@ states, exact numerical raster and alignment, phase markers, softkey bounds,
 and zero/maximum diagnostic fields. The guest harness tracks the new checked
 screen signature. No firmware payload, write algorithm, admission policy or
 localization resource is changed.
+
+
+### Detected device status and verified page-level progress
+
+The home screen is a device status panel, not a target-profile splash screen.
+After the existing hardware gate confirms the supported SH7305/CASIOWIN model,
+startup hashes the running firmware read-only. Exact stock and localized
+fingerprints identify the OS and installed state; unknown firmware displays
+unknown and only offers check/exit. The full resource, mapping, hardware and
+confirmation gates still run independently before writing. The redundant
+NOR/SHA-256 badges and erase-count field are removed. The final passive band
+explicitly names the rear RESTART button.
+
+Product writes now use a cursor advanced by the RAM worker after successful
+readback of each 4 KiB page. A non-erasing sector is checked in full before its
+first write, and any necessary erase is issued once, at page zero. Subsequent
+pages never erase again and verify their bit transitions before programming.
+The last page rechecks the entire sector; the final firmware hash is unchanged.
+The CPU remains interrupt-masked over the complete transaction; only after a
+successful RAM bridge return in array mode does the UI redraw, with no new
+filesystem calls or OS-world switches. There is no LCD call in a busy NOR
+operation. A preparing state is shown before an erase; there is no estimated
+erase-byte progress. The numerator counts processed and verified address-space
+bytes (including unchanged bytes), not the number of programmed bytes. Sector
+number and block byte position fit on the same line. Each of the five segments
+fills in 16 page increments. The freestanding worker ABI appends a 32-bit
+next-page cursor; the whole-sector sentinel is retained for legacy test paths
+but rejected by the product target. Rebuild workers and harnesses together.
+
+Host pixel tests cover all 211 screen states, including both known and unknown
+home identities, all page boundaries in both directions, actual mixed-script
+restart pixels, and no phantom softkeys. The synthetic SH RAM tests exercise
+paged program/erase, full-image equality after each page, once-only erase, an
+invalid terminal cursor, full-sector precheck and final verification. The
+owned-ROM product harness checks the detected mode, every page handoff, restored
+CPU and NOR context and actual LCD changes. The UI candidate still requires
+fresh cross-compilation, guest testing, and separate physical-device admission.

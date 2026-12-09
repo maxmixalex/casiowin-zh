@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <array>
 
@@ -18,12 +19,17 @@ inline constexpr std::uint32_t sector_size = 0x10000;
 
 inline constexpr std::uint32_t page_size = 4096;
 inline constexpr std::uint32_t page_count = sector_size / page_size;
+inline constexpr std::uint32_t whole_sector = 0xffffffffu;
 
 struct Job {
     std::uint32_t offset;
     std::uint32_t erase;
     std::uint32_t storage_source;
     std::array<std::uint32_t, page_count> pages;
+    // For a paged transaction the worker advances this cursor only after
+    // readback; page_count is terminal, not a request to erase again.
+    std::uint32_t next_page{whole_sector};
 };
+static_assert(offsetof(Job, next_page) == 12 + 4 * page_count);
 enum class Status : std::uint32_t { ok, invalid, source, timeout, verify };
 } // namespace csw::ram

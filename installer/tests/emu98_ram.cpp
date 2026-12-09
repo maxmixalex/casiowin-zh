@@ -7,6 +7,7 @@
 #include "emu98/machine.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -60,7 +61,8 @@ void stage(emu98::Machine& machine, Offset address, std::span<const std::uint8_t
 }
 
 void start(emu98::Machine& machine, const Bytes& worker, Offset offset, Offset erase,
-           std::span<const std::uint8_t> desired, const Pages* pages = nullptr) {
+           std::span<const std::uint8_t> desired, const Pages* pages = nullptr,
+           Offset page = csw::ram::whole_sector) {
     require(desired.size() == sector_size, "incomplete sector staged");
     require(!machine.nor_status()->busy, "NOR already busy");
     stage(machine, csw::ram::entry, worker);
@@ -73,6 +75,7 @@ void start(emu98::Machine& machine, const Bytes& worker, Offset offset, Offset e
     for (std::uint32_t i = 0; i < csw::ram::page_count; ++i) {
         machine.write(csw::ram::job_address + 12 + 4 * i, 4, pages != nullptr ? (*pages)[i] : 0u);
     }
+    machine.write(csw::ram::job_address + offsetof(csw::ram::Job, next_page), 4, page);
     machine.cpu.pc = csw::ram::entry;
     machine.cpu.pr = csw::ram::return_address;
     machine.set_sr(emu98::MD | emu98::IMASK | emu98::BL);
@@ -99,7 +102,8 @@ void finish(emu98::Machine& machine, const Bytes& worker, Status expected) {
     }
     require(machine.cpu.r[0] == static_cast<Offset>(expected), "unexpected RAM worker result");
     const auto status = machine.nor_status();
-    require(status && !status->busy && status->rejected == 0 && machine.unknown_mmio().empty(),
+    require(status && !status->busy && status->mode == "array" && status->rejected == 0 &&
+                machine.unknown_mmio().empty(),
             "invalid NOR or MMIO state after worker return");
     require(machine.cpu.r[15] == csw::ram::stack_address, "worker did not restore stack pointer");
 }
@@ -169,6 +173,59 @@ void synthetic(const Bytes& worker) {
     finish(mapped, worker, Status::ok);
     require(equal(mapped.flash_image(), mapped_expected) && mapped.nor_status()->erases == 1,
             "storage-sourced erase/program mismatch");
+    // Page-wise UI worker: full-image equality at every readback boundary,
+    // one erase for the whole sector, and a terminal cursor that cannot re-erase.
+    Bytes varied(sector_size, 0xff);
+    for (Offset page = 0; page < csw::ram::page_count; ++page) {
+        varied[page * csw::ram::page_size] = static_cast<std::uint8_t>(0x80u + page);
+        varied[(page + 1) * csw::ram::page_size - 1] = 0x7f;
+    }
+    auto paged_source = flash;
+    std::copy(varied.begin(), varied.end(), paged_source.begin() + storage);
+    for (bool erase : {false, true}) {
+        Bytes initial(csw::profile::rom_size);
+        std::copy(paged_source.begin(), paged_source.end(), initial.begin());
+        if (erase) {
+            std::fill_n(initial.begin() + offset, sector_size, 0);
+        }
+        Bytes projected(csw::profile::rom_size);
+        std::copy(initial.begin(), initial.end(), projected.begin());
+        emu98::Machine paged(initial, true, emu98::NorProfile{});
+        for (Offset page = 0; page < csw::ram::page_count; ++page) {
+            start(paged, worker, offset, static_cast<Offset>(erase), varied, &pages, page);
+            finish(paged, worker, Status::ok);
+            require(paged.peek(csw::ram::job_address + offsetof(csw::ram::Job, next_page), 4) ==
+                        page + 1,
+                    "page cursor did not advance after verification");
+            if (erase && page == 0) {
+                std::fill_n(projected.begin() + offset, sector_size, 0xff);
+            }
+            const auto pos = page * csw::ram::page_size;
+            std::copy_n(varied.begin() + pos, csw::ram::page_size, projected.begin() + offset + pos);
+            require(equal(paged.flash_image(), projected), "page affected bytes outside its window");
+            require(paged.nor_status()->erases == static_cast<unsigned>(erase), "page erased again");
+        }
+        start(paged, worker, offset, 1, varied, &pages, csw::ram::page_count);
+        finish(paged, worker, Status::invalid);
+        require(equal(paged.flash_image(), projected), "terminal cursor wrote again");
+    }
+    // The first non-erasing page must precheck even unvisited pages.
+    auto incompatible = paged_source;
+    incompatible[offset + csw::ram::page_size] = 0;
+    emu98::Machine blocked(incompatible, true, emu98::NorProfile{});
+    start(blocked, worker, offset, 0, varied, &pages, 0);
+    finish(blocked, worker, Status::source);
+    require(equal(blocked.flash_image(), incompatible), "incompatible later page was not prechecked");
+    require(blocked.peek(csw::ram::job_address + offsetof(csw::ram::Job, next_page), 4) == 0,
+            "failed page advanced progress");
+    // Calling only the last page cannot report success for an incomplete sector.
+    emu98::Machine incomplete(paged_source, true, emu98::NorProfile{});
+    start(incomplete, worker, offset, 0, varied, &pages, csw::ram::page_count - 1);
+    finish(incomplete, worker, Status::verify);
+    require(incomplete.peek(csw::ram::job_address + offsetof(csw::ram::Job, next_page), 4) ==
+                csw::ram::page_count - 1,
+            "failed full-sector verification advanced cursor");
+    std::cout << "PASS: 32 page readbacks, erase once, terminal cursor, full-sector checks\n";
     std::cout << "Synthetic RAM execution: RAM and storage sources, erase and bounds passed\n";
 }
 

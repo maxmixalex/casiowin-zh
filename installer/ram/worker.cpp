@@ -84,24 +84,40 @@ constexpr unsigned poll_limit = 2000000;
 // checker has no access to it. The ABI bridge executes on an XYRAM stack.
 extern "C" [[gnu::section(".ilram"), gnu::used, gnu::noinline]] std::uint32_t
 csw_sdk_worker(void* context) {
-    const auto* job = static_cast<const csw::ram::Job*>(context);
+    auto* job = static_cast<csw::ram::Job*>(context);
     const auto address = reinterpret_cast<std::uintptr_t>(job);
     if (address < 0xe500e000u || address > 0xe5012000u - sizeof(*job) || job->storage_source != 1 ||
         !permitted(job->offset) || job->erase > 1 || !valid_source(*job)) {
 #else
-extern "C" std::uint32_t csw_ram_worker(const csw::ram::Job*) asm("csw_ram_worker");
+extern "C" std::uint32_t csw_ram_worker(csw::ram::Job*) asm("csw_ram_worker");
 
 extern "C" [[gnu::section(".text.entry"), gnu::used]] std::uint32_t
-csw_ram_worker(const csw::ram::Job* job) {
+csw_ram_worker(csw::ram::Job* job) {
     // Validate the one known virtual test layout. No dynamic address mapping.
     if (reinterpret_cast<std::uintptr_t>(job) != csw::ram::job_address || !permitted(job->offset) ||
         job->erase > 1 || !valid_source(*job)) {
 #endif
         return static_cast<std::uint32_t>(Status::invalid);
     }
+    const auto page = job->next_page;
+    const bool whole = page == csw::ram::whole_sector;
+#ifdef CSW_PRODUCT_UI
+    if (whole) {
+        return static_cast<std::uint32_t>(Status::invalid);
+    }
+#endif
+    if (!whole && page >= csw::ram::page_count) {
+        return static_cast<std::uint32_t>(Status::invalid);
+    }
+    const bool first = whole || page == 0;
+    const Offset begin = whole ? 0 : page * (csw::ram::page_size / 2);
+    const Offset end = whole ? sector_words : begin + csw::ram::page_size / 2;
     const Offset offset = job->offset;
-    if (job->erase == 0) {
-        for (Offset i = 0; i < sector_words; ++i) {
+    if (job->erase == 0 || !first) {
+        // Before the first non-erasing write, check the entire sector, not
+        // merely the first page. Later pages cannot silently require erasure.
+        const Offset check_end = first ? sector_words : end;
+        for (Offset i = begin; i < check_end; ++i) {
             const Word target = target_word(*job, i);
             if ((flash(offset + 2 * i) & target) != target) {
                 return static_cast<std::uint32_t>(Status::source);
@@ -117,7 +133,7 @@ csw_ram_worker(const csw::ram::Job* job) {
             return static_cast<std::uint32_t>(result);
         }
     }
-    for (Offset i = 0; i < sector_words; ++i) {
+    for (Offset i = begin; i < end; ++i) {
         const Offset address = offset + 2 * i;
         const Word target = target_word(*job, i);
         if (flash(address) != target) {
@@ -130,10 +146,16 @@ csw_ram_worker(const csw::ram::Job* job) {
             }
         }
     }
-    for (Offset i = 0; i < sector_words; ++i) {
+    // Each page is verified before the UI may count it. On the last page,
+    // verify the whole sector again, including pages from earlier calls.
+    const Offset verify_begin = end == sector_words ? 0 : begin;
+    for (Offset i = verify_begin; i < end; ++i) {
         if (flash(offset + 2 * i) != target_word(*job, i)) {
             return static_cast<std::uint32_t>(Status::verify);
         }
+    }
+    if (!whole) {
+        job->next_page = page + 1;
     }
     return static_cast<std::uint32_t>(Status::ok);
 }

@@ -353,7 +353,6 @@ void verify_product_check(const Bytes& staged, const Symbols& syms,
     help_machine.run(25'000'000);
     require(help_machine.lcd != first && equal(help_machine.flash_image(), staged),
             "Help topic switch failed or wrote Flash");
-
 }
 
 // RAM selection indices are observed only by the emulator harness. The

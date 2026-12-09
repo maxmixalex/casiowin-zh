@@ -211,15 +211,18 @@ int main(int argc, char** argv) {
         other[0x1000] ^= 1;
         Bytes other_localized(other.size()), restored(other.size());
         require(csw::rehearse_image(view(other), view(language), view(menu), view(patch),
-                                    csw::Mode::stock, other_localized).error == csw::Error::ok,
+                                    csw::Mode::stock, other_localized)
+                        .error == csw::Error::ok,
                 "Another Product ID could not install");
         require(std::equal(other.begin(), other.begin() + sector_size, other_localized.begin()),
                 "Installation modified another device's bootcode");
         require(csw::recover_image(view(other_localized), view(archive), csw::Mode::stock,
-                                   restored) == csw::Error::ok && restored == other,
+                                   restored) == csw::Error::ok &&
+                    restored == other,
                 "Recovery replaced another device's identity");
         require(csw::rehearse_image(view(other_localized), {}, {}, view(patch),
-                                    csw::Mode::localized, restored).error == csw::Error::ok &&
+                                    csw::Mode::localized, restored)
+                            .error == csw::Error::ok &&
                     restored == other,
                 "Uninstall did not preserve another device's entire image");
         std::cout << "PASS: distinct Product ID, identical patch, exact restore\n";

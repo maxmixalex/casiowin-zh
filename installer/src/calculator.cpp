@@ -348,15 +348,14 @@ csw::Error execute_runtime() {
     // Report completed hash input at safe read boundaries. The reader never
     // accesses user storage or reports final success before digest comparison.
     csw::ui::verifying(runtime_plan.source, 0);
-    const csw::Reader firmware{nullptr, csw::profile::rom_size,
-                               [](void*, std::uint32_t offset, std::span<std::uint8_t> out) {
-                                   if (offset > csw::profile::os_start &&
-                                       offset % (32u * 1024u) == 0) {
-                                       csw::ui::verifying(runtime_plan.source,
-                                                          offset - csw::profile::os_start);
-                                   }
-                                   return read_firmware(nullptr, offset, out);
-                               }};
+    const csw::Reader firmware{
+        nullptr, csw::profile::rom_size,
+        [](void*, std::uint32_t offset, std::span<std::uint8_t> out) {
+            if (offset > csw::profile::os_start && offset % (32u * 1024u) == 0) {
+                csw::ui::verifying(runtime_plan.source, offset - csw::profile::os_start);
+            }
+            return read_firmware(nullptr, offset, out);
+        }};
 #else
     const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
 #endif
@@ -466,8 +465,7 @@ struct LanguageApi {
 constexpr std::array<LanguageApi, 2> language_apis{{
     {0x26b, 0x262, 0x26f, 0x261, 0x2a82c, csw::profile::language_size,
      csw::profile::language_sha256},
-    {0x26c, 0x267, 0x270, 0x266, 0x5f650, csw::profile::menu_size,
-     csw::profile::menu_sha256},
+    {0x26c, 0x267, 0x270, 0x266, 0x5f650, csw::profile::menu_size, csw::profile::menu_sha256},
 }};
 constexpr std::uint32_t no_language = 0xffffffffu;
 struct LanguageInventory {
@@ -483,8 +481,7 @@ bool settings_chinese = false;
 bool language_resource(const LanguageApi& api, std::uint32_t address) {
     // The native table pointer follows the 32-byte resource wrapper. Only
     // inspect pointers into mapped storage, never arbitrary RAM or MMIO.
-    if ((address & 0xe0000000u) != 0x80000000u &&
-        (address & 0xe0000000u) != 0xa0000000u) {
+    if ((address & 0xe0000000u) != 0x80000000u && (address & 0xe0000000u) != 0xa0000000u) {
         return false;
     }
     const auto offset = address & 0x1fffffffu;
@@ -494,13 +491,10 @@ bool language_resource(const LanguageApi& api, std::uint32_t address) {
     }
     // Read via the uncached ROM mapping and hash the complete wrapper+data.
     auto base = offset - 32u;
-    const csw::Reader resource{&base, api.size,
-                               [](void* context, std::uint32_t pos,
-                                  std::span<std::uint8_t> out) {
-                                   return read_flash(nullptr,
-                                                     *static_cast<std::uint32_t*>(context) + pos,
-                                                     out);
-                               }};
+    const csw::Reader resource{
+        &base, api.size, [](void* context, std::uint32_t pos, std::span<std::uint8_t> out) {
+            return read_flash(nullptr, *static_cast<std::uint32_t*>(context) + pos, out);
+        }};
     return csw::verify(resource, api.size, api.digest);
 }
 
@@ -533,7 +527,7 @@ int query_languages_in_os_world() {
         auto& view = language_ui.rows[row];
         view.english_available = found.english != no_language;
         view.chinese_available = found.chinese != no_language;
-        view.current = found.current == no_language ? Language::unknown
+        view.current = found.current == no_language     ? Language::unknown
                        : found.current == found.english ? Language::english
                        : found.current == found.chinese ? Language::chinese
                                                         : Language::other;
@@ -735,8 +729,8 @@ int product_main() {
             clearevents();
             while (product_key() != KEY_EXIT) {
             }
-            const auto installed = mode == csw::Mode::stock ? csw::Mode::localized
-                                                           : csw::Mode::stock;
+            const auto installed =
+                mode == csw::Mode::stock ? csw::Mode::localized : csw::Mode::stock;
             csw::ui::home(virtual_only, installed, sh3, hardware, version, true);
         }
         for (;;) {

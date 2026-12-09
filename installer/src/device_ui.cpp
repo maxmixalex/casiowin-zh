@@ -338,8 +338,8 @@ void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVer
                  version.valid ? std::u32string_view(number.data(), number.size()) : U"未知",
                  mode != Mode::unknown);
     status_field(35, U"CPU", sh3 ? U"SH3" : U"SH4A", hardware_supported);
-    const auto status = restart_required ? U"需要重启"
-                        : mode == Mode::stock       ? U"未安装"
+    const auto status = restart_required          ? U"需要重启"
+                        : mode == Mode::stock     ? U"未安装"
                         : mode == Mode::localized ? U"已安装"
                                                   : U"未知";
     text(4, 44, U"状态");
@@ -592,8 +592,8 @@ void help(unsigned topic, unsigned offset) {
     dclear(C_WHITE);
     topic = std::min(topic, help_topics - 1);
     text(4, 4, U"汉化帮助");
-    constexpr std::array<std::u32string_view, help_topics> titles{
-        U"消息语言", U"菜单语言", U"固件补丁", U"使用指南"};
+    constexpr std::array<std::u32string_view, help_topics> titles{U"消息语言", U"菜单语言",
+                                                                  U"固件补丁", U"使用指南"};
     constexpr std::array<std::u32string_view, help_topics> tabs{U"消息", U"菜单", U"补丁", U"使用"};
     right(4, titles[topic]);
     divider(12);
@@ -608,8 +608,9 @@ void help(unsigned topic, unsigned offset) {
     // A narrow track and thumb communicate that UP/DOWN scroll the document.
     constexpr int track = 39;
     const auto thumb = std::min(track, static_cast<int>(help_visible_lines * track / lines.size()));
-    const auto top = max_offset == 0 ? 14 : 14 + static_cast<int>(offset) * (track - thumb) /
-                                                   static_cast<int>(max_offset);
+    const auto top = max_offset == 0 ? 14
+                                     : 14 + static_cast<int>(offset) * (track - thumb) /
+                                                static_cast<int>(max_offset);
     for (int y = 14; y < 14 + track; y += 2) {
         dpixel(126, y, C_BLACK);
     }

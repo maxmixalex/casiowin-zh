@@ -335,8 +335,7 @@ int main(int argc, char** argv) {
     settings(Mode::stock, stock_languages, 0);
     capture("settings-stock", 0x22);
     Languages localized_languages;
-    localized_languages.rows = {{{Language::chinese, true, true},
-                                 {Language::english, true, true}}};
+    localized_languages.rows = {{{Language::chinese, true, true}, {Language::english, true, true}}};
     settings(Mode::localized, localized_languages, 0);
     capture("settings-message", 0x23);
     settings(Mode::localized, localized_languages, 1);
@@ -345,8 +344,8 @@ int main(int argc, char** argv) {
     capture("settings-failed", 0x23);
     settings(Mode::localized, {}, 0);
     capture("settings-missing", 0x20);
-    constexpr std::array<std::u32string_view, help_topics> titles{
-        U"消息语言", U"菜单语言", U"固件补丁", U"使用指南"};
+    constexpr std::array<std::u32string_view, help_topics> titles{U"消息语言", U"菜单语言",
+                                                                  U"固件补丁", U"使用指南"};
     for (unsigned topic = 0; topic < help_topics; ++topic) {
         require(help_line_count(topic) > help_visible_lines, "Short help topic");
         Frame previous{};

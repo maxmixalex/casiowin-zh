@@ -141,7 +141,8 @@ bool verify(Reader reader, std::uint32_t size, std::string_view expected) {
     return reader.size == size && hash(reader, size, digest) && matches(digest, expected);
 }
 
-void update_firmware_hash(Sha256& state, std::uint32_t offset, std::span<const std::uint8_t> bytes) {
+void update_firmware_hash(Sha256& state, std::uint32_t offset,
+                          std::span<const std::uint8_t> bytes) {
     // Compatibility is an OS property. Bootcode (including all device data)
     // is outside the patch and independently protected during writes.
     const auto skip = offset < profile::os_start

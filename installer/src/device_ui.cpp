@@ -248,7 +248,7 @@ void progress_bar(unsigned sector, unsigned pages) {
         if (i < sector) {
             filled = 18;
         } else if (i == sector) {
-            filled = std::min(pages, ram::page_count) * 18u / ram::page_count;
+            filled = std::min<unsigned>(pages, ram::page_count) * 18u / ram::page_count;
         }
         if (filled != 0) {
             drect(x + 2, 47, x + 1 + static_cast<int>(filled), 50, C_BLACK);
@@ -268,7 +268,7 @@ void page_counter(unsigned sector, unsigned pages, bool preparing) {
     constexpr std::u32string_view suffix = U"/65536 B";
     auto pos = value.size() - suffix.size();
     std::copy(suffix.begin(), suffix.end(), value.begin() + static_cast<std::ptrdiff_t>(pos));
-    auto bytes = std::min(pages, ram::page_count) * ram::page_size;
+    auto bytes = std::min<unsigned>(pages, ram::page_count) * ram::page_size;
     do {
         value[--pos] = U'0' + bytes % 10u;
         bytes /= 10u;

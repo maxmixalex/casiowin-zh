@@ -51,19 +51,28 @@ int width(std::u32string_view value) {
     return result;
 }
 
-void text(int x, int y, std::u32string_view value, color_t color = C_BLACK) {
+// Scale the same audited bitmap glyphs for emphasis, not a second font.
+void text(int x, int y, std::u32string_view value, color_t color = C_BLACK, int scale = 1) {
 #ifdef CSW_UI_LAYOUT_TEST
-    if (x < 0 || x + width(value) > screen_width || y < 0 || y + 7 > 64) {
+    if (scale < 1 || scale > 2 || x < 0 || x + width(value) * scale > screen_width || y < 0 ||
+        y + 7 * scale > 64) {
         std::abort();
     }
 #endif
+    const auto dot = [scale, color](int px, int py) {
+        if (scale == 1) {
+            dpixel(px, py, color);
+        } else {
+            drect(px, py, px + scale - 1, py + scale - 1, color);
+        }
+    };
     for (const auto ch : value) {
         if (ch == U' ') {
-            x += 4;
+            x += 4 * scale;
             continue;
         }
-        const auto n = ch < 128 ? 6 : 8;
-        if (x < 0 || x + n > screen_width || y < 0 || y + 7 > 64) {
+        const auto n = (ch < 128 ? 6 : 8) * scale;
+        if (x < 0 || x + n > screen_width || y < 0 || y + 7 * scale > 64) {
             return;
         }
         if (ch < 128) {
@@ -73,7 +82,7 @@ void text(int x, int y, std::u32string_view value, color_t color = C_BLACK) {
                 for (int row = 0; row < 7; ++row) {
                     for (int col = 0; col < 5; ++col) {
                         if ((it->rows[static_cast<std::size_t>(row)] & (16u >> col)) != 0) {
-                            dpixel(x + col, y + row, color);
+                            dot(x + col * scale, y + row * scale);
                         }
                     }
                 }
@@ -81,7 +90,7 @@ void text(int x, int y, std::u32string_view value, color_t color = C_BLACK) {
 #ifdef CSW_UI_LAYOUT_TEST
                 std::abort();
 #endif
-                drect(x, y, x + 4, y + 6, color);
+                drect(x, y, x + 5 * scale - 1, y + 7 * scale - 1, color);
             }
         } else {
             const auto it = std::find_if(glyphs.begin(), glyphs.end(),
@@ -90,12 +99,12 @@ void text(int x, int y, std::u32string_view value, color_t color = C_BLACK) {
 #ifdef CSW_UI_LAYOUT_TEST
                 std::abort();
 #endif
-                drect(x, y, x + 6, y + 6, color);
+                drect(x, y, x + 7 * scale - 1, y + 7 * scale - 1, color);
             } else {
                 for (int row = 0; row < 7; ++row) {
                     for (int col = 0; col < 7; ++col) {
                         if ((it->rows[static_cast<std::size_t>(row)] & (0x80u >> col)) != 0) {
-                            dpixel(x + col, y + row, color);
+                            dot(x + col * scale, y + row * scale);
                         }
                     }
                 }
@@ -105,6 +114,10 @@ void text(int x, int y, std::u32string_view value, color_t color = C_BLACK) {
     }
 }
 
+void centered(int y, std::u32string_view value, int scale = 1, color_t color = C_BLACK) {
+    text((screen_width - width(value) * scale + 1) / 2, y, value, color, scale);
+}
+
 void outline(int x, int y, int w, int h) {
     drect(x + 1, y, x + w - 2, y, C_BLACK);
     drect(x + 1, y + h - 1, x + w - 2, y + h - 1, C_BLACK);
@@ -112,63 +125,69 @@ void outline(int x, int y, int w, int h) {
     drect(x + w - 1, y + 1, x + w - 1, y + h - 2, C_BLACK);
 }
 
-void checkmark(int x, int y, color_t color) {
-    dpixel(x, y + 2, color);
-    dpixel(x + 1, y + 3, color);
-    dpixel(x + 2, y + 4, color);
-    dpixel(x + 3, y + 3, color);
-    dpixel(x + 4, y + 2, color);
-    dpixel(x + 5, y + 1, color);
-    dpixel(x + 6, y, color);
-}
-
-enum class Icon { package, search, warning, success, writing };
-
-void icon(Icon kind) {
-    constexpr int x = 4;
-    constexpr int y = 15;
-    outline(x, y, 17, 17);
-    switch (kind) {
-    case Icon::package:
-        drect(x + 4, y + 4, x + 12, y + 12, C_BLACK);
-        text(x + 5, y + 5, U"中", C_WHITE);
-        break;
-    case Icon::search:
-        outline(x + 3, y + 3, 9, 9);
-        drect(x + 10, y + 10, x + 12, y + 12, C_BLACK);
-        dpixel(x + 13, y + 13, C_BLACK);
-        break;
-    case Icon::warning:
-        drect(x + 7, y + 3, x + 9, y + 9, C_BLACK);
-        drect(x + 7, y + 12, x + 9, y + 13, C_BLACK);
-        break;
-    case Icon::success:
-        drect(x + 2, y + 2, x + 14, y + 14, C_BLACK);
-        checkmark(x + 5, y + 6, C_WHITE);
-        break;
-    case Icon::writing:
-        drect(x + 4, y + 4, x + 12, y + 5, C_BLACK);
-        drect(x + 4, y + 8, x + 12, y + 9, C_BLACK);
-        drect(x + 4, y + 12, x + 12, y + 13, C_BLACK);
-        break;
+// Each screen has its own visual hierarchy. There is no shared title bar.
+void checkmark(int x, int y, color_t color, int scale = 1) {
+    constexpr std::array<int, 7> rows{2, 3, 4, 3, 2, 1, 0};
+    for (int i = 0; i < 7; ++i) {
+        const int px = x + i * scale;
+        const int py = y + rows[static_cast<std::size_t>(i)] * scale;
+        drect(px, py, px + scale - 1, py + scale - 1, color);
     }
 }
 
-void begin(std::u32string_view section) {
-    dclear(C_WHITE);
-    drect(0, 0, 127, 10, C_BLACK);
-    text(3, 2, U"CASIOWIN", C_WHITE);
-    text(screen_width - width(section) - 3, 2, section, C_WHITE);
+void disk(int cx, int cy, int radius, color_t color) {
+    for (int y = -radius; y <= radius; ++y) {
+        int x = radius;
+        while (x * x + y * y > radius * radius) {
+            --x;
+        }
+        drect(cx - x, cy + y, cx + x, cy + y, color);
+    }
 }
 
-void heading(Icon kind, std::u32string_view title, std::u32string_view detail) {
-    icon(kind);
-    text(26, 15, title);
-    text(26, 25, detail);
+void magnifier() {
+    disk(61, 16, 9, C_BLACK);
+    disk(61, 16, 7, C_WHITE);
+    for (int i = 0; i < 7; ++i) {
+        drect(67 + i, 22 + i, 69 + i, 23 + i, C_BLACK);
+    }
 }
 
-void row(int y, std::u32string_view value) {
-    text(4, y, value);
+void warning(int x, int y) {
+    // A 15x13 pictogram, shared only by warning/error panels.
+    for (int row = 0; row < 13; ++row) {
+        const int half = row * 7 / 12;
+        drect(x + 7 - half, y + row, x + 7 + half, y + row, C_BLACK);
+    }
+    drect(x + 7, y + 4, x + 7, y + 8, C_WHITE);
+    dpixel(x + 7, y + 10, C_WHITE);
+}
+
+void arrow() {
+    drect(56, 30, 69, 31, C_BLACK);
+    for (int i = 0; i < 5; ++i) {
+        drect(65 + i, 26 + i, 65 + i, 35 - i, C_BLACK);
+    }
+}
+
+void version_card(int x, std::u32string_view label, bool destination) {
+    outline(x, 20, 44, 22);
+    if (destination) {
+        drect(x + 2, 22, x + 41, 39, C_BLACK);
+    }
+    text(x + (44 - width(label) * 2 + 1) / 2, 24, label, destination ? C_WHITE : C_BLACK, 2);
+}
+
+// This band is a passive instruction, never a softkey or a restart action.
+void instruction(std::u32string_view value) {
+    drect(0, 54, 127, 63, C_BLACK);
+    centered(56, value, 1, C_WHITE);
+}
+
+void error_title(std::u32string_view title) {
+    warning(5, 4);
+    text(25, 7, title);
+    drect(5, 20, 122, 20, C_BLACK);
 }
 
 // Stock CASIOWIN menu slots: x=2+21*n, 19 pixels wide, y=56..63.
@@ -209,99 +228,125 @@ void progress_bar(unsigned completed) {
 } // namespace
 
 void home(bool virtual_only) {
-    begin(U"ZH-CN");
-    heading(Icon::package, U"简体中文", U"02.05.0201");
-    row(42, virtual_only ? U"仅供模拟测试" : U"请备份数据");
+    dclear(C_WHITE);
+    centered(4, U"CASIOWIN");
+    drect(20, 7, 32, 7, C_BLACK);
+    drect(95, 7, 107, 7, C_BLACK);
+    centered(17, U"简体中文", 2);
+    centered(35, U"02.05.0201");
+    centered(46, virtual_only ? U"仅供模拟测试" : U"请备份数据");
     home_keys();
     dupdate();
 }
 
 void checking(CheckStage stage) {
-    begin(U"1/3");
+    dclear(C_WHITE);
+    magnifier();
     switch (stage) {
     case CheckStage::files:
-        heading(Icon::search, U"检查文件", U"系统与备份");
+        centered(37, U"检查文件");
         break;
     case CheckStage::simulation:
-        heading(Icon::search, U"模拟写入", U"文件校验通过");
+        centered(37, U"模拟写入");
         break;
     case CheckStage::recheck:
-        heading(Icon::search, U"再次检查", U"系统与备份");
+        centered(37, U"再次检查");
         break;
     }
     dupdate();
 }
 
 void confirm(Mode mode, bool virtual_only) {
-    begin(U"2/3");
-    heading(Icon::warning, action(mode), virtual_only ? U"仅供模拟测试" : U"确认电量充足");
-    row(42, U"写入勿断电或重启");
+    dclear(C_WHITE);
+    centered(5, action(mode), 2);
+    outline(4, 25, 120, 26);
+    warning(9, 31);
+    text(30, 29, virtual_only ? U"仅供模拟测试" : U"确认电量充足");
+    text(30, 40, U"请勿断电或重启");
     key(0, U"确认");
     key(5, U"取消");
     dupdate();
 }
 
 void checked(Mode mode) {
-    begin(U"1/3");
-    heading(Icon::success, U"检查通过", mode == Mode::stock ? U"原版系统" : U"已安装中文");
-    key(0, mode == Mode::stock ? U"安装" : U"还原");
+    dclear(C_WHITE);
+    checkmark(40, 6, C_BLACK);
+    text(51, 5, U"检查通过");
+    const bool install = mode == Mode::stock;
+    version_card(7, install ? U"原版" : U"中文", false);
+    arrow();
+    version_card(77, install ? U"中文" : U"原版", true);
+    key(0, install ? U"安装" : U"还原");
     key(1, U"检查");
     key(5, U"退出");
     dupdate();
 }
 
 void progress(Mode mode, unsigned completed) {
-    begin(U"3/3");
+    dclear(C_WHITE);
     const std::array<char32_t, 3> counter{U'0' + std::min(completed, sector_count), U'/', U'5'};
-    heading(Icon::writing, action(mode), U"写入中");
-    row(36, U"请勿断电");
-    text(104, 36, {counter.data(), counter.size()});
+    centered(4, action(mode));
+    centered(17, {counter.data(), counter.size()}, 2);
+    centered(35, U"写入中");
     progress_bar(completed);
+    centered(56, U"请勿断电");
     dupdate();
 }
 
 void verifying(Mode mode) {
-    begin(U"3/3");
-    heading(Icon::search, action(mode), U"最终校验");
-    row(36, U"请勿断电");
+    dclear(C_WHITE);
+    centered(4, action(mode));
+    centered(17, U"最终校验", 2);
     progress_bar(sector_count);
+    centered(56, U"请勿断电");
     dupdate();
 }
 
 void finished(Mode mode, bool success) {
-    begin(success ? U"完成" : U"错误");
+    dclear(C_WHITE);
     if (success) {
-        heading(Icon::success, mode == Mode::stock ? U"安装完成" : U"还原完成", U"系统校验通过");
-        row(42, mode == Mode::stock ? U"重启后选择中文" : U"请重新启动");
+        disk(64, 13, 10, C_BLACK);
+        checkmark(57, 9, C_WHITE, 2);
+        centered(27, mode == Mode::stock ? U"安装完成" : U"还原完成", 2);
+        if (mode == Mode::stock) {
+            centered(44, U"重启后选择中文");
+        }
+        instruction(U"请重新启动");
     } else {
-        heading(Icon::warning, U"写入停止", U"系统可能不完整");
-        row(37, U"请保存备份");
-        row(45, U"请勿断电或重启");
+        centered(5, U"写入停止", 2);
+        centered(28, U"系统可能不完整");
+        centered(40, U"请保存备份");
+        instruction(U"请勿断电或重启");
     }
     dupdate();
 }
 
 void rejected(Error error) {
-    begin(U"检查失败");
+    dclear(C_WHITE);
     switch (error) {
     case Error::firmware:
-        heading(Icon::warning, U"系统不匹配", U"仅支持 02.05.0201");
+        error_title(U"系统不匹配");
+        centered(30, U"仅支持 02.05.0201");
         break;
     case Error::resource:
-        heading(Icon::warning, U"语言文件不匹配", U"请重新复制");
-        row(36, U"ZH_CN.G1L");
-        row(45, U"ZH_MENU.G1N");
+        error_title(U"语言文件不匹配");
+        centered(24, U"ZH_CN.G1L");
+        centered(34, U"ZH_MENU.G1N");
+        centered(46, U"请重新复制");
         break;
     case Error::io:
-        heading(Icon::warning, U"文件读取错误", U"检查存储空间");
+        error_title(U"文件读取错误");
+        centered(30, U"检查存储空间");
         break;
     case Error::source:
-        heading(Icon::warning, U"备份不匹配", U"重新准备备份");
-        row(38, U"ZH_PAGE.BIN");
+        error_title(U"备份不匹配");
+        centered(26, U"ZH_PAGE.BIN");
+        centered(40, U"重新准备备份");
         break;
     default:
-        heading(Icon::warning, U"备份校验失败", U"重新准备备份");
-        row(38, U"ZH_PAGE.BIN");
+        error_title(U"备份校验失败");
+        centered(26, U"ZH_PAGE.BIN");
+        centered(40, U"重新准备备份");
         break;
     }
     retry_keys();
@@ -309,23 +354,26 @@ void rejected(Error error) {
 }
 
 void unsupported() {
-    begin(U"检查失败");
-    heading(Icon::warning, U"不支持本机", U"机型不匹配");
+    dclear(C_WHITE);
+    error_title(U"不支持本机");
+    centered(30, U"机型不匹配");
     key(5, U"退出");
     dupdate();
 }
 
 void unarmed() {
-    begin(U"测试模式");
-    heading(Icon::warning, U"写入未启用", U"仅供模拟测试");
+    dclear(C_WHITE);
+    error_title(U"写入未启用");
+    centered(30, U"仅供模拟测试");
     key(1, U"检查");
     key(5, U"退出");
     dupdate();
 }
 
 void hardware_rejected() {
-    begin(U"检查失败");
-    heading(Icon::warning, U"本机检查失败", U"芯片或看门狗");
+    dclear(C_WHITE);
+    error_title(U"本机检查失败");
+    centered(30, U"芯片或看门狗");
     key(5, U"退出");
     dupdate();
 }

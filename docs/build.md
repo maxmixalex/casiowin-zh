@@ -1064,3 +1064,25 @@ range suffixes (seconds, microseconds, minutes). The numeric range and result
 pixels stay native. Twelve additional navigation cases exercise all seven
 sampling modes. The zoom factor menu terminology is consistent with the window
 settings. Default/user-defined names and mathematical variables remain native.
+
+
+### Headerless installer redesign
+
+The 128x64 product UI no longer uses a common top banner or icon-plus-heading
+layout. The home screen has a centered, doubled bitmap title and target OS
+version. The read-only check result shows the source and destination as two
+cards connected by an arrow; the destination is inverted. Confirmation has its
+own bounded warning panel. The verified sector counter is doubled, and the
+five-segment progress bar still advances only after verified writes. A separate
+final hash-verification screen retains the completed segments without claiming
+success. Completed transactions show a full-width reverse-video cold-restart
+instruction; failed writes instead show an explicit no-power-off/no-restart
+instruction. These bands are passive, not softkeys. Backup, battery and power
+warnings remain present at their relevant states.
+
+The production raster is exercised at all 38 host UI states. Tests assert a
+blank top edge, exact native softkey geometry, source/destination contrast and
+arrow, actual CJK footer pixels, verified-only progress, and no active key
+labels on terminal or writing screens. Only the installer UI and its tests and
+documentation change; the device state machine, firmware profile, recovery
+archives, installer resources, erase order and localization are unchanged.

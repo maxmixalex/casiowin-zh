@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "csw/device_ui.hpp"
+#include "ui_glyphs.hpp"
 #include <gint/display.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <filesystem>
@@ -46,12 +48,55 @@ void check_keys(unsigned enabled) {
     }
 }
 
-void capture(std::string_view name, unsigned enabled = 0) {
+enum class Footer { keys, passive, warning, restart };
+
+void check_instruction(std::u32string_view message, bool inverse) {
+    const int left = (width - static_cast<int>(message.size()) * 8 + 1) / 2;
+    for (int y = 54; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            bool ink = false;
+            if (y >= 56 && y < 63 && x >= left) {
+                const auto index = static_cast<std::size_t>((x - left) / 8);
+                if (index < message.size()) {
+                    const auto ch = message[index];
+                    const auto it = std::find_if(csw::ui::glyphs.begin(), csw::ui::glyphs.end(),
+                                                 [ch](const auto& g) { return g.character == ch; });
+                    require(it != csw::ui::glyphs.end(), "Missing instruction glyph");
+                    ink = (it->rows[static_cast<std::size_t>(y - 56)] &
+                           (0x80u >> ((x - left) % 8))) != 0;
+                }
+            }
+            require(at(x, y) == static_cast<unsigned>(ink != inverse),
+                    "Instruction raster mismatch");
+        }
+    }
+}
+
+void capture(std::string_view name, unsigned enabled = 0, Footer footer = Footer::keys) {
     require(updates == 1, "Each screen must publish exactly one frame");
     updates = 0;
-    require(at(0, 0) == 1 && at(127, 10) == 1, "Missing header");
-    require(at(0, 12) == 0 && at(127, 52) == 0, "Missing content margin");
-    check_keys(enabled);
+    for (int x = 0; x < width; ++x) {
+        require(at(x, 0) == 0, "Unexpected top bar");
+        require(at(x, 53) == 0, "Missing footer margin");
+    }
+    if (footer == Footer::keys) {
+        check_keys(enabled);
+    } else {
+        require(enabled == 0, "Passive footer cannot advertise keys");
+        switch (footer) {
+        case Footer::passive:
+            check_instruction(U"请勿断电", false);
+            break;
+        case Footer::warning:
+            check_instruction(U"请勿断电或重启", true);
+            break;
+        case Footer::restart:
+            check_instruction(U"请重新启动", true);
+            break;
+        case Footer::keys:
+            break;
+        }
+    }
     // Exact host framebuffer, rendered by the production UI source.
     if (!output.empty()) {
         std::ofstream file(output / (std::string(name) + ".pbm"), std::ios::binary);
@@ -75,12 +120,6 @@ void check_progress(unsigned completed) {
             for (int dx = 2; dx <= 19; ++dx) {
                 require(at(x + dx, y) == (i < completed ? 1 : 0), "False progress");
             }
-        }
-    }
-    // No active-looking buttons during the write or final verification.
-    for (int y = 54; y < height; ++y) {
-        for (int x = 0; x < width; ++x) {
-            require(at(x, y) == 0, "Unexpected action during write");
         }
     }
 }
@@ -130,6 +169,8 @@ int main(int argc, char** argv) {
     for (auto mode : {Mode::stock, Mode::localized}) {
         const std::string suffix = mode == Mode::stock ? "-install" : "-restore";
         checked(mode);
+        require(at(10, 23) == 0 && at(80, 23) == 1, "Source/target card contrast");
+        require(at(63, 30) == 1 && at(69, 30) == 1, "Missing transition arrow");
         capture("checked" + suffix, 0x23);
         for (bool virtual_only : {false, true}) {
             confirm(mode, virtual_only);
@@ -138,15 +179,15 @@ int main(int argc, char** argv) {
         for (unsigned i = 0; i <= 5; ++i) {
             progress(mode, i);
             check_progress(i);
-            capture("progress" + suffix + "-" + std::to_string(i));
+            capture("progress" + suffix + "-" + std::to_string(i), 0, Footer::passive);
         }
         verifying(mode);
         check_progress(5);
-        capture("verifying" + suffix);
+        capture("verifying" + suffix, 0, Footer::passive);
         finished(mode, true);
-        capture("success" + suffix);
+        capture("success" + suffix, 0, Footer::restart);
         finished(mode, false);
-        capture("failed" + suffix);
+        capture("failed" + suffix, 0, Footer::warning);
     }
     for (auto error : {Error::io, Error::firmware, Error::resource, Error::packet, Error::source,
                        Error::target}) {

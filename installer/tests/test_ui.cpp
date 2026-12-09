@@ -234,10 +234,11 @@ void check_status(int y, StatusMark mark) {
     constexpr std::array<int, 7> check_rows{3, 4, 5, 4, 3, 2, 1};
     for (int dx = 0; dx < 7; ++dx) {
         for (int dy = 0; dy < 7; ++dy) {
-            const bool ink = mark == StatusMark::yes ? dy == check_rows[static_cast<std::size_t>(dx)]
-                             : mark == StatusMark::no ? dx == dy || dx + dy == 6
-                                                      : ((dy == 0 || dy == 6) && dx > 0 && dx < 6) ||
-                                                            ((dx == 0 || dx == 6) && dy > 0 && dy < 6);
+            const bool ink =
+                mark == StatusMark::yes  ? dy == check_rows[static_cast<std::size_t>(dx)]
+                : mark == StatusMark::no ? dx == dy || dx + dy == 6
+                                         : ((dy == 0 || dy == 6) && dx > 0 && dx < 6) ||
+                                               ((dx == 0 || dx == 6) && dy > 0 && dy < 6);
             require(at(117 + dx, y + dy) == static_cast<unsigned>(ink), "Status icon mismatch");
         }
     }
@@ -265,8 +266,9 @@ void check_home(csw::Mode mode, bool sh3, bool supported, std::u32string_view ve
     check_text(112 - text_width(status), 44, status);
     check_status(26, mode == csw::Mode::unknown ? StatusMark::no : StatusMark::yes);
     check_status(35, supported ? StatusMark::yes : StatusMark::no);
-    check_status(44, mode == csw::Mode::stock ? StatusMark::empty
-                       : mode == csw::Mode::localized ? StatusMark::yes : StatusMark::no);
+    check_status(44, mode == csw::Mode::stock       ? StatusMark::empty
+                     : mode == csw::Mode::localized ? StatusMark::yes
+                                                    : StatusMark::no);
 }
 
 } // namespace
@@ -348,7 +350,8 @@ int main(int argc, char** argv) {
                 check_progress(sector, page);
                 check_phase(1);
                 check_counter(36, std::to_string((sector * csw::ram::page_count + page) *
-                                                  csw::ram::page_size) + "/327680 B");
+                                                 csw::ram::page_size) +
+                                      "/327680 B");
                 check_text(4, 36, U"写入中");
                 capture("progress" + suffix + "-" + std::to_string(sector) + "-" +
                             std::to_string(page),

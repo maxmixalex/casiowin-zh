@@ -271,7 +271,8 @@ void page_counter(unsigned sector, unsigned pages, bool preparing) {
     auto pos = value.size() - suffix.size();
     std::copy(suffix.begin(), suffix.end(), value.begin() + static_cast<std::ptrdiff_t>(pos));
     auto bytes = (std::min(sector, sector_count) * ram::page_count +
-                  std::min<unsigned>(pages, ram::page_count)) * ram::page_size;
+                  std::min<unsigned>(pages, ram::page_count)) *
+                 ram::page_size;
     do {
         value[--pos] = U'0' + bytes % 10u;
         bytes /= 10u;
@@ -302,12 +303,18 @@ void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVer
         }
         return U'0' + value;
     };
-    number = {digit(version.major >> 4u), digit(version.major & 15u), U'.',
-              digit(version.minor >> 4u), digit(version.minor & 15u), U'.',
-              digit(version.release >> 12u), digit((version.release >> 8u) & 15u),
-              digit((version.release >> 4u) & 15u), digit(version.release & 15u)};
-    status_field(26, U"OS", version.valid ? std::u32string_view(number.data(), number.size())
-                                         : U"未知",
+    number = {digit(version.major >> 4u),
+              digit(version.major & 15u),
+              U'.',
+              digit(version.minor >> 4u),
+              digit(version.minor & 15u),
+              U'.',
+              digit(version.release >> 12u),
+              digit((version.release >> 8u) & 15u),
+              digit((version.release >> 4u) & 15u),
+              digit(version.release & 15u)};
+    status_field(26, U"OS",
+                 version.valid ? std::u32string_view(number.data(), number.size()) : U"未知",
                  mode != Mode::unknown);
     status_field(35, U"CPU", sh3 ? U"SH3" : U"SH4A", hardware_supported);
     const auto status = mode == Mode::stock       ? U"未安装"
@@ -321,8 +328,8 @@ void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVer
         status_icon(117, 44, mode == Mode::localized);
     }
     centered(56, !hardware_supported || mode == Mode::unknown ? U"按 [EXIT] 退出"
-                  : mode == Mode::stock                     ? U"按 [EXE] 以安装"
-                                                            : U"按 [EXE] 以卸载");
+                 : mode == Mode::stock                        ? U"按 [EXE] 以安装"
+                                                              : U"按 [EXE] 以卸载");
     dupdate();
 }
 

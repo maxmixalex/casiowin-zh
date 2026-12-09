@@ -420,7 +420,8 @@ csw::ui::OsVersion query_version() {
     // Do not dispatch it on an unrecognized OS/filesystem family.
     const auto model = gint[HWCALC];
     if ((model == HWCALC_FX9860G_SH3 || model == HWCALC_FX9860G_SH4 ||
-         model == HWCALC_FX9860G_SLIM) && (gint[HWFS] & ~HW_LOADED) == HWFS_CASIOWIN) {
+         model == HWCALC_FX9860G_SLIM) &&
+        (gint[HWFS] & ~HW_LOADED) == HWFS_CASIOWIN) {
         gint_world_switch(GINT_CALL(query_version_in_os_world));
     }
     return detected_version;

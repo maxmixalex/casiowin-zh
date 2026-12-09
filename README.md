@@ -19,10 +19,11 @@ No input method, BASIC encoding extension or emulator is bundled.
 
 The optional SDK-built `ZHINST.G1A` restores the Chinese installation/removal
 workflow (F1 start, explicit confirmation, F2 check, EXIT cancel). Its headerless
-UI uses a centered title, directional stock/localized status cards, a large sector
-counter and verified-only segmented progress, a distinct final verification screen,
-and a reverse-video restart instruction. Stock-style 19×8-pixel Fn labels retain
-the 21-pixel pitch; error screens retain specific recovery guidance. It uses the
+UI uses native-size text, a compact chip identity, a checked firmware version and
+actual changed-byte / NOR erase counts from the read-only plan, a three-stage status
+rail with verified-only segmented progress, and a reverse-video restart instruction.
+ERASE denotes the number of sectors that require erasing, not user data deletion.
+Stock-style 19×8-pixel Fn labels retain the 21-pixel pitch; error screens retain specific recovery guidance. It uses the
 previous narrow Macronix CFI/JEDEC, sector-protection and watchdog policy.
 Physical-device admission is still pending: this candidate is not a release.
 `ZHUI.G1A` is the harness-armed virtual UI variant, and the default `ZHCHK.G1A`

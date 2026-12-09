@@ -86,7 +86,7 @@ Symbols symbols(const std::filesystem::path& path) {
             result.confirmation = static_cast<Address>(std::stoul(value, nullptr, 16));
         } else if (name == "_csw_nor_guard" || name == "csw_nor_guard") {
             result.guard = static_cast<Address>(std::stoul(value, nullptr, 16));
-        } else if (name.ends_with("_ZN3csw2ui7checkedENS_4ModeE")) {
+        } else if (name.ends_with("_ZN3csw2ui7checkedENS_4ModeENS0_11PlanSummaryE")) {
             result.checked = static_cast<Address>(std::stoul(value, nullptr, 16));
         } else if (name.ends_with("_ZN3csw2ui8finishedENS_4ModeEb")) {
             result.finished = static_cast<Address>(std::stoul(value, nullptr, 16));

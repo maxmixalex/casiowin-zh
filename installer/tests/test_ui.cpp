@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <string_view>
 
@@ -112,6 +113,53 @@ void capture(std::string_view name, unsigned enabled = 0, Footer footer = Footer
     }
 }
 
+// Independent expectations for the right-aligned diagnostic counters.
+void check_counter(int y, std::string_view expected) {
+    constexpr std::array<std::array<unsigned, 7>, 10> digits{{
+        {14, 17, 19, 21, 25, 17, 14}, {4, 12, 4, 4, 4, 4, 14},
+        {14, 17, 1, 2, 4, 8, 31},     {30, 1, 1, 14, 1, 1, 30},
+        {2, 6, 10, 18, 31, 2, 2},     {31, 16, 16, 30, 1, 1, 30},
+        {14, 16, 16, 30, 17, 17, 14}, {31, 1, 2, 4, 8, 8, 8},
+        {14, 17, 17, 14, 17, 17, 14}, {14, 17, 17, 15, 1, 1, 14},
+    }};
+    constexpr std::array<unsigned, 7> slash{1, 1, 2, 4, 8, 16, 16};
+    constexpr std::array<unsigned, 7> bytes{30, 17, 17, 30, 17, 17, 30};
+    int x = 124;
+    for (const auto ch : expected) {
+        x -= ch == ' ' ? 4 : 6;
+    }
+    for (const auto ch : expected) {
+        const int columns = ch == ' ' ? 4 : 6;
+        for (int row = 0; row < 7; ++row) {
+            unsigned bits = 0;
+            if (ch >= '0' && ch <= '9') {
+                bits = digits[static_cast<std::size_t>(ch - '0')][static_cast<std::size_t>(row)];
+            } else if (ch == '/') {
+                bits = slash[static_cast<std::size_t>(row)];
+            } else if (ch == 'B') {
+                bits = bytes[static_cast<std::size_t>(row)];
+            }
+            for (int col = 0; col < columns; ++col) {
+                const bool ink = col < 5 && (bits & (16u >> col)) != 0;
+                require(at(x + col, y + row) == static_cast<unsigned>(ink),
+                        "Diagnostic counter raster mismatch");
+            }
+        }
+        x += columns;
+    }
+    require(x == 124, "Diagnostic counter alignment");
+}
+
+void check_phase(unsigned active) {
+    constexpr std::array<int, 3> centers{16, 64, 112};
+    for (unsigned i = 0; i < centers.size(); ++i) {
+        const int x = centers[i];
+        require(at(x, 14) == 1 && at(x, 22) == 1, "Missing phase marker");
+        require(at(x, 18) == static_cast<unsigned>(i <= active), "Wrong phase status");
+        require(at(x - 3, 15) == static_cast<unsigned>(i < active), "Wrong completed marker");
+    }
+}
+
 void check_progress(unsigned completed) {
     for (unsigned i = 0; i < 5; ++i) {
         const int x = 4 + static_cast<int>(i * 24u);
@@ -166,29 +214,55 @@ int main(int argc, char** argv) {
     capture("check-simulation");
     checking(CheckStage::recheck);
     capture("check-again");
+    csw::RuntimePlan example;
+    constexpr std::array<std::uint32_t, 5> changed{47084, 22, 13, 49, 4};
+    for (std::size_t i = 0; i < changed.size(); ++i) {
+        example.sectors[i].changed = changed[i];
+        example.sectors[i].erase = i != 0;
+    }
+    const auto install = summarize(example);
+    require(install.changed_bytes == 47172 && install.erase_count == 4, "Plan summary");
+    example.sectors[0].erase = true;
+    const auto restore = summarize(example);
+    require(restore.changed_bytes == 47172 && restore.erase_count == 5, "Restore summary");
     for (auto mode : {Mode::stock, Mode::localized}) {
+        const auto summary = mode == Mode::stock ? install : restore;
         const std::string suffix = mode == Mode::stock ? "-install" : "-restore";
-        checked(mode);
-        require(at(10, 23) == 0 && at(80, 23) == 1, "Source/target card contrast");
-        require(at(63, 30) == 1 && at(69, 30) == 1, "Missing transition arrow");
+        checked(mode, summary);
+        check_counter(29, "47172 B");
+        check_counter(40, mode == Mode::stock ? "4/5" : "5/5");
         capture("checked" + suffix, 0x23);
         for (bool virtual_only : {false, true}) {
-            confirm(mode, virtual_only);
+            confirm(mode, virtual_only, summary);
+            check_counter(18, "47172 B");
+            check_counter(28, mode == Mode::stock ? "4/5" : "5/5");
             capture("confirm" + suffix + (virtual_only ? "-test" : ""), 0x21);
         }
         for (unsigned i = 0; i <= 5; ++i) {
             progress(mode, i);
             check_progress(i);
+            check_phase(1);
+            check_counter(36, std::to_string(i) + "/5");
             capture("progress" + suffix + "-" + std::to_string(i), 0, Footer::passive);
         }
         verifying(mode);
         check_progress(5);
+        check_phase(2);
+        check_counter(36, "5/5");
         capture("verifying" + suffix, 0, Footer::passive);
         finished(mode, true);
         capture("success" + suffix, 0, Footer::restart);
         finished(mode, false);
         capture("failed" + suffix, 0, Footer::warning);
     }
+    checked(Mode::stock, {});
+    check_counter(29, "0 B");
+    check_counter(40, "0/5");
+    capture("checked-zero", 0x23);
+    checked(Mode::localized, {std::numeric_limits<std::uint32_t>::max(), 5});
+    check_counter(29, "4294967295 B");
+    check_counter(40, "5/5");
+    capture("checked-max", 0x23);
     for (auto error : {Error::io, Error::firmware, Error::resource, Error::packet, Error::source,
                        Error::target}) {
         rejected(error);

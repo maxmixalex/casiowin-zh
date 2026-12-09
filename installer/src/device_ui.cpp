@@ -41,6 +41,7 @@ constexpr LatinGlyph latin[] = {
     {U'W', {17, 17, 17, 21, 21, 27, 17}}, {U'Z', {31, 1, 2, 4, 8, 16, 31}},
     {U'-', {0, 0, 0, 14, 0, 0, 0}},       {U'.', {0, 0, 0, 0, 0, 4, 4}},
     {U'/', {1, 1, 2, 4, 8, 16, 16}},      {U'_', {0, 0, 0, 0, 0, 0, 31}},
+    {U'R', {30, 17, 17, 30, 20, 18, 17}}, {U'K', {17, 18, 20, 24, 20, 18, 17}},
 };
 
 int width(std::u32string_view value) {
@@ -51,28 +52,20 @@ int width(std::u32string_view value) {
     return result;
 }
 
-// Scale the same audited bitmap glyphs for emphasis, not a second font.
-void text(int x, int y, std::u32string_view value, color_t color = C_BLACK, int scale = 1) {
+// Native-size 7x7 Chinese and 5x7 Latin glyphs; no doubled text.
+void text(int x, int y, std::u32string_view value, color_t color = C_BLACK) {
 #ifdef CSW_UI_LAYOUT_TEST
-    if (scale < 1 || scale > 2 || x < 0 || x + width(value) * scale > screen_width || y < 0 ||
-        y + 7 * scale > 64) {
+    if (x < 0 || x + width(value) > screen_width || y < 0 || y + 7 > 64) {
         std::abort();
     }
 #endif
-    const auto dot = [scale, color](int px, int py) {
-        if (scale == 1) {
-            dpixel(px, py, color);
-        } else {
-            drect(px, py, px + scale - 1, py + scale - 1, color);
-        }
-    };
     for (const auto ch : value) {
         if (ch == U' ') {
-            x += 4 * scale;
+            x += 4;
             continue;
         }
-        const auto n = (ch < 128 ? 6 : 8) * scale;
-        if (x < 0 || x + n > screen_width || y < 0 || y + 7 * scale > 64) {
+        const auto n = ch < 128 ? 6 : 8;
+        if (x < 0 || x + n > screen_width || y < 0 || y + 7 > 64) {
             return;
         }
         if (ch < 128) {
@@ -82,7 +75,7 @@ void text(int x, int y, std::u32string_view value, color_t color = C_BLACK, int 
                 for (int row = 0; row < 7; ++row) {
                     for (int col = 0; col < 5; ++col) {
                         if ((it->rows[static_cast<std::size_t>(row)] & (16u >> col)) != 0) {
-                            dot(x + col * scale, y + row * scale);
+                            dpixel(x + col, y + row, color);
                         }
                     }
                 }
@@ -90,7 +83,7 @@ void text(int x, int y, std::u32string_view value, color_t color = C_BLACK, int 
 #ifdef CSW_UI_LAYOUT_TEST
                 std::abort();
 #endif
-                drect(x, y, x + 5 * scale - 1, y + 7 * scale - 1, color);
+                drect(x, y, x + 4, y + 6, color);
             }
         } else {
             const auto it = std::find_if(glyphs.begin(), glyphs.end(),
@@ -99,12 +92,12 @@ void text(int x, int y, std::u32string_view value, color_t color = C_BLACK, int 
 #ifdef CSW_UI_LAYOUT_TEST
                 std::abort();
 #endif
-                drect(x, y, x + 7 * scale - 1, y + 7 * scale - 1, color);
+                drect(x, y, x + 6, y + 6, color);
             } else {
                 for (int row = 0; row < 7; ++row) {
                     for (int col = 0; col < 7; ++col) {
                         if ((it->rows[static_cast<std::size_t>(row)] & (0x80u >> col)) != 0) {
-                            dot(x + col * scale, y + row * scale);
+                            dpixel(x + col, y + row, color);
                         }
                     }
                 }
@@ -114,8 +107,39 @@ void text(int x, int y, std::u32string_view value, color_t color = C_BLACK, int 
     }
 }
 
-void centered(int y, std::u32string_view value, int scale = 1, color_t color = C_BLACK) {
-    text((screen_width - width(value) * scale + 1) / 2, y, value, color, scale);
+void centered(int y, std::u32string_view value, color_t color = C_BLACK) {
+    text((screen_width - width(value) + 1) / 2, y, value, color);
+}
+
+void right(int y, std::u32string_view value) {
+    text(124 - width(value), y, value);
+}
+
+void field(int y, std::u32string_view name, std::u32string_view value) {
+    text(4, y, name);
+    right(y, value);
+}
+
+void divider(int y) {
+    drect(4, y, 123, y, C_BLACK);
+}
+
+// Decimal formatting uses a fixed local buffer; no allocator or OS calls.
+void changed_field(int y, std::uint32_t changed) {
+    std::array<char32_t, 12> buffer{};
+    auto pos = buffer.size();
+    buffer[--pos] = U'B';
+    buffer[--pos] = U' ';
+    do {
+        buffer[--pos] = U'0' + changed % 10u;
+        changed /= 10u;
+    } while (changed != 0);
+    field(y, U"改动", {buffer.data() + pos, buffer.size() - pos});
+}
+
+void erase_field(int y, unsigned erases) {
+    const std::array<char32_t, 3> count{U'0' + std::min(erases, sector_count), U'/', U'5'};
+    field(y, U"NOR ERASE", {count.data(), count.size()});
 }
 
 void outline(int x, int y, int w, int h) {
@@ -125,31 +149,54 @@ void outline(int x, int y, int w, int h) {
     drect(x + w - 1, y + 1, x + w - 1, y + h - 2, C_BLACK);
 }
 
-// Each screen has its own visual hierarchy. There is no shared title bar.
-void checkmark(int x, int y, color_t color, int scale = 1) {
+// Status icons, rather than enlarged text, establish the visual hierarchy.
+void checkmark(int x, int y, color_t color) {
     constexpr std::array<int, 7> rows{2, 3, 4, 3, 2, 1, 0};
     for (int i = 0; i < 7; ++i) {
-        const int px = x + i * scale;
-        const int py = y + rows[static_cast<std::size_t>(i)] * scale;
-        drect(px, py, px + scale - 1, py + scale - 1, color);
+        dpixel(x + i, y + rows[static_cast<std::size_t>(i)], color);
     }
 }
 
-void disk(int cx, int cy, int radius, color_t color) {
-    for (int y = -radius; y <= radius; ++y) {
-        int x = radius;
-        while (x * x + y * y > radius * radius) {
-            --x;
+void chip() {
+    outline(6, 6, 18, 18);
+    drect(9, 9, 20, 20, C_BLACK);
+    text(11, 11, U"中", C_WHITE);
+    for (int pin = 0; pin < 4; ++pin) {
+        const int pos = 9 + 3 * pin;
+        drect(3, pos, 5, pos, C_BLACK);
+        drect(24, pos, 26, pos, C_BLACK);
+        drect(pos, 3, pos, 5, C_BLACK);
+        drect(pos, 24, pos, 26, C_BLACK);
+    }
+}
+
+// Filled/checkmarked = finished, outlined with dot = active, empty = pending.
+void step(int cx, int y, unsigned state) {
+    outline(cx - 4, y, 9, 9);
+    if (state == 2) {
+        drect(cx - 3, y + 1, cx + 3, y + 7, C_BLACK);
+        checkmark(cx - 3, y + 2, C_WHITE);
+    } else if (state == 1) {
+        drect(cx - 1, y + 3, cx + 1, y + 5, C_BLACK);
+    }
+}
+
+void phase(unsigned active) {
+    constexpr std::array<int, 3> centers{16, 64, 112};
+    constexpr std::array<std::u32string_view, 3> labels{U"检查", U"写入", U"校验"};
+    for (unsigned i = 0; i < centers.size(); ++i) {
+        const int x = centers[i];
+        if (i + 1 < centers.size()) {
+            if (i < active) {
+                drect(x + 5, 18, centers[i + 1] - 5, 18, C_BLACK);
+            } else {
+                for (int dot = x + 6; dot < centers[i + 1] - 4; dot += 3) {
+                    dpixel(dot, 18, C_BLACK);
+                }
+            }
         }
-        drect(cx - x, cy + y, cx + x, cy + y, color);
-    }
-}
-
-void magnifier() {
-    disk(61, 16, 9, C_BLACK);
-    disk(61, 16, 7, C_WHITE);
-    for (int i = 0; i < 7; ++i) {
-        drect(67 + i, 22 + i, 69 + i, 23 + i, C_BLACK);
+        step(x, 14, i < active ? 2u : i == active ? 1u : 0u);
+        text(x - width(labels[i]) / 2, 25, labels[i]);
     }
 }
 
@@ -163,25 +210,10 @@ void warning(int x, int y) {
     dpixel(x + 7, y + 10, C_WHITE);
 }
 
-void arrow() {
-    drect(56, 30, 69, 31, C_BLACK);
-    for (int i = 0; i < 5; ++i) {
-        drect(65 + i, 26 + i, 65 + i, 35 - i, C_BLACK);
-    }
-}
-
-void version_card(int x, std::u32string_view label, bool destination) {
-    outline(x, 20, 44, 22);
-    if (destination) {
-        drect(x + 2, 22, x + 41, 39, C_BLACK);
-    }
-    text(x + (44 - width(label) * 2 + 1) / 2, 24, label, destination ? C_WHITE : C_BLACK, 2);
-}
-
 // This band is a passive instruction, never a softkey or a restart action.
 void instruction(std::u32string_view value) {
     drect(0, 54, 127, 63, C_BLACK);
-    centered(56, value, 1, C_WHITE);
+    centered(56, value, C_WHITE);
 }
 
 void error_title(std::u32string_view title) {
@@ -229,54 +261,55 @@ void progress_bar(unsigned completed) {
 
 void home(bool virtual_only) {
     dclear(C_WHITE);
-    centered(4, U"CASIOWIN");
-    drect(20, 7, 32, 7, C_BLACK);
-    drect(95, 7, 107, 7, C_BLACK);
-    centered(17, U"简体中文", 2);
-    centered(35, U"02.05.0201");
-    centered(46, virtual_only ? U"仅供模拟测试" : U"请备份数据");
+    chip();
+    text(32, 5, U"CASIOWIN");
+    text(32, 16, U"简体中文");
+    right(16, U"ZH-CN");
+    divider(29);
+    field(34, U"目标 OS", U"02.05.0201");
+    field(45, U"SH4A", virtual_only ? U"模拟测试" : U"请备份数据");
     home_keys();
     dupdate();
 }
 
 void checking(CheckStage stage) {
     dclear(C_WHITE);
-    magnifier();
-    switch (stage) {
-    case CheckStage::files:
-        centered(37, U"检查文件");
-        break;
-    case CheckStage::simulation:
-        centered(37, U"模拟写入");
-        break;
-    case CheckStage::recheck:
-        centered(37, U"再次检查");
-        break;
-    }
+    text(4, 4, stage == CheckStage::recheck ? U"再次检查" : U"检查中");
+    const bool simulation = stage == CheckStage::simulation;
+    right(4, simulation ? U"NOR" : U"SHA-256");
+    divider(14);
+    step(9, 23, simulation ? 2u : 1u);
+    text(21, 24, U"系统与备份");
+    step(9, 37, simulation ? 1u : 0u);
+    text(21, 38, U"模拟写入");
     dupdate();
 }
 
-void confirm(Mode mode, bool virtual_only) {
+void confirm(Mode mode, bool virtual_only, PlanSummary summary) {
     dclear(C_WHITE);
-    centered(5, action(mode), 2);
-    outline(4, 25, 120, 26);
-    warning(9, 31);
-    text(30, 29, virtual_only ? U"仅供模拟测试" : U"确认电量充足");
-    text(30, 40, U"请勿断电或重启");
+    text(4, 4, action(mode));
+    right(4, U"NOR");
+    divider(14);
+    changed_field(18, summary.changed_bytes);
+    erase_field(28, summary.erase_count);
+    warning(4, 38);
+    text(24, 38, virtual_only ? U"仅供模拟测试" : U"确认电量充足");
+    text(24, 46, U"请勿断电或重启");
     key(0, U"确认");
     key(5, U"取消");
     dupdate();
 }
 
-void checked(Mode mode) {
+void checked(Mode mode, PlanSummary summary) {
     dclear(C_WHITE);
-    checkmark(40, 6, C_BLACK);
-    text(51, 5, U"检查通过");
-    const bool install = mode == Mode::stock;
-    version_card(7, install ? U"原版" : U"中文", false);
-    arrow();
-    version_card(77, install ? U"中文" : U"原版", true);
-    key(0, install ? U"安装" : U"还原");
+    checkmark(5, 5, C_BLACK);
+    text(17, 4, U"检查通过");
+    right(4, mode == Mode::stock ? U"未安装" : U"已安装");
+    divider(14);
+    field(18, U"OS", U"02.05.0201");
+    changed_field(29, summary.changed_bytes);
+    erase_field(40, summary.erase_count);
+    key(0, mode == Mode::stock ? U"安装" : U"还原");
     key(1, U"检查");
     key(5, U"退出");
     dupdate();
@@ -284,10 +317,11 @@ void checked(Mode mode) {
 
 void progress(Mode mode, unsigned completed) {
     dclear(C_WHITE);
+    text(4, 3, action(mode));
+    right(3, U"NOR");
+    phase(1);
     const std::array<char32_t, 3> counter{U'0' + std::min(completed, sector_count), U'/', U'5'};
-    centered(4, action(mode));
-    centered(17, {counter.data(), counter.size()}, 2);
-    centered(35, U"写入中");
+    field(36, U"已校验区", {counter.data(), counter.size()});
     progress_bar(completed);
     centered(56, U"请勿断电");
     dupdate();
@@ -295,8 +329,10 @@ void progress(Mode mode, unsigned completed) {
 
 void verifying(Mode mode) {
     dclear(C_WHITE);
-    centered(4, action(mode));
-    centered(17, U"最终校验", 2);
+    text(4, 3, action(mode));
+    right(3, U"SHA-256");
+    phase(2);
+    field(36, U"已校验区", U"5/5");
     progress_bar(sector_count);
     centered(56, U"请勿断电");
     dupdate();
@@ -305,15 +341,21 @@ void verifying(Mode mode) {
 void finished(Mode mode, bool success) {
     dclear(C_WHITE);
     if (success) {
-        disk(64, 13, 10, C_BLACK);
-        checkmark(57, 9, C_WHITE, 2);
-        centered(27, mode == Mode::stock ? U"安装完成" : U"还原完成", 2);
+        outline(55, 3, 18, 18);
+        for (int i = 0; i < 4; ++i) {
+            drect(59 + i, 10 + i, 59 + i, 11 + i, C_BLACK);
+        }
+        for (int i = 0; i < 7; ++i) {
+            drect(62 + i, 13 - i, 62 + i, 14 - i, C_BLACK);
+        }
+        centered(24, mode == Mode::stock ? U"安装完成" : U"还原完成");
+        centered(34, U"SHA-256 OK");
         if (mode == Mode::stock) {
-            centered(44, U"重启后选择中文");
+            centered(45, U"重启后选择中文");
         }
         instruction(U"请重新启动");
     } else {
-        centered(5, U"写入停止", 2);
+        error_title(U"写入停止");
         centered(28, U"系统可能不完整");
         centered(40, U"请保存备份");
         instruction(U"请勿断电或重启");

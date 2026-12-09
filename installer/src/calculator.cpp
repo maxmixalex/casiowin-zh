@@ -411,14 +411,15 @@ int product_main() {
         }
 #endif
         const auto mode = runtime_plan.source;
+        const auto summary = csw::ui::summarize(runtime_plan);
         // Never retain physical page mappings across a UI interaction.
         runtime_plan = {};
         if (key == KEY_F2) {
             page = Page::ready;
-            csw::ui::checked(mode);
+            csw::ui::checked(mode, summary);
             continue;
         }
-        csw::ui::confirm(mode, virtual_only);
+        csw::ui::confirm(mode, virtual_only, summary);
         const auto decision = csw_confirm_key();
         if (decision != KEY_F1) {
 #ifdef CSW_VIRTUAL_SDK_TEST

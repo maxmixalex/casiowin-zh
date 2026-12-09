@@ -1086,3 +1086,21 @@ arrow, actual CJK footer pixels, verified-only progress, and no active key
 labels on terminal or writing screens. Only the installer UI and its tests and
 documentation change; the device state machine, firmware profile, recovery
 archives, installer resources, erase order and localization are unchanged.
+
+
+### Compact maintenance UI
+
+The superseding layout uses native-size bitmap glyphs only. Its chip identity
+screen identifies the *target* profile rather than claiming the running OS is
+verified. The read-only checked and confirmation pages display the sum of the
+actual changed bytes and the count of sectors requiring an erase (ERASE).
+Only these scalar observations survive the discard of the ephemeral plan; no
+physical page mappings are cached across interaction. The complete plan is
+still independently prepared and revalidated after explicit confirmation.
+The phase rail distinguishes preparation, writing and final hash verification.
+Progress is measured in verified sectors, not bytes or elapsed time. The
+full-width restart/warning bands are retained. Host tests verify 40 screen
+states, exact numerical raster and alignment, phase markers, softkey bounds,
+and zero/maximum diagnostic fields. The guest harness tracks the new checked
+screen signature. No firmware payload, write algorithm, admission policy or
+localization resource is changed.

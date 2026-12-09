@@ -40,9 +40,7 @@ class PortingTest(unittest.TestCase):
             build_menu_only(self.fixture())
 
     def test_alignment_excludes_absent_entries(self) -> None:
-        self.assertEqual(
-            same_entries([b"a", None, b"b"], [b"a", b"x", None, b"b"]), {0: 0, 2: 3}
-        )
+        self.assertEqual(same_entries([b"a", None, b"b"], [b"a", b"x", None, b"b"]), {0: 0, 2: 3})
 
     def test_owned_202(self) -> None:
         path = os.environ.get("CASIOWIN_TEST_PORT_ROM")

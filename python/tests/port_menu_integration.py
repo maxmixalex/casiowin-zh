@@ -41,7 +41,11 @@ def test_menus(emu: Path, rom: Path, work: Path) -> None:
         "recur-type": ("8", "F3"),
     }
     for name, route in scenarios.items():
-        setups = (("en", []), ("zh", system + chinese), ("back", system + chinese + english))
+        setups: tuple[tuple[str, list[str]], ...] = (
+            ("en", []),
+            ("zh", system + chinese),
+            ("back", system + chinese + english),
+        )
         for lang, setup in setups:
             prefix = f"{name}-{lang}"
             statuses = replay(
@@ -61,9 +65,7 @@ def test_menus(emu: Path, rom: Path, work: Path) -> None:
             require(
                 (work / f"{prefix}.bin").read_bytes() == image, "Language selection wrote Flash"
             )
-        en, zh, back = [
-            (work / f"{name}-{lang}.pbm").read_bytes() for lang in ("en", "zh", "back")
-        ]
+        en, zh, back = [(work / f"{name}-{lang}.pbm").read_bytes() for lang in ("en", "zh", "back")]
         require(en == back, f"English fallback differs: {name}")
         if name == "recur-type":
             require(en == zh, "Native recurrence formula menu changed")

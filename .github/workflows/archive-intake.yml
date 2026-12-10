@@ -1,0 +1,29 @@
+name: Historical archive research
+
+on:
+  push:
+    branches:
+      - research/02xx-archive-intake
+    paths:
+      - tools/archive_intake.py
+      - .github/workflows/archive-intake.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  archive-intake:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Inspect public historical archives without retaining firmware
+        env:
+          PYTHONPATH: python/src
+        run: python -u tools/archive_intake.py

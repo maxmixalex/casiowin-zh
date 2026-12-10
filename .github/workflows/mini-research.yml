@@ -1,0 +1,33 @@
+name: Portable Mini research
+on:
+  push:
+    branches: [research/02xx-mini]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: git archive --format=zip --output=/tmp/csw-source.zip HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: csw-public-source
+          path: /tmp/csw-source.zip
+          retention-days: 1
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Compare native help sources and calling conventions in memory
+        env:
+          PYTHONPATH: python/src
+        run: python -u tools/mini_archive_research.py

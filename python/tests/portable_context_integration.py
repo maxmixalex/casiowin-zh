@@ -20,9 +20,18 @@ REQUIRED = ("dynamic-setup", "table-var", "sheet-setup", "stat-setup", "finance-
 def routes() -> dict[str, tuple[str, ...]]:
     nav = application_navigation()
     result = {
-        name: tuple(nav[name]) for name in (
-            "dynamic-setup", "table-var", "sheet-setup", "stat-setup", "memory-backup",
-            "solver-input", "solver-bounds", "math-error", "syntax-error", "conic-main",
+        name: tuple(nav[name])
+        for name in (
+            "dynamic-setup",
+            "table-var",
+            "sheet-setup",
+            "stat-setup",
+            "memory-backup",
+            "solver-input",
+            "solver-bounds",
+            "math-error",
+            "syntax-error",
+            "conic-main",
         )
     }
     result["finance-setup"] = ("UP", "EXE", "F2", "SHIFT", "MENU")
@@ -52,7 +61,12 @@ def verify(emu: Path, stage: Path, rom: Path, work: Path, factory: bool) -> None
         snapshot, final = f"{lang}.snap", f"{lang}-final.bin"
         commands = [*boot, *setup, "status", f"snapshot-save {snapshot}"]
         for name, route in cases.items():
-            commands += [f"snapshot-load {snapshot}", *keys(*route), f"shot {lang}-{name}.pbm", "status"]
+            commands += [
+                f"snapshot-load {snapshot}",
+                *keys(*route),
+                f"shot {lang}-{name}.pbm",
+                "status",
+            ]
         commands += [f"snapshot-load {snapshot}", f"flash-save {final}", "status"]
         statuses = replay(emu, image, work, commands, MODEL)
         require(len(statuses) >= len(cases) + 2, "Missing status")
@@ -60,11 +74,16 @@ def verify(emu: Path, stage: Path, rom: Path, work: Path, factory: bool) -> None
         for status in statuses:
             nor = object_dict(status["nor"])
             require(status["exceptions"] == status["illegal"] == 0, "CPU fault")
-            require(all(nor[k] == initial[k] for k in ("program_words", "sector_erases")), "NOR activity")
+            require(
+                all(nor[k] == initial[k] for k in ("program_words", "sector_erases")),
+                "NOR activity",
+            )
         require((work / final).read_bytes() == image.read_bytes(), "Replay changed flash")
     results = {}
     for name in cases:
-        stock, en_frame, zh_frame = [(work / f"{lang}-{name}.pbm").read_bytes() for lang in ("stock", "en", "zh")]
+        stock, en_frame, zh_frame = [
+            (work / f"{lang}-{name}.pbm").read_bytes() for lang in ("stock", "en", "zh")
+        ]
         require(stock == en_frame, f"English fallback differs: {name}")
         if name in REQUIRED:
             require(en_frame != zh_frame, f"Missing expected localized screen: {name}")
@@ -74,7 +93,17 @@ def verify(emu: Path, stage: Path, rom: Path, work: Path, factory: bool) -> None
         require(restored[offset : offset + len(after)] == after, "Reverse source differs")
         restored[offset : offset + len(before)] = before
     require(bytes(restored) == original and rom.read_bytes() == original, "Reverse differs")
-    print(json.dumps({"mapped_groups": experiment.mapped_groups, "mapped_rules": experiment.mapped_rules, "context_bytes": experiment.context_bytes, "screens": results}, indent=2))
+    print(
+        json.dumps(
+            {
+                "mapped_groups": experiment.mapped_groups,
+                "mapped_rules": experiment.mapped_rules,
+                "context_bytes": experiment.context_bytes,
+                "screens": results,
+            },
+            indent=2,
+        )
+    )
 
 
 def main() -> None:

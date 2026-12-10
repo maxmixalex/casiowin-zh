@@ -109,12 +109,17 @@ def build_menu_experiment(rom: bytes, locale: Path = LOCALE) -> RenderExperiment
     count = struct.unpack_from(">H", result.language, HEADER_SIZE + 12)[0] + 1
     native = NativeLayout(active=result.abi.active, body=14 + 2 * count)
     header, table, icons = main_menu(
-        rom, load_main_menu(locale / "main-menu.json"), load_glyphs(locale / "glyphs.json"),
-        header_offset=abi.header, table_offset=abi.table, bitmap_address=BASE + base + 0x400,
+        rom,
+        load_main_menu(locale / "main-menu.json"),
+        load_glyphs(locale / "glyphs.json"),
+        header_offset=abi.header,
+        table_offset=abi.table,
+        bitmap_address=BASE + base + 0x400,
     )
     length = len(result.language) - HEADER_SIZE
     patches = {
-        abi.header_hook: bytes.fromhex("d001402b00090009") + struct.pack(">I", BASE + menu.header_code),
+        abi.header_hook: bytes.fromhex("d001402b00090009")
+        + struct.pack(">I", BASE + menu.header_code),
         abi.icon_hook: bytes.fromhex("d001402b0009") + struct.pack(">I", BASE + menu.icon_code),
         menu.header_code: menu_code(length, "header", layout=native, menu=menu),
         menu.icon_code: menu_code(length, "icon", layout=native, menu=menu),
@@ -136,11 +141,15 @@ def build_menu_experiment(rom: bytes, locale: Path = LOCALE) -> RenderExperiment
         if offset >= base and offset + len(after) > base + 0x1000:
             raise ValueError("Main menu payload exceeds virtual reservation")
         before = rom[offset : offset + len(after)]
-        if image[offset : offset + len(after)] != before or (offset >= base and any(b != 255 for b in before)):
+        if image[offset : offset + len(after)] != before or (
+            offset >= base and any(b != 255 for b in before)
+        ):
             raise ValueError("Main menu overlaps existing patch or data")
         image[offset : offset + len(after)] = after
         ranges.append((offset, before, after))
     checksum = struct.pack(">I", sum(image[OS_START:CHECKSUM]) & 0xFFFFFFFF)
     image[CHECKSUM : CHECKSUM + 4] = checksum
     ranges.append((CHECKSUM, rom[CHECKSUM : CHECKSUM + 4], checksum))
-    return RenderExperiment(bytes(image), result.language, result.abi, result.base, tuple(sorted(ranges)))
+    return RenderExperiment(
+        bytes(image), result.language, result.abi, result.base, tuple(sorted(ranges))
+    )

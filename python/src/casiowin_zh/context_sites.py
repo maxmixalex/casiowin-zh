@@ -50,7 +50,9 @@ def literal_shape(rom: bytes, offset: int, word: int) -> bytes:
             data = rom[value - BASE : value - BASE + 16].split(b"\0", 1)[0]
             # Retain short printable source literals. Other OS pointers can
             # relocate; their class, load register and instruction remain.
-            return b"O" + data if 4 <= len(data) <= 15 and all(32 <= x <= 126 for x in data) else b"O"
+            return (
+                b"O" + data if 4 <= len(data) <= 15 and all(32 <= x <= 126 for x in data) else b"O"
+            )
         if 0x88000000 <= value < 0x88080000:
             return b"R"
         if 0xA0010000 <= value < 0xA0400000:

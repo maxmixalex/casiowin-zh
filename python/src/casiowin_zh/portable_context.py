@@ -8,6 +8,7 @@ This is a virtual experiment; erased bytes are not a hardware cave audit.
 
 import struct
 from dataclasses import dataclass, replace
+from itertools import pairwise
 from pathlib import Path
 
 from casiowin_zh.build import CHECKSUM, OS_START
@@ -108,7 +109,9 @@ def build_context_experiment(
         context_text=base + text_at,
     )
     addresses = [BASE + layout.context_text + i for i in labels]
-    code = context_code(length, (addresses[4], addresses[5], addresses[6], addresses[7]), layout=layout)
+    code = context_code(
+        length, (addresses[4], addresses[5], addresses[6], addresses[7]), layout=layout
+    )
     date = date_code((addresses[0], addresses[1], addresses[2], addresses[3]), layout=layout)
     painter = pixel_painter(length, len(pool), layout=layout)
     if len(code) > 0x400 or len(date) > 0x200 or len(painter) > 0x400:
@@ -145,11 +148,17 @@ def build_context_experiment(
     image[CHECKSUM : CHECKSUM + 4] = checksum
     ranges.append((CHECKSUM, rom[CHECKSUM : CHECKSUM + 4], checksum))
     ranges.sort()
-    if any(a + len(x) > b for (a, _, x), (b, _, _) in zip(ranges[:-1], ranges[1:], strict=True)):
+    if any(a + len(x) > b for (a, _, x), (b, _, _) in pairwise(ranges)):
         raise ValueError("Overlapping final patch ranges")
     render = replace(result, image=bytes(image), ranges=tuple(ranges))
     matched = {rule.caller for rule in selected}
     return ContextExperiment(
-        render, len(matched), len(selected), len(groups), len(source), base, size,
+        render,
+        len(matched),
+        len(selected),
+        len(groups),
+        len(source),
+        base,
+        size,
         tuple(sorted(groups - matched)),
     )

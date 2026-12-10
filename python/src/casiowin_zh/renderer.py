@@ -983,9 +983,7 @@ def pixel_label_code(table_len: int, callers: tuple[int, ...], table: bytes) -> 
     return code.ljust(offset, b"\xff") + table
 
 
-def date_code(
-    labels: tuple[int, int, int, int], *, layout: NativeLayout = DEFAULT_LAYOUT
-) -> bytes:
+def date_code(labels: tuple[int, int, int, int], *, layout: NativeLayout = DEFAULT_LAYOUT) -> bytes:
     """Reorder a matched date row without modifying the original text buffer.
 
     The context dispatcher owns the saved registers. r8 is native mode, r9

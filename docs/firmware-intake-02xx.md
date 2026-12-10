@@ -3,7 +3,7 @@
 2026-12-10. This is a research inventory, not a supported firmware or release
 list. No GIII/03.xx, physical NOR writer, or Emu98 changes.
 
-## Missing actual samples
+## Firmware family and remaining sample inventory
 
 The eight currently evidenced SH4A 02.xx families are 02.02, 02.03, 02.04,
 02.05, 02.07, 02.09, 02.10, and 02.11. This is not proof there are no more
@@ -11,16 +11,16 @@ OEM builds or private revisions.
 
 | Family/model | Build date from public report | Acquisition status |
 | --- | --- | --- |
-| 02.03 fx-9860GIIs (Singapore) | 2013-03-22 | Historical dump reported; not obtained |
-| 02.04 fx-9750GII stock | 2014-01-21 | Missing |
+| 02.03 fx-9860GIIs (Singapore) | 2013-03-22 | Obtained; combined virtual build/reverse passed |
+| 02.04 fx-9750GII stock | 2014-01-21 | Obtained; base renderer/reverse passed |
 | 02.04 fx-9750GII stock | 2015-02-26 | Missing |
 | 02.04 fx-9750GII stock | 2015-10-29 | Missing |
-| 02.04 fx-9860GII | 2015-02-26 | Missing later build |
-| 02.07 fx-9860GII | 2015-09-29 | Archive posting identified; not obtained |
-| 02.10 Graph 35+E CY801B | 2016-10-12 | Hardware/build report identified; not obtained |
+| 02.04 fx-9860GII | 2015-02-26 | Obtained; combined virtual build/reverse passed |
+| 02.07 fx-9860GII | 2015-09-29 | Obtained; combined virtual build/reverse passed |
+| 02.10 Graph 35+E CY801B | 2016-10-12 | Obtained; base renderer/reverse and main-menu binding passed |
 
-Also collect original Graph 35+USB/E, fx-9750GII 02.02 and 02.04-family
-firmware, rather than counting a converted 9860 OS as stock. Low-tier
+Original Graph 35+USB/E and fx-9750GII 02.02 and 02.04-family
+firmware have now been inspected separately from converted 9860 OS builds. Low-tier
 models without native add-in/storage services require a separate resource
 delivery and deployment investigation. fx-7400GII is a separate geometry
 candidate; do not assume this 4 MiB pipeline applies.
@@ -34,8 +34,9 @@ Public evidence:
 - Archive directory identified in that discussion:
   https://bible.planet-casio.com/common/casio/os_boot_setup/fx9860_g2/os/
 
-The external archive could not be downloaded in this run (browser bridge
-offline, container DNS unavailable). No new firmware is claimed. Do not
+The initial local archive attempt failed (browser bridge offline, container
+DNS unavailable). Subsequent bounded read-only research runs on GitHub Actions
+accessed the historical archive successfully. See the follow-up below. Do not
 distribute ROMs or substitute synthetic version headers for missing evidence.
 
 ## Reproducible read-only intake
@@ -43,8 +44,9 @@ distribute ROMs or substitute synthetic version headers for missing evidence.
     PYTHONPATH=python/src python -m casiowin_zh.firmware_matrix --reference owned-205.bin sample1.bin sample2.bin
     PYTHONPATH=python/src python -m casiowin_zh.firmware_matrix --compile-virtual sample1.bin
 
-The input may be a full 4 MiB image, a 0x270000 updater payload, or the exact
-0x240000 OS window. The last two forms are only inspected; a full local image
+The input may be a full 4 MiB image, a 0x270000 updater payload, a 0x250000
+boot/OS prefix, or the exact 0x240000 OS window. The partial forms are only
+inspected by the standard CLI; a full local image
 is required for the optional combined build. No image files are written.
 Checks include geometry, original checksum, raw header, build stamp, model
 descriptor, observed startup instruction family, native English tables,
@@ -86,3 +88,62 @@ valid sample is not necessarily stock, compatible, or safe to flash.
 No additional runtime tests or new firmware ports are claimed by this
 checkpoint. General Mini help rendering and the complete physical-device
 installer remain incomplete.
+
+## Historical archive follow-up (2026-12-10)
+
+All eight currently evidenced 02.xx SH4A families now have real archived or
+previously acquired firmware evidence. This is family coverage, not proof of
+exhaustive regional/model/build coverage or release readiness. In particular,
+the archive directory name `fx9860_g3` is historical and does not determine
+the OS family; only the actual 02.xx headers and audited startup sequences
+were accepted. No 03.xx firmware was ported.
+
+Research runs: [initial discovery](https://github.com/maxmixalex/casiowin-zh/actions/runs/48490152201),
+[02.07 archive recovery](https://github.com/maxmixalex/casiowin-zh/actions/runs/48490698386),
+[02.03 and additional stock builds](https://github.com/maxmixalex/casiowin-zh/actions/runs/48490967526),
+[ten-sample build/reversal regression](https://github.com/maxmixalex/casiowin-zh/actions/runs/48491430196).
+The isolated research branch is `research/02xx-archive-intake`. The downloaded
+firmware was inspected in runner memory; raw ROMs were not committed, emitted
+as logs, or uploaded as artifacts. Archive aliases are deduplicated by OS
+window digest. Partial images were padded with an erased synthetic tail
+only for isolated virtual composition and inverse checks, not a device flash
+image or a runtime test.
+
+Actual sources below are relative to
+`https://bible.planet-casio.com/common/casio/os_boot_setup/`.
+
+| Source | Build stamp | G1N translated | G1L translated | Base renderer/reverse | Combined build/reverse |
+| --- | --- | ---: | ---: | --- | --- |
+| fx9860_g3s/os/2.03.bin | 2013.0322.1115 | 625 | 41 | pass | pass: 1502 context rules |
+| fx9860_g3/os/2.07[2015.0929.1110]+boot[2011.0525.1010].bin | 2015.0929.1110 | 638 | 41 | pass | pass: 1675 context rules |
+| g35e/os/2.02.bin | 2011.0801.1255 | 625 | 41 | pass | blocked: main-menu ABI |
+| g35e/os/2.04.bin | 2014.0121.1635 | 633 | 41 | pass | blocked: main-menu ABI |
+| g35e/os/2.05.bin | 2015.0207.1555 | 638 | 41 | pass | blocked: raw-menu copy-loop ABI |
+| g35e/os/2.10.bin | 2016.1012.1142 | 638 | 41 | pass | blocked: raw-menu copy-loop ABI |
+| fx9750/os/2.02.bin | 2011.0801.1251 | 625 | 41 | pass | blocked: main-menu ABI |
+| fx9750/os/2.04.bin | 2014.0121.1627 | 633 | 41 | pass | blocked: main-menu ABI |
+| fx9860_g3/os/2.04[2015.0226.1149]+boot[2011.0525.1010].bin | 2015.0226.1149 | 633 | 41 | pass | pass: 1526 context rules |
+| g75e/os/2.05.bin | 2015.0207.1639 | 638 | 41 | pass | pass: 1695 context rules |
+
+The final regression passed base compilation and exact inverse checks for all
+10 distinct listed samples. Four combined builds passed, each with 34 raw-menu
+special bitmaps, 19 grid-mini labels and integral-bound support. The older
+17-window corpus remains a separate historical regression; do not add 10 to
+17 without cross-corpus deduplication. For the 02.07 message format, all 41
+selected native source entries match the existing audited inventory; its
+PowerUSB 2.7 / 1150-entry table is now handled directly. Its renderer is
+modern despite sharing soft-key resources with 02.09. In contrast, the
+02.10 low-tier renderer uses the legacy ABI.
+
+Reduced-model menu binding now reads the original bounded application count
+and preserves original application metadata. Graph 35+E 02.05 has 14 bound
+icons and 02.10 has 15; both pass menu binding but not the combined build.
+Four earlier low-tier samples still fail a separate main-menu ABI check.
+No check was removed to force those samples to pass. No application was
+unlocked or added; actual on-device resource loading on low-tier models
+remains an independent design problem.
+
+Remaining: missing later fx-9750GII 02.04 builds, additional model/region
+variants, the two low-tier ABI gaps, general Mini help rendering, runtime
+qualification of newly acquired samples, and a safe physical-device
+installer. Emu98 was not changed.

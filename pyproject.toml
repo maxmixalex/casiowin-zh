@@ -1,7 +1,7 @@
 [project]
 name = "casiowin-zh"
 version = "0.35.0"
-description = "Simplified Chinese localization for CASIOWIN SH4A"
+description = "Simplified Chinese localization for fx-9860G CASIOWIN SH3/SH4A 02.xx"
 license = "GPL-3.0-only"
 requires-python = ">=3.12"
 dependencies = []

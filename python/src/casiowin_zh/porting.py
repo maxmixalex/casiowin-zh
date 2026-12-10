@@ -19,6 +19,8 @@ from casiowin_zh.catalog import LOCALE, TARGET, load_glyphs, load_int_list, load
 from casiowin_zh.legacy_messages import LEGACY, REFERENCE, compare_active_ids
 from casiowin_zh.native import (
     NATIVE_HEADER,
+    SLIM_MESSAGE_COUNT,
+    SLIM_MESSAGE_IDENTITY,
     Entries,
     Kind,
     pack_native,
@@ -125,9 +127,10 @@ def discover_tables(data: bytes) -> list[NativeTable]:
                 continue
             magic, major, minor, low, high = NATIVE_HEADER.unpack_from(rom, offset)
             count = high + 1
-            if low != 0 or major != 2 or not 100 <= count <= 4096:
-                continue
             identity = (magic, major, minor)
+            slim = identity == SLIM_MESSAGE_IDENTITY and count == SLIM_MESSAGE_COUNT
+            if low != 0 or major != 2 or (not 100 <= count <= 4096 and not slim):
+                continue
             kinds: tuple[Kind, ...] = ("message", "menu")
             for kind in kinds:
                 try:

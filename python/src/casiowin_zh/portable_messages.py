@@ -22,6 +22,8 @@ from casiowin_zh.porting import discover_tables, english_table
 # All newer reviewed tables agree; 2.02 has two audited plural-word changes.
 SOURCE_IDS = {
     (b"GY363\0\0\0", 2, 0, 900): "3977404d23af8e3b40bb211fe1b24da68d3a1ae88d832fd16c1b69bed3432bc5",
+    # Slim retains the entire 900-entry UI prefix and appends native token text.
+    (b"GY363\0\0\0", 2, 0, 6025): "3977404d23af8e3b40bb211fe1b24da68d3a1ae88d832fd16c1b69bed3432bc5",
     (b"GY363\0\0\0", 2, 1, 900): "3977404d23af8e3b40bb211fe1b24da68d3a1ae88d832fd16c1b69bed3432bc5",
     (b"PowerUSB", 2, 4, 922): "c2baa1de82255bb885fc2e65248bc3d888ff8c203d4139159f32e1101fcaee02",
     (b"PowerUSB", 2, 5, 1050): "c2baa1de82255bb885fc2e65248bc3d888ff8c203d4139159f32e1101fcaee02",

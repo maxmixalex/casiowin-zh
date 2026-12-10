@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Inventory local GII-generation firmware, without admitting a writer.
+"""Inventory local first-/second-generation fx-9860G firmware, without admitting a writer.
 
 The displayed version, resource format, startup family and build stamp are
 separate evidence. OS digests are only used for deduplication/reporting.
@@ -22,9 +22,9 @@ from casiowin_zh.portable_raw_menu import build_native_experiment, build_raw_men
 from casiowin_zh.portable_renderer import discover_abi
 from casiowin_zh.porting import build_menu_only, discover_tables, english_table
 
+# Historical version families to track even when a sample is missing. The
+# inventory accepts any 02.xx header; eligibility needs actual OS evidence.
 FAMILIES = tuple(f"02.{i:02d}" for i in range(12))
-# Version-family inventory is not a device admission test.
-RELEASE_TARGET_FAMILIES = tuple(v for v in FAMILIES if v != "02.10")
 
 
 def os_window(data: bytes) -> tuple[bytes, str]:
@@ -139,7 +139,11 @@ def inspect_firmware(
         resources_ok = False
     try:
         abi = discover_abi(rom)
-        components["native_abi"] = {"legacy": abi.legacy, "grid": abi.grid, "architecture": abi.architecture}
+        components["native_abi"] = {
+            "legacy": abi.legacy,
+            "grid": abi.grid,
+            "architecture": abi.architecture,
+        }
     except ValueError as exc:
         components["native_abi"] = {"error": str(exc)}
         resources_ok = False
@@ -220,22 +224,33 @@ def summarize(rows: list[dict[str, object]]) -> dict[str, object]:
         profile = row.get("menu_resource_profile")
         if isinstance(profile, str):
             resources.setdefault(profile, set()).add(digest)
-        if header[:5] in builds:
-            builds[header[:5]].add(digest)
-            arch_builds[family][header[:5]].add(digest)
+        if re.fullmatch(r"02\.\d\d\.\d{4}", header):
+            version = header[:5]
+            builds.setdefault(version, set()).add(digest)
+            for versions in arch_builds.values():
+                versions.setdefault(version, set())
+            arch_builds[family][version].add(digest)
     # Do not infer the actual build version from an altered header or resource
     # version. In particular the owned 2.05-family sample has a 2.02 header.
     return {
-        "schema": "casiowin-firmware-matrix/1",
+        "schema": "casiowin-firmware-matrix/2",
         "known_families": FAMILIES,
-        "release_target_families": RELEASE_TARGET_FAMILIES,
+        "scope": {
+            "generation": [1, 2],
+            "series": "fx-9860G and regional equivalents",
+            "architectures": ["sh3", "sh4a"],
+            "version_pattern": "02.xx",
+            "requires_addin_and_pc_transfer": True,
+            "version_or_model_allowlist": False,
+            "sample_eligibility_inferred_from_header": False,
+        },
         "distinct_sh4a_os_windows": len(observed["observed-sh4a"]),
         "distinct_sh3_os_windows": len(observed["observed-sh3"]),
         "architecture_header_counts": {
-            family: {v: len(ids) for v, ids in versions.items()}
+            family: {v: len(ids) for v, ids in sorted(versions.items())}
             for family, versions in arch_builds.items()
         },
-        "header_family_counts": {key: len(value) for key, value in builds.items()},
+        "header_family_counts": {key: len(value) for key, value in sorted(builds.items())},
         "unobserved_headers": [key for key, value in builds.items() if not value],
         "menu_resource_profile_counts": {
             key: len(value) for key, value in sorted(resources.items())

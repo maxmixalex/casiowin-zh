@@ -1,7 +1,15 @@
 import struct
 import unittest
 
-from casiowin_zh.native import Entries, pack_native, read_native, unpack_resource, wrap_resource
+from casiowin_zh.native import (
+    SLIM_MESSAGE_COUNT,
+    SLIM_MESSAGE_IDENTITY,
+    Entries,
+    pack_native,
+    read_native,
+    unpack_resource,
+    wrap_resource,
+)
 
 
 class NativeTest(unittest.TestCase):
@@ -19,6 +27,33 @@ class NativeTest(unittest.TestCase):
         entries: Entries = [b"Chinese\0", None, b"Hello\0", b"\xe5\x21\0"]
         payload = pack_native(entries, "message")
         self.assertEqual(read_native(payload, 0, "message", len(entries)), (entries, len(payload)))
+
+    def test_slim_token_message_roundtrip(self) -> None:
+        entries: Entries = [b"Chinese\0"] + [None] * (SLIM_MESSAGE_COUNT - 1)
+        entries[1] = b"A\x7f\0B\xf7\0C\0"
+        entries[336] = b"\xe5\x7f\xe6\xf7\xe7\x21\0"
+        entries[-1] = b"last\0"
+        identity = SLIM_MESSAGE_IDENTITY
+        payload = pack_native(entries, "message", identity=identity)
+        self.assertEqual(
+            read_native(payload, 0, "message", len(entries), identity=identity),
+            (entries, len(payload)),
+        )
+        self.assertEqual(
+            unpack_resource(
+                wrap_resource(payload), "message", count=len(entries), identity=identity
+            ),
+            entries,
+        )
+        with self.assertRaises(ValueError):
+            read_native(payload[:-1], 0, "message", len(entries), identity=identity)
+        with self.assertRaises(ValueError):
+            pack_native(entries, "message")
+        with self.assertRaises(ValueError):
+            pack_native(entries[:-1], "message", identity=identity)
+        entries[-1] = b"\x7f\0"
+        with self.assertRaises(ValueError):
+            pack_native(entries, "message", identity=identity)
 
     def test_menu_roundtrip(self) -> None:
         entries: Entries = [b"Chinese\0", bytes(range(24)), None]

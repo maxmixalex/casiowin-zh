@@ -81,14 +81,16 @@ def read_literal(rom: bytes, offset: int) -> int:
 
 # SH3 GII native Print uses R13 for the advanced string pointer. The
 # verified local code ranges exclude its relocated literal pools.
-SH3_GRID = bytes.fromhex(
-    "2fe66e432fd62ee82fc62fb62fa62f962f864f227fe08d036a5360e3880a8b00e615"
-)
+SH3_GRID = bytes.fromhex("2fe66e432fd62ee82fc62fb62fa62f962f864f227fe08d036a5360e3880a8b00e615")
 SH3_GRID_DIGEST = "d1a3a7f737637911a90d9d5caaaad18c553a1e924893dee7d75620f2121bd56c"
 SH3_PRINT_DIGEST = "623e826e8330ea42b2b20b97b835280b7c5bffd1bb93c9942183777be060b423"
 SH3_DRAW = bytes.fromhex("4f22e301be562f367f044f26000b0009")
-SH3_CURSOR = bytes.fromhex("d11dd01d6210d51e622c24226300633c1431d31a6231622d14226250622c14236050000b600c")
-SH3_LOCATE = bytes.fromhex("44118b0de2153423890a45118b08e30835338905d2382240d3382350000be001e000000b")
+SH3_CURSOR = bytes.fromhex(
+    "d11dd01d6210d51e622c24226300633c1431d31a6231622d14226250622c14236050000b600c"
+)
+SH3_LOCATE = bytes.fromhex(
+    "44118b0de2153423890a45118b08e30835338905d2382240d3382350000be001e000000b"
+)
 
 
 def syscall_entry(rom: bytes, number: int) -> int:
@@ -99,7 +101,7 @@ def syscall_entry(rom: bytes, number: int) -> int:
     offset = table + 4 * number
     if table % 4 or not OS_START <= table <= offset <= OS_END - 4:
         raise ValueError("Native syscall table outside OS")
-    target = struct.unpack_from(">I", rom, offset)[0] - BASE
+    target = int.from_bytes(rom[offset : offset + 4], "big") - BASE
     if target % 2 or not OS_START <= target < OS_END:
         raise ValueError("Native syscall target outside OS")
     return target
@@ -112,8 +114,7 @@ def discover_sh3_abi(rom: bytes) -> NativeABI:
         grid % 4 != 0
         or entry + 0x8E > OS_END
         or sha256(rom[grid:entry]) != SH3_GRID_DIGEST
-        or sha256(rom[entry : entry + 0x30] + rom[entry + 0x42 : entry + 0x8E])
-        != SH3_PRINT_DIGEST
+        or sha256(rom[entry : entry + 0x30] + rom[entry + 0x42 : entry + 0x8E]) != SH3_PRINT_DIGEST
     ):
         raise ValueError("SH3 native grid/Print instruction sequence differs")
     draw_literal = literal_address(rom, entry + 0x66)
@@ -247,7 +248,9 @@ def native_layout(rom: bytes, abi: NativeABI, body_offset: int, base: int) -> Na
         body=body_offset,
         return_pc=abi.print_entry + (0x70 if sh3 else 0x5C if abi.legacy else 0x56),
         source_register=13 if sh3 else 11 if abi.legacy else 12,
-        grid_prefix=tuple(struct.unpack(f">{prefix_words}H", rom[abi.grid : abi.grid + 2 * prefix_words])),
+        grid_prefix=tuple(
+            struct.unpack(f">{prefix_words}H", rom[abi.grid : abi.grid + 2 * prefix_words])
+        ),
     )
 
 

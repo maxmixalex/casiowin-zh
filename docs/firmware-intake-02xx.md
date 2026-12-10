@@ -1,14 +1,21 @@
-# SH4A GII 02.xx firmware intake and localization
+# fx-9860G SH3/SH4A 02.xx firmware intake and localization
 
 ## Current scope
 
-The current scope includes Add-in-capable SH3 and SH4A monochrome 02.xx
-fx-9860G series OSes. Reduced stock fx-9750GII / Graph 35+ and 03.xx/GIII
-remain excluded. The seven previously evidenced SH4A target families below
-remain unchanged; 02.00, 02.01, 02.04, 02.06, and 02.08 on SH3 are now
-in scope. The known 02.10 sample is reduced stock firmware. Version labels
-are not admission gates. See [SH3 evidence](sh3-port-02xx.md) for new
-function-level coverage and limitations. 01.xx is not yet evaluated.
+The scope is exclusively Add-in-capable, PC-transfer-capable SH3/SH4A
+02.xx firmware of the first and second fx-9860G generations, including
+all regional variants. Track fx-9860G/SD/AU/Slim, fx-9860GII/SD/GIIs/AU PLUS
+and their regional equivalents (such as Graph 85, Graph 75 and Graph 95
+variants). Native reduced fx-9750G/Graph 35+ firmware without Add-in
+support, fx-7400G variants without PC transfer, 01.xx, and 03.xx/GIII
+are excluded. Converted devices are assessed by the installed full OS.
+Known SH3 families: 02.00, 02.01, 02.04, 02.06 and 02.08; known full SH4A
+families: 02.02, 02.03, 02.04, 02.05, 02.07, 02.09 and 02.11. The known
+02.10 sample is reduced stock firmware, not evidence that every 02.10
+build is out of scope. Version labels and archive directory names are
+not admission gates. An unknown 02.xx header remains inventory evidence,
+not an eligible release target until the original OS capabilities are
+verified. See [SH3 evidence](sh3-port-02xx.md) for separate qualification.
 
 ## Evidence and regressions
 
@@ -176,3 +183,23 @@ Reproduce with a locally obtained full ROM, retaining all outputs privately:
     host-qa/casiowin-installer undo applied/flash.bin local-qa undone
 
     PYTHONPATH=python/src:python/tests python python/tests/portable_legacy_context_integration.py --emu98 /path/to/emu98-cli --rom local-202.bin
+
+## Regional archive follow-up (2026-12-10)
+
+The following archive entries passed native and full Mini composition on
+padded disposable ROMs, with byte-exact inverse restoration. All three are
+observed SH4A, irrespective of the directory's model label. Each yielded
+638 G1N, 41 G1L, 34 raw soft-key labels, 118 Mini labels, 14 help documents,
+359 help line records, 101 auxiliary glyphs and 10 pixel labels.
+
+| Archive entry | Header | Build stamp | OS SHA-256 prefix |
+| --- | --- | --- | --- |
+| g75e/os/2.05.bin | 02.02.0000 | 2015.0207.1639 | `918360b026a1` |
+| g95_sd/os/2.09.bin | 02.09.0000 | 2015.1202.1718 | `d1497561dfeb` |
+| fx9860_g_sd/os/2.09.bin | 02.09.0000 | 2015.1204.1158 | `70f3667f451b` |
+
+The g75e/os/2.09.bin download resolved to the same file as the Graph 95 SD
+sample; do not count this as a fourth independent OS window. The archive
+is not a complete regional catalogue, and the labels do not prove the
+original device generation or factory provenance. No whole-machine boot,
+resource import or physical writer qualification is claimed by these tests.

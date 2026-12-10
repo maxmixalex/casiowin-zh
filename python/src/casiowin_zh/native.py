@@ -12,6 +12,29 @@ SUBTYPE = b"USBPower\x12\x00\x10\x00\x10\x00"
 HEADER_SIZE = 32
 COUNTS: dict[Kind, int] = {"message": 1050, "menu": 1119}
 OFFSETS: dict[Kind, int] = {"message": 0x2A82C, "menu": 0x5F650}
+# The Slim 2.00 stock message table contains BASIC token strings as well as
+# normal UI text. Its 6025 offsets are still 16-bit, not a new pointer format.
+SLIM_MESSAGE_IDENTITY = (b"GY363\0\0\0", 2, 0)
+SLIM_MESSAGE_COUNT = 6025
+
+
+def token_message_table(kind: Kind, identity: tuple[bytes, int, int], count: int) -> bool:
+    return kind == "message" and identity == SLIM_MESSAGE_IDENTITY and count == SLIM_MESSAGE_COUNT
+
+
+def string_end(data: bytes, start: int, limit: int, *, tokens: bool = False) -> int:
+    """Find a real NUL terminator, consuming audited two-byte stock tokens."""
+    if not tokens:
+        end = data.find(b"\0", start, limit)
+        return end + 1 if end >= 0 else -1
+    cursor = start
+    while cursor < limit:
+        byte = data[cursor]
+        if byte == 0:
+            return cursor + 1
+        # Stock tokens and the project's encoded Chinese glyphs occupy two bytes.
+        cursor += 2 if byte in (0x7F, 0xF7, 0xE5, 0xE6, 0xE7) else 1
+    return -1
 
 
 def sha256(data: bytes) -> str:
@@ -32,7 +55,8 @@ def read_native(
     name, major, minor, low, high = NATIVE_HEADER.unpack_from(data, start)
     if (name, major, minor, low, high) != (*identity, 0, count - 1):
         raise ValueError("Unsupported resource table")
-    if not 1 <= count <= 4096:
+    tokens = token_message_table(kind, identity, count)
+    if not 1 <= count <= 4096 and not tokens:
         raise ValueError("Invalid entry count")
     index_start = start + NATIVE_HEADER.size
     base = index_start + count * 2
@@ -50,10 +74,11 @@ def read_native(
         if base + offset != cursor or cursor >= len(data):
             raise ValueError(f"Noncanonical or invalid offset at entry {index}")
         if index == 0 or kind == "message":
-            end = data.find(b"\0", cursor, min(len(data), base + 0xFFFF))
+            end = string_end(
+                data, cursor, min(len(data), base + 0xFFFF), tokens=tokens and index != 0
+            )
             if end == -1:
                 raise ValueError(f"Missing terminator at entry {index}")
-            end += 1
         else:
             end = cursor + 24
         if end > len(data) or end > base + 0xFFFF:
@@ -66,7 +91,8 @@ def read_native(
 def pack_native(
     entries: Entries, kind: Kind, *, identity: tuple[bytes, int, int] = (b"PowerUSB", 2, 5)
 ) -> bytes:
-    if not 1 <= len(entries) <= 4096 or not entries[0]:
+    tokens = token_message_table(kind, identity, len(entries))
+    if (not 1 <= len(entries) <= 4096 and not tokens) or not entries or not entries[0]:
         raise ValueError("Invalid resource table")
     offsets = bytearray()
     pool = bytearray()
@@ -75,7 +101,7 @@ def pack_native(
             offsets.extend(b"\xff\xff")
             continue
         if index == 0 or kind == "message":
-            if not entry.endswith(b"\0") or b"\0" in entry[:-1]:
+            if string_end(entry, 0, len(entry), tokens=tokens and index != 0) != len(entry):
                 raise ValueError(f"Invalid string at entry {index}")
         elif len(entry) != 24:
             raise ValueError(f"Invalid bitmap at entry {index}")

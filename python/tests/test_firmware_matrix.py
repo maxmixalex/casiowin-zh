@@ -57,8 +57,13 @@ class FirmwareMatrixTest(unittest.TestCase):
             self.assertFalse(report["virtual_build_passed"])
             self.assertFalse(report["installable"])
             self.assertIn("components", report)
-        with self.assertRaisesRegex(ValueError, "in-scope"):
-            inspect_firmware(fixture(SH4_ENTRY, b"03.02.0000"))
+        for version in (b"01.03.0000", b"03.02.0000"):
+            with self.assertRaisesRegex(ValueError, "in-scope"):
+                inspect_firmware(fixture(SH4_ENTRY, version))
+        for version in (b"02.10.0000", b"02.12.0000"):
+            report = inspect_firmware(fixture(SH4_ENTRY, version))
+            self.assertEqual(report["header_version"], version.decode("ascii"))
+            self.assertFalse(report["installable"])
 
     def test_combined_gate(self) -> None:
         with (
@@ -68,6 +73,19 @@ class FirmwareMatrixTest(unittest.TestCase):
             result = inspect_firmware(fixture(SH4_ENTRY), compile_virtual=True)
             self.assertFalse(result["virtual_build_passed"])
             compiler.assert_not_called()
+
+    def test_observed_future_02xx_is_not_dropped(self) -> None:
+        row: dict[str, object] = {
+            "startup_family": "observed-sh4a",
+            "header_version": "02.12.0000",
+            "os_sha256": "new-build",
+        }
+        report = summarize([row])
+        counts = report["header_family_counts"]
+        self.assertIsInstance(counts, dict)
+        assert isinstance(counts, dict)
+        self.assertEqual(counts["02.12"], 1)
+        self.assertFalse(report["release_qualified"])
 
     def test_resource_evidence(self) -> None:
         result = source_coverage(
@@ -90,7 +108,19 @@ class FirmwareMatrixTest(unittest.TestCase):
         self.assertIsInstance(report["unobserved_headers"], list)
         self.assertEqual(
             report["unobserved_headers"],
-            ["02.00", "02.01", "02.03", "02.04", "02.05", "02.06", "02.07", "02.08", "02.09", "02.10", "02.11"],
+            [
+                "02.00",
+                "02.01",
+                "02.03",
+                "02.04",
+                "02.05",
+                "02.06",
+                "02.07",
+                "02.08",
+                "02.09",
+                "02.10",
+                "02.11",
+            ],
         )
         self.assertEqual(report["menu_resource_profile_counts"], {"casio-menu-0205": 1})
         self.assertEqual(

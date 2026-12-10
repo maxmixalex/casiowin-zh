@@ -1,6 +1,6 @@
 # CASIOWIN zh-CN
 
-Simplified Chinese localization for CASIOWIN on monochrome SH4A graphing calculators.
+Simplified Chinese localization for SH3/SH4A CASIOWIN 02.xx on the first two generations of monochrome fx-9860G calculators.
 
 [简体中文](README.zh-CN.md)
 
@@ -15,15 +15,18 @@ No input method, BASIC encoding extension or emulator is bundled.
 
 **SDK installer candidate, not a hardware release.** The optional `ZHINST.G1A` restores the Chinese install/removal workflow. The default `ZHCHK.G1A` remains read-only. Writing tests run only on disposable Emu98 flash images; emulator results do not establish physical-device safety. Never flash generated virtual images onto hardware.
 
-### Portable SuperH GII localization
+### Portable fx-9860G localization (generations I and II)
 
-The target is the full Add-in-capable fx-9860G series OS, including SH3 and
-SH4A 02.xx. Stock reduced fx-9750GII / Graph 35+ firmware without Add-in
-support and 03.xx/GIII are outside scope. Existing converted machines are
-judged by the actual OS. SH3 02.00, 02.01, 02.04 and 02.08 have native body,
-main-menu and special soft-key function-level evidence; 02.06 needs a sample.
-Slim has a distinct message resource layout and remains unported. Initial
-01.xx firmware has not been evaluated. See [SH3 evidence](docs/sh3-port-02xx.md).
+The scope is exclusively 02.xx on SH3 and SH4A, including all regional ROM
+variants of the first two fx-9860G generations with Add-in support and PC
+transfer. This includes SD, AU, Slim and their regional equivalents.
+Native reduced fx-9750G/Graph 35+ OSes without Add-in support, fx-7400G
+variants without PC transfer, 01.xx and 03.xx/GIII are excluded. A machine
+already running a full compatible OS is judged by that OS, not its case label.
+SH3 02.00, 02.01, 02.04 and 02.08 have native body, main-menu and special
+soft-key function-level evidence, including Slim 02.00; 02.06 needs a sample.
+See [SH3 evidence](docs/sh3-port-02xx.md) for the separate context, Mini and
+whole-machine qualification gaps.
 
 The portable virtual-image compiler uses verified local instructions,
 resource signatures and allocation checks rather than a complete OS

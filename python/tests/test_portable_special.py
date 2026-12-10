@@ -13,7 +13,17 @@ from casiowin_zh.portable_grid_mini import (
     build_grid_mini_experiment,
     discover_grid_mini,
 )
-from casiowin_zh.portable_raw_menu import build_raw_menu_experiment, resolve_sources
+from casiowin_zh.portable_raw_menu import (
+    LEGACY_PREFIX,
+    LEGACY_SUFFIX,
+    RawMenuABI,
+    build_raw_menu_experiment,
+    discover_raw_menu,
+    raw_menu_jump,
+    resolve_sources,
+)
+from casiowin_zh.portable_renderer import read_literal
+from casiowin_zh.renderer import BASE
 
 
 class PortableSpecialTest(unittest.TestCase):
@@ -30,6 +40,29 @@ class PortableSpecialTest(unittest.TestCase):
         rom[OS_START + 3] ^= 1
         with self.assertRaisesRegex(ValueError, "Missing"):
             resolve_sources(bytes(rom), {7: digest})
+
+    def test_legacy_raw_menu_jump_both_alignments(self) -> None:
+        for hook, size in ((0x68000, 12), (0x68002, 10)):
+            with self.subTest(hook=hook):
+                rom = bytearray(ROM_SIZE)
+                start = hook - len(LEGACY_PREFIX) + 2
+                literal = hook + 2
+                rom[start:literal] = LEGACY_PREFIX
+                rom[literal : literal + 2] = b"\xd2\x31"
+                end = literal + 2 + len(LEGACY_SUFFIX)
+                rom[literal + 2 : end] = LEGACY_SUFFIX
+                address = ((literal + 4) & ~3) + 0x31 * 4
+                rom[address : address + 4] = (0x8800EF08).to_bytes(4, "big")
+                abi = discover_raw_menu(bytes(rom))
+                self.assertEqual(abi, RawMenuABI(hook, 0x8800EF08, True))
+                self.assertEqual(abi.size, 12)  # continuation is independent of jump size
+                jump = raw_menu_jump(abi, 0x223100)
+                self.assertEqual(len(jump), size)
+                self.assertEqual(jump[2:6], b"\x42\x2b\x00\x09")
+                rom[hook : hook + len(jump)] = jump
+                self.assertEqual(read_literal(bytes(rom), hook), BASE + 0x223100)
+        with self.assertRaisesRegex(ValueError, "exceeds displaced"):
+            raw_menu_jump(RawMenuABI(0x68000, 0x8800EF08, False), 0x223100)
 
     def test_grid_entry_requires_unique_complete_shape(self) -> None:
         rom = bytearray(ROM_SIZE)

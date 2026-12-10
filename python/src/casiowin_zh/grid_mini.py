@@ -23,6 +23,7 @@ GRID_MINI_STOCK = 0x2258E0
 GRID_MINI_TABLE_LIMIT = 0x200
 GRID_BOUND_CODE = 0x225F20
 GRID_BOUND_LIMIT = 0xE0
+SH3_BOUND_LIMIT = 0x240
 LOWER_BOUND_CALLER = 0x80136AA0
 UPPER_BOUND_CALLER = 0x80136ACA
 BOUND_PREFIXES = (b"LOWER=\0", b"UPPER=\0")
@@ -401,4 +402,132 @@ def grid_bound_code(
     code = a.finish()
     if len(code) > GRID_BOUND_LIMIT:
         raise ValueError(f"Grid-bound renderer exceeds its slot: {len(code)}")
+    return code
+
+
+def sh3_grid_bound_code(
+    sites: tuple[tuple[int, int, int], ...],
+    labels: tuple[int, int],
+    *,
+    native: NativeLayout,
+    layout: GridMiniLayout,
+) -> bytes:
+    """Overlay only the proven stock prefix, leaving the equals and value intact.
+
+    Exact native PR, coordinates, mode and caller-stack pointer are required.
+    The original call executes first, and its return value and source buffer
+    are preserved. The two Chinese glyphs occupy 16 of the 22/20 stock pixels.
+    """
+    if not layout.sh3 or len(sites) != 6 or len({row[0] for row in sites}) != 6:
+        raise ValueError("Invalid SH3 integral caller inventory")
+    a = Assembler(BASE + layout.bound)
+    emit, literal, branch, label = a.op, a.lit, a.branch, a.label
+    emit(0x022A)  # sts pr,r2
+    for i, (caller, _, _) in enumerate(sites):
+        literal(0, caller)
+        emit(0x3200)
+        branch("bt", f"site_{i}")
+    label("stock")
+    literal(0, BASE + layout.code)
+    emit(0x402B)
+    emit(0x0009)
+    for i, (_, x, offset) in enumerate(sites):
+        if x not in (1, 17) or offset not in (12, 76, 268):
+            raise ValueError("Invalid SH3 integral field layout")
+        label(f"site_{i}")
+        literal(1, offset)
+        emit(0x31FC)  # add sp,r1
+        emit(0x3160)  # cmp/eq r6,r1
+        branch("bf", "stock")
+        emit(0x6043)
+        emit(0x8800 | x)
+        branch("bf", "stock")
+        branch("bra", "field")
+        emit(0x0009)
+    label("field")
+    emit(0x6053)
+    emit(0x8807)
+    branch("bf", "stock")
+    emit(0x6073)
+    emit(0x8820)
+    branch("bf", "stock")
+    emit(0x6163)
+    emit(0x6043)
+    emit(0x8801)
+    branch("bf", "upper")
+    for byte in BOUND_PREFIXES[0][:-1]:
+        emit(0x6014)
+        emit(0x8800 | byte)
+        branch("bf", "stock")
+    branch("bra", "guard")
+    emit(0x0009)
+    label("upper")
+    for byte in BOUND_PREFIXES[1][:-1]:
+        emit(0x6014)
+        emit(0x8800 | byte)
+        branch("bf", "stock")
+    label("guard")
+    emit(0x4F22)
+    literal(0, BASE + layout.support)
+    emit(0x400B)
+    emit(0x0009)
+    emit(0x4F26)
+    emit(0x2008)
+    branch("bt", "stock")
+    for n in range(8, 12):
+        emit(0x2F06 | n << 4)
+    emit(0x4F22)
+    emit(0x6843)  # x in native grid cells
+    literal(0, BASE + layout.stock)
+    emit(0x400B)
+    emit(0x0009)
+    emit(0x6903)  # original return
+    emit(0x6083)
+    emit(0x8801)
+    branch("bf", "upper_field")
+    literal(10, native.vram + 49 * 16)
+    literal(11, labels[0])
+    emit(0xE203)  # preserve low 2 bits after 22-column prefix
+    branch("bra", "clear")
+    emit(0xE800)
+    label("upper_field")
+    literal(10, native.vram + 49 * 16 + 8)
+    literal(11, labels[1])
+    emit(0xE20F)  # preserve low 4 bits after 20-column prefix
+    emit(0xE840)
+    label("clear")
+    emit(0xE307)
+    label("clear_row")
+    emit(0xE000)
+    emit(0x2A00)  # clear first byte (VRAM need not be halfword aligned)
+    emit(0x80A1)  # mov.b r0,@(1,r10)
+    emit(0x84A2)  # mov.b @(2,r10),r0
+    emit(0x2029)  # and r2,r0
+    emit(0x80A2)
+    emit(0x7A10)
+    emit(0x4310)
+    branch("bf", "clear_row")
+    # Native Print clears the eighth spacing row too. Preserve that row
+    # exactly: it belongs to the adjacent graph/result line, not this label.
+    for offset in range(3):
+        emit(0x84A0 | offset)
+        emit(0x2F06)
+    emit(0x6483)
+    emit(0xE531)
+    emit(0x66B3)
+    literal(0, native.print_entry)
+    emit(0x400B)
+    emit(0xE700)
+    for offset in reversed(range(3)):
+        emit(0x60F6)
+        emit(0x80A0 | offset)
+    emit(0x6093)
+    emit(0x4F26)
+    for n in reversed(range(8, 12)):
+        emit(0x60F6 | n << 8)
+    emit(0x000B)
+    emit(0x0009)
+    code = a.finish()
+    if len(code) > SH3_BOUND_LIMIT:
+        raise ValueError("SH3 integral renderer exceeds its slot")
     return code

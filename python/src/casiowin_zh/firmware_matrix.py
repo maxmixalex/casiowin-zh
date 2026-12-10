@@ -191,6 +191,8 @@ def inspect_firmware(
                 "mini_fixed_labels": mini.fixed_mini_labels,
                 "mini_preview_sensor_selectors": mini.preview_sensor_selectors,
                 "mini_preview_time_units": mini.preview_interval_units,
+                "integral_bounds": bool(mini.integral_bound_sites),
+                "integral_bound_sites": mini.integral_bound_sites,
                 "mini_labels": mini.labels,
                 "help_documents": mini.documents,
                 "help_lines": mini.lines,
@@ -212,6 +214,7 @@ def inspect_firmware(
                 "fixed_context_coordinate_rules": grid.context.fixed_rules,
                 "grid_mini": grid.labels,
                 "integral_bounds": grid.bounds,
+                "integral_bound_sites": grid.bound_sites,
                 "pixel_labels": grid.context.pixel_labels,
                 "legacy_context_rules": grid.context.legacy_rules,
             }

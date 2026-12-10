@@ -213,3 +213,38 @@ these SH3 samples, but the integral-bound hook is not implemented or qualified
 at this checkpoint. Other dynamic context, whole-machine boot/import and
 physical Flash qualification remain open. No scope expansion or emulator
 source changes.
+
+## Native integral-bound display (2026-12-10)
+
+The three SH3 integral-field drawing routes each provide a lower/upper
+pair. All eight archived OS builds share the reviewed instruction spans,
+but the three caller stack buffers differ (SP+76, SP+268 and SP+12). The
+compiler checks the original drawing targets, source literal strings,
+frame allocation and variable buffer offset separately from the local
+instruction digests. An unknown layout retains the native bounds without
+disabling the independent graph/status Mini labels. The matrix reports
+`integral_bound_sites` for both the grid and complete Mini stages.
+
+The SH3 GridMini wrapper uses exact native PR, source-buffer identity,
+coordinates (1 or 17, row 7), mode 0x20 and the complete `LOWER=` or
+`UPPER=` prefix. After the original draw it replaces only the 22/20-pixel
+English word with the shared two-character Chinese glyphs at y=49..55.
+The equals sign, numeric suffix, original return column, input buffer,
+callee-save registers and all other display pixels are retained. In
+particular the native full-size Print call clears an eighth spacing row;
+the wrapper saves and restores those three bytes so row 56 is unchanged.
+
+`tools/sh3-bounds-integration.py` tests every site with six seeded values
+(including negative, fractional and exponent-form text) after executing
+the original 16-cell padding formatter. The actual native argument loads,
+JSR and delay slot execute before the patched entry. Per sample: 12
+formatter cases, 36 translated fields, 42 negative cases, 204 CPU runs,
+4,032 glyph pixels and 289,620 outside-field pixel checks (including
+10,836 equals/value-region checks). Across eight builds: 288 translated
+fields, 336 fallback cases, 1,632 CPU runs, 32,256 glyph pixels and
+2,316,960 unchanged outside-field pixels. All complete Mini compositions
+reverse byte-for-byte. These tests seed formatted values; they do not run
+the graph application's integral computation, native key dispatcher, or
+full system boot. No physical-device qualification is implied.
+
+    PYTHONPATH=python/src python tools/sh3-bounds-integration.py --harness /tmp/sh3-render local.bin

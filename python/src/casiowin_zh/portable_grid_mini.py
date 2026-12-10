@@ -2,6 +2,7 @@
 """Portable graph/status miniature labels; virtual-image experiment only."""
 
 import struct
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from itertools import pairwise
 from pathlib import Path
@@ -17,6 +18,7 @@ from casiowin_zh.grid_mini import (
     GRID_RECORD,
     GRID_SITES,
     LOWER_BOUND_CALLER,
+    SH3_BOUND_LIMIT,
     STAT_CALLER,
     UPPER_BOUND_CALLER,
     GridMiniLayout,
@@ -24,6 +26,7 @@ from casiowin_zh.grid_mini import (
     grid_bound_code,
     grid_mini_code,
     grid_mini_support,
+    sh3_grid_bound_code,
 )
 from casiowin_zh.native import HEADER_SIZE, sha256
 from casiowin_zh.portable_context import ContextExperiment, aligned, build_context_experiment
@@ -80,6 +83,80 @@ def discover_sh3_grid_mini(rom: bytes, abi: NativeABI) -> tuple[int, dict[int, i
     return entry, {GRAPH_CALLER: BASE + graph + 12, STAT_CALLER: BASE + stat + 26}
 
 
+# Three independently audited original integral-field callers. The instruction
+# digests omit relocated literal pools; the actual source pointers and native
+# drawing targets are checked below. Offsets refer to the original caller SP.
+SH3_BOUND_ROUTES = (
+    (
+        "2fe62fd62fc66d4390432fb62fa62f962f864f223f0c",
+        (
+            (0, 0x8E, "e13b48ee94a992101d53b4d91012087324c00785728117d0a4d12f0a4de2b6de"),
+            (0xB4, 0x1CC, "863351506bdcec11480b4dde053667458dfd7e6101b1bca177fbd45e7416af9f"),
+        ),
+        0x12C,
+        76,
+        (0x154, 0x19C),
+        (0x180, 0x1C8),
+    ),
+    (
+        "2fe66e43d31c2fd62fc62fb62fa6eb00902d2f962f864f223f0c",
+        (
+            (0, 0x76, "610eb7bae35012cf5a34a0b60161859c967d38724edd213c47b44885c0798452"),
+            (0x1C2, 0x290, "2ec33ccbaaa4898e8c5159796ac55914b01c4cc7441b61f2692cf849d26cff3b"),
+            (0x2C4, 0x33A, "e7682a076e7523a5a9490d477d3acdc99abcd080aa396b8bf60d446c4696cd6a"),
+        ),
+        0x1C2,
+        268,
+        (0x2C4, 0x30C),
+        (0x2F2, 0x33A),
+    ),
+    (
+        "2fe62fd62fc62fb62fa62f964f227fd0d22c6ef3d32c61f31f527e0c",
+        ((0, 0x80, "1e174181cd5913cd06eb6ee116b1b44aff20d56b4d55547013a5c1f6fa5e3b03"),),
+        0x4C,
+        12,
+        (0x28, 0x58),
+        (0x58, 0x80),
+    ),
+)
+
+
+def discover_sh3_bounds(rom: bytes, entry: int) -> tuple[tuple[int, int, int], ...]:
+    """Return native (caller, x, stack-buffer offset) for the six proven sites."""
+    sites: list[tuple[int, int, int]] = []
+    for prefix, ranges, target, stack_offset, sources, callers in SH3_BOUND_ROUTES:
+        start = locate(rom, bytes.fromhex(prefix))
+        if any(sha256(rom[start + lo : start + hi]) != digest for lo, hi, digest in ranges):
+            raise ValueError("Unverified SH3 integral caller instructions")
+        if read_literal(rom, start + target) != BASE + entry:
+            raise ValueError("Unverified SH3 integral drawing target")
+        # These literal halfwords are outside the hashed instruction spans.
+        # Verify the two variable frame allocations as well as the R9 buffer
+        # offset. The third frame allocation and R14 offset are immediate.
+        checks = {76: ((8, -312),), 268: ((0x10, -1424), (0x1C8, 268)), 12: ()}
+        for relative, expected in checks[stack_offset]:
+            pc = start + relative
+            op = int.from_bytes(rom[pc : pc + 2], "big")
+            address = pc + 4 + 2 * (op & 255)
+            if (
+                op >> 12 != 9
+                or not OS_START <= address <= OS_END - 2
+                or int.from_bytes(rom[address : address + 2], "big", signed=True) != expected
+            ):
+                raise ValueError("Unverified SH3 integral stack offset or frame")
+        for source, caller, text, x in zip(sources, callers, BOUND_PREFIXES, (1, 17), strict=True):
+            address = read_literal(rom, start + source) - BASE
+            if (
+                not OS_START <= address <= OS_END - len(text)
+                or rom[address : address + len(text)] != text
+            ):
+                raise ValueError("Unverified SH3 integral source label")
+            sites.append((BASE + start + caller, x, stack_offset))
+    if len({caller for caller, _, _ in sites}) != 6:
+        raise ValueError("Ambiguous SH3 integral caller")
+    return tuple(sites)
+
+
 def sh3_return_column(source: bytes, x: int) -> int:
     """Exact return of the 19 audited native Mini labels (variable font advance)."""
     return x + len(source) - 1 + int(source in (b" MIN\0", b"SYMMETRY\0"))
@@ -91,6 +168,7 @@ class GridMiniExperiment:
     labels: int
     bounds: bool
     missing: tuple[int, ...]
+    bound_sites: int = 0
 
 
 def discover_grid_mini(rom: bytes, legacy: bool) -> int:
@@ -107,14 +185,22 @@ def build_grid_mini_experiment(
     context = build_context_experiment(rom, locale) if context is None else context
     result = context.render
     sh3 = result.abi.architecture == "sh3"
+    bound_sites: tuple[tuple[int, int, int], ...] = ()
     if sh3:
         entry, callers = discover_sh3_grid_mini(rom, result.abi)
+        # Independent graph/status labels remain usable on unfamiliar callers.
+        with suppress(ValueError):
+            bound_sites = discover_sh3_bounds(rom, entry)
     else:
         entry = discover_grid_mini(rom, result.abi.legacy)
         callers = bind_context(rom, load_anchors(SITES))
     if GRAPH_CALLER not in callers:
         raise ValueError("Graph miniature-label caller not located")
-    bounds = LOWER_BOUND_CALLER in callers and UPPER_BOUND_CALLER in callers
+    bounds = (
+        bool(bound_sites)
+        if sh3
+        else LOWER_BOUND_CALLER in callers and UPPER_BOUND_CALLER in callers
+    )
     if not bounds:
         callers.pop(LOWER_BOUND_CALLER, None)
         callers.pop(UPPER_BOUND_CALLER, None)
@@ -151,7 +237,7 @@ def build_grid_mini_experiment(
     if bounds:
         bound_data = (
             *BOUND_PREFIXES,
-            *(encode_text(t, glyphs, context=True) for t in BOUND_LABELS),
+            *(encode_text(t.rstrip() if sh3 else t, glyphs, context=True) for t in BOUND_LABELS),
         )
         for data in bound_data:
             pos = pool.find(data, 1)
@@ -165,7 +251,7 @@ def build_grid_mini_experiment(
     code_at = aligned(table_at + len(table))
     support_at = code_at + 0x100
     bound_at = support_at + 0xC0
-    new_end = bound_at + (0xE0 if bounds else 0)
+    new_end = bound_at + ((SH3_BOUND_LIMIT if sh3 else 0xE0) if bounds else 0)
     if new_end > (context.context_base & ~0xFFFF) + 0x10000:
         raise ValueError("Grid-mini expansion would cross its virtual sector")
     if any(value != 255 for value in rom[end:new_end]):
@@ -198,7 +284,7 @@ def build_grid_mini_experiment(
     if len(painter) > 0x400:
         raise ValueError("Expanded pixel painter exceeds its slot")
     jump = Assembler(BASE + entry)
-    jump.lit(0, BASE + code_at)
+    jump.lit(0, BASE + (bound_at if bound_sites else code_at))
     jump.op(0x402B)
     jump.op(0x0009)
     hook = jump.finish()
@@ -212,7 +298,11 @@ def build_grid_mini_experiment(
         code_at: grid_mini_code(BASE + table_at, layout=layout),
         support_at: grid_mini_support(length, native=native, layout=layout),
     }
-    if bounds:
+    if bound_sites:
+        patches[bound_at] = sh3_grid_bound_code(
+            bound_sites, (labels[2], labels[3]), native=native, layout=layout
+        )
+    elif bounds:
         patches[bound_at] = grid_bound_code(
             (labels[0], labels[1]), (labels[2], labels[3]), layout=layout
         )
@@ -246,5 +336,13 @@ def build_grid_mini_experiment(
         context_bytes=new_end - context.context_base,
     )
     expected = {GRAPH_CALLER, STAT_CALLER, LOWER_BOUND_CALLER, UPPER_BOUND_CALLER}
-    missing = tuple(sorted(expected - callers.keys()))
-    return GridMiniExperiment(updated, len(rows), bounds, missing)
+    missing = tuple(
+        sorted(
+            expected
+            - callers.keys()
+            - ({LOWER_BOUND_CALLER, UPPER_BOUND_CALLER} if bound_sites else set())
+        )
+    )
+    return GridMiniExperiment(
+        updated, len(rows), bounds, missing, len(bound_sites) if sh3 else 2 if bounds else 0
+    )

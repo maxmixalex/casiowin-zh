@@ -14,7 +14,6 @@ using namespace emu98;
 namespace {
 constexpr u32 ram_base = 0x88000000;
 constexpr u32 ram_end = ram_base + 0x40000;
-constexpr u32 stack = ram_end - 0x100;
 constexpr u32 returned = 0xdead0000;
 
 struct FlatPort {
@@ -81,9 +80,12 @@ int main(int argc, char** argv) {
                              kind == "mini-preview-ram";
         const bool interval = kind == "mini-interval" || kind == "mini-interval-ram";
         const bool interval_format = kind == "interval-format";
+        const bool integral_site = kind == "mini-integral-site";
+        const bool integral = integral_site || kind == "mini-integral" || kind == "mini-integral-ram";
+        const u32 stack = ram_end - (integral ? 0x400 : 0x100);
         std::array<u8, 24> interval_before{};
         u32 interval_buffer = 0;
-        const bool mini = interval || kind == "mini-grid" || kind == "mini-pixel" ||
+        const bool mini = interval || integral || kind == "mini-grid" || kind == "mini-pixel" ||
                           kind == "mini-pixel-ram" || preview;
         const bool help = kind == "help-view";
         const bool sensor_name = kind == "sensor-name" || kind == "sensor-copy";
@@ -164,6 +166,32 @@ int main(int argc, char** argv) {
             cpu.r[5] = cells & 255;
             cpu.r[6] = source;
             cpu.r[7] = mode;
+            if (integral) {
+                if (argc != 14 || (n(13) != 12 && n(13) != 76 && n(13) != 268))
+                    throw Fault("integral fixture needs an audited buffer offset");
+                const u32 buffer = kind == "mini-integral-ram" ? sensor_out : stack + n(13);
+                unsigned len = 0;
+                while (len < 24 && bus.read(source + len, 1)) {
+                    bus.write(buffer + len, 1, bus.read(source + len, 1));
+                    ++len;
+                }
+                if (len == 24)
+                    throw Fault("unterminated integral text");
+                bus.write(buffer + len, 1, 0);
+                cpu.r[6] = buffer;
+                interval_buffer = buffer;
+                std::copy_n(bus.ram.begin() + buffer - ram_base, interval_before.size(),
+                            interval_before.begin());
+                if (integral_site) {
+                    // Run the actual five native argument-load/JSR instructions.
+                    // The only seeded live registers are the native buffer and target.
+                    cpu.pc = stop - 10;
+                    cpu.pr = returned;
+                    cpu.r[n(13) == 268 ? 9 : 14] = buffer;
+                    cpu.r[n(13) == 12 ? 9 : 8] = entry;
+                    std::fill_n(cpu.r.begin() + 4, 4, 0u);
+                }
+            }
             if (interval) {
                 if (argc != 14 || (n(13) != 28 && n(13) != 52))
                     throw Fault("interval fixture needs an audited buffer offset");
@@ -250,9 +278,9 @@ int main(int argc, char** argv) {
                 if (cpu.r[i] != saved[unsigned(i - 8)])
                     throw Fault("callee register clobbered");
         }
-        if (interval && !std::equal(interval_before.begin(), interval_before.end(),
+        if ((interval || integral) && !std::equal(interval_before.begin(), interval_before.end(),
                                      bus.ram.begin() + interval_buffer - ram_base))
-            throw Fault("interval source buffer modified");
+            throw Fault("dynamic source buffer modified");
         std::ofstream out(argv[12], std::ios::binary);
         if (sensor_name || interval_format) {
             out.write(reinterpret_cast<const char*>(bus.ram.data() + sensor_out - ram_base), 64);

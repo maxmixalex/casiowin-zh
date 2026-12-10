@@ -645,6 +645,7 @@ class MiniExperiment:
     fixed_mini_labels: int = 0
     preview_sensor_selectors: int = 0
     preview_interval_units: int = 0
+    integral_bound_sites: int = 0
 
 
 def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
@@ -747,4 +748,5 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
         len(selection.labels) if mini.sh3 else 0,
         len(selection.sh3_sensors),
         len(SH3_INTERVAL_UNITS) if mini.sh3 and mini.interval_formatter else 0,
+        grid.bound_sites,
     )

@@ -18,6 +18,11 @@ from casiowin_zh.catalog import (
 from casiowin_zh.firmware_matrix import inspect_firmware
 from casiowin_zh.mini import MINI_LABEL_SITES
 from casiowin_zh.native import sha256
+from casiowin_zh.portable_grid_mini import (
+    SH3_BOUND_ROUTES,
+    discover_sh3_bounds,
+    discover_sh3_grid_mini,
+)
 from casiowin_zh.portable_mini import (
     build_mini_experiment,
     discover_layout,
@@ -28,6 +33,7 @@ from casiowin_zh.portable_mini import (
     select_sources,
     source_offsets,
 )
+from casiowin_zh.portable_renderer import locate
 
 
 class PortableMiniTest(unittest.TestCase):
@@ -145,6 +151,7 @@ class PortableMiniTest(unittest.TestCase):
         )
         self.assertEqual(result.legacy_documents, 5)
         self.assertEqual(result.preview_interval_units, 6)
+        self.assertEqual(result.integral_bound_sites, 6)
         self.assertEqual((result.fixed_mini_labels, result.preview_sensor_selectors), (11, 59))
         self.assertEqual(result.render.image[:OS_START], rom[:OS_START])
         self.assertEqual(result.render.image[OS_END:], rom[OS_END:])
@@ -163,6 +170,23 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["mini_labels_scope"], "fixed-and-preview")
         self.assertEqual(combined["help_documents"], 14)
         self.assertEqual(combined["mini_preview_time_units"], 6)
+        self.assertTrue(combined["integral_bounds"])
+        self.assertEqual(combined["integral_bound_sites"], 6)
+        entry, _ = discover_sh3_grid_mini(rom, result.render.abi)
+        bounds = discover_sh3_bounds(rom, entry)
+        self.assertEqual({offset for _, _, offset in bounds}, {12, 76, 268})
+        damaged = bytearray(rom)
+        damaged[bounds[0][0] - 0x80000000 - 2] ^= 1
+        with self.assertRaisesRegex(ValueError, "Unverified SH3 integral caller"):
+            discover_sh3_bounds(bytes(damaged), entry)
+        # The stack offset is a literal outside the verified code span.
+        start = locate(rom, bytes.fromhex(SH3_BOUND_ROUTES[1][0]))
+        pc = start + 0x1C8
+        address = pc + 4 + 2 * rom[pc + 1]
+        damaged = bytearray(rom)
+        damaged[address + 1] ^= 1
+        with self.assertRaisesRegex(ValueError, "Unverified SH3 integral stack"):
+            discover_sh3_bounds(bytes(damaged), entry)
         preview = discover_sh3_preview(rom, layout.entry)
         assert preview is not None
         preview_start, _ = preview

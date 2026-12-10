@@ -15,6 +15,7 @@ from casiowin_zh.architecture import startup_family
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START, ROM_SIZE
 from casiowin_zh.catalog import TARGET, load_int_list, load_menus, load_object
 from casiowin_zh.native import Entries, Kind, sha256
+from casiowin_zh.portable_context import build_context_experiment
 from casiowin_zh.portable_grid_mini import build_grid_mini_experiment
 from casiowin_zh.portable_messages import compile_messages
 from casiowin_zh.portable_mini import build_mini_experiment
@@ -76,6 +77,7 @@ def inspect_firmware(
     compile_virtual: bool = False,
     compile_mini: bool = False,
     compile_native: bool = False,
+    compile_context: bool = False,
 ) -> dict[str, object]:
     rom, representation = os_window(data)
     header = rom[OS_START + 0x20 : OS_START + 0x2A]
@@ -147,7 +149,7 @@ def inspect_firmware(
     except ValueError as exc:
         components["native_abi"] = {"error": str(exc)}
         resources_ok = False
-    if not (compile_virtual or compile_mini or compile_native):
+    if not (compile_virtual or compile_mini or compile_native or compile_context):
         return report
     if not resources_ok:
         components["combined"] = {"error": "A prerequisite component failed"}
@@ -161,6 +163,19 @@ def inspect_firmware(
             native = build_native_experiment(data)
             result = native.render
             details = {"stage": "native-body-menu-raw", "raw_menu": native.translated}
+        elif compile_context:
+            ctx = build_context_experiment(data)
+            raw = build_raw_menu_experiment(data, context=ctx)
+            result = raw.render
+            details = {
+                "stage": "native-body-menu-raw-context",
+                "context_rules": ctx.mapped_rules,
+                "context_total": ctx.total_rules,
+                "legacy_context_rules": ctx.legacy_rules,
+                "fixed_context_sites": ctx.fixed_sites,
+                "fixed_context_coordinate_rules": ctx.fixed_rules,
+                "raw_menu": raw.translated,
+            }
         elif compile_mini:
             mini = build_mini_experiment(data)
             result = mini.render
@@ -181,6 +196,9 @@ def inspect_firmware(
                 "context_rules": grid.context.mapped_rules,
                 "context_total": grid.context.total_rules,
                 "raw_menu": raw.translated,
+                "stage": "native-body-menu-raw-context-grid-mini",
+                "fixed_context_sites": grid.context.fixed_sites,
+                "fixed_context_coordinate_rules": grid.context.fixed_rules,
                 "grid_mini": grid.labels,
                 "integral_bounds": grid.bounds,
                 "pixel_labels": grid.context.pixel_labels,
@@ -268,6 +286,7 @@ def main() -> int:
     modes.add_argument("--compile-virtual", action="store_true")
     modes.add_argument("--compile-mini", action="store_true")
     modes.add_argument("--compile-native", action="store_true")
+    modes.add_argument("--compile-context", action="store_true")
     args = parser.parse_args()
     reference = args.reference.read_bytes() if args.reference else None
     rows = []
@@ -279,6 +298,7 @@ def main() -> int:
                 compile_virtual=args.compile_virtual,
                 compile_mini=args.compile_mini,
                 compile_native=args.compile_native,
+                compile_context=args.compile_context,
             )
         except (OSError, ValueError) as exc:
             row = {"error": str(exc)}
@@ -287,7 +307,7 @@ def main() -> int:
     return int(
         any("error" in row for row in rows)
         or (
-            (args.compile_virtual or args.compile_mini or args.compile_native)
+            (args.compile_virtual or args.compile_mini or args.compile_native or args.compile_context)
             and any(not row.get("virtual_build_passed") for row in rows)
         )
     )

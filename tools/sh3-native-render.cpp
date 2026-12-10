@@ -3,6 +3,7 @@
 #include "emu98/cpu.hpp"
 
 #include <algorithm>
+#include <array>
 #include <fstream>
 #include <iostream>
 #include <string_view>
@@ -74,9 +75,16 @@ int main(int argc, char** argv) {
         bus.rom = load(argv[2]);
         const u32 entry = n(3), stop = n(4), active = n(5), table = n(6), cursor = n(7),
                   vram = n(8), source = n(9), mode = n(10), cells = n(11);
+        const bool site = kind == "context-site";
+        const bool context = site || kind == "context-grid" || kind == "context-ram";
+        const bool mini = kind == "mini-grid";
+        const u32 column = context ? cells >> 8 : 0;
+        const u32 bound = context ? cells & 255 : cells;
+        if (context && (column > 20 || bound > 21 || cursor == 0))
+            throw Fault("invalid context fixture coordinates");
         bus.write(active, 4, table);
         if (cursor) {
-            bus.write(cursor, 1, 0);
+            bus.write(cursor, 1, column);
             bus.write(cursor + 1, 1, 2);
             bus.write(cursor + 2, 2, 0);
             bus.write(cursor + 4, 1, 0);
@@ -88,11 +96,37 @@ int main(int argc, char** argv) {
         CpuPipeline pipeline;
         cpu.sr = MD;
         cpu.pc = entry;
-        cpu.pr = returned;
+        cpu.pr = (context && !site) || mini ? stop : returned;
         cpu.r[15] = stack;
         for (int i = 8; i <= 14; ++i)
             cpu.r[i] = 0x12345000u + unsigned(i);
-        if (kind == "grid") {
+        if (site) {
+            // Execute the actual native argument loads, JSR and delay slot.
+        } else if (context) {
+            cpu.r[4] = mode;
+            cpu.r[5] = source;
+            cpu.r[6] = bound;
+            if (kind == "context-ram") {
+                constexpr u32 copy = ram_end - 0x2000;
+                cpu.r[5] = copy;
+                bool terminated = false;
+                for (unsigned i = 0; i < 22; ++i) {
+                    const u32 value = bus.read(source + i, 1);
+                    bus.write(copy + i, 1, value);
+                    if (value == 0) {
+                        terminated = true;
+                        break;
+                    }
+                }
+                if (!terminated)
+                    throw Fault("unterminated fixture source");
+            }
+        } else if (mini) {
+            cpu.r[4] = cells >> 8;
+            cpu.r[5] = cells & 255;
+            cpu.r[6] = source;
+            cpu.r[7] = mode;
+        } else if (kind == "grid") {
             cpu.r[4] = mode;
             cpu.r[5] = source;
             cpu.r[6] = cells;
@@ -106,14 +140,24 @@ int main(int argc, char** argv) {
         } else {
             throw Fault("unknown fixture kind");
         }
+        std::array<u32, 7> saved{};
+        std::copy_n(cpu.r.begin() + 8, saved.size(), saved.begin());
+        bool reached_site = false;
         Sh4Executor<FlatPort> executor(cpu, pipeline, bus);
-        while (cpu.pc != stop && cpu.cycles < 3000000)
+        while (cpu.pc != stop && cpu.cycles < 3000000) {
+            if (site && cpu.pc == stop - 4) {
+                std::copy_n(cpu.r.begin() + 8, saved.size(), saved.begin());
+                reached_site = true;
+            }
             executor.execute_next();
+        }
+        if (site && !reached_site)
+            throw Fault("native call instruction not reached");
         if (cpu.pc != stop || cpu.exceptions || cpu.illegal || cpu.r[15] != stack)
             throw Fault("return or CPU state mismatch");
-        if (kind == "grid" || kind == "raw") {
+        if (kind == "grid" || kind == "raw" || context || mini) {
             for (int i = 8; i <= 14; ++i)
-                if (cpu.r[i] != 0x12345000u + unsigned(i))
+                if (cpu.r[i] != saved[unsigned(i - 8)])
                     throw Fault("callee register clobbered");
         }
         std::ofstream out(argv[12], std::ios::binary);
@@ -124,6 +168,13 @@ int main(int argc, char** argv) {
             out.write(reinterpret_cast<const char*>(bus.rom.data() + ptr - 0x80000000), 68);
         } else {
             out.write(reinterpret_cast<const char*>(bus.ram.data() + vram - ram_base), 1024);
+        }
+        if (context || mini) {
+            // Return value and complete native cursor state are observable too.
+            for (int shift = 24; shift >= 0; shift -= 8)
+                out.put(char(cpu.r[0] >> shift));
+            if (context)
+                out.write(reinterpret_cast<const char*>(bus.ram.data() + cursor - ram_base), 5);
         }
         if (!out)
             throw Fault("output write failed");

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Compose the main-menu and context port in a disposable SH4A ROM copy.
+"""Compose the main-menu and context port in a disposable SuperH ROM copy.
 
 Unmatched or ambiguous caller groups remain native. No OS fingerprint or
 reference ROM is required when a source-catalog anchor file is available.
@@ -21,6 +21,7 @@ from casiowin_zh.catalog import (
     DURATION_UNITS,
     LOCALE,
     ContextRule,
+    PixelLabel,
     compile_context,
     compile_pixel_labels,
     encode_text,
@@ -36,6 +37,7 @@ from casiowin_zh.portable_pixel import select_pixel_labels
 from casiowin_zh.portable_renderer import RenderExperiment, grid_jump, native_layout
 from casiowin_zh.relocation import allocate_erased
 from casiowin_zh.renderer import BASE, context_code, date_code, pixel_label_code, pixel_painter
+from casiowin_zh.sh3_context import bind_fixed_context, pointer_guard
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,8 @@ class ContextExperiment:
     missing: tuple[int, ...]
     pixel_labels: int = 0
     legacy_rules: int = 0
+    fixed_sites: int = 0
+    fixed_rules: int = 0
 
 
 def aligned(n: int) -> int:
@@ -106,28 +110,44 @@ def build_context_experiment(
 ) -> ContextExperiment:
     result = build_menu_experiment(rom, locale)
     source = load_context(locale / "context.tsv")
-    context_anchors = load_anchors() if anchors is None else anchors
-    pixel_anchors = [] if result.abi.legacy else load_anchors(PIXEL_SITES)
-    legacy_anchors = (
-        load_anchors(DATA / "targets" / "legacy-context-sites.tsv")
-        if result.abi.legacy and anchors is None
-        else []
-    )
-    all_anchors = [*context_anchors, *pixel_anchors, *legacy_anchors]
-    index = index_windows(rom, {a.window for a in all_anchors})
-    callers = bind_index(index, [*context_anchors, *pixel_anchors])
-    pixel_rules = select_pixel_labels(
-        rom, result.abi, load_pixel_labels(locale / "pixel-labels.tsv"), callers
-    )
-    selected = [rule for rule in source if rule.caller in callers]
+    fixed = result.abi.architecture == "sh3"
+    fixed_table = b""
+    fixed_count = 0
+    pixel_rules: list[PixelLabel]
     groups = {rule.caller for rule in source}
-    legacy_count = 0
-    if legacy_anchors:
-        legacy = load_context(locale / "context-legacy.tsv")
-        legacy_callers = bind_index(index, legacy_anchors)
-        selected, callers, legacy_count = merge_legacy_rules(
-            selected, callers, legacy, legacy_callers
+    if fixed:
+        if anchors is not None:
+            raise ValueError("SH3 fixed context does not accept SH4A caller anchors")
+        selected, bindings = bind_fixed_context(rom, result.abi, locale)
+        callers = {caller: caller for caller in bindings}
+        fixed_count = len(bindings)
+        fixed_table = b"".join(
+            struct.pack(">II", caller, site.source) for caller, site in sorted(bindings.items())
+        ) + bytes(8)
+        pixel_rules = []
+        legacy_count = 0
+    else:
+        context_anchors = load_anchors() if anchors is None else anchors
+        pixel_anchors = [] if result.abi.legacy else load_anchors(PIXEL_SITES)
+        legacy_anchors = (
+            load_anchors(DATA / "targets" / "legacy-context-sites.tsv")
+            if result.abi.legacy and anchors is None
+            else []
         )
+        all_anchors = [*context_anchors, *pixel_anchors, *legacy_anchors]
+        index = index_windows(rom, {a.window for a in all_anchors})
+        callers = bind_index(index, [*context_anchors, *pixel_anchors])
+        pixel_rules = select_pixel_labels(
+            rom, result.abi, load_pixel_labels(locale / "pixel-labels.tsv"), callers
+        )
+        selected = [rule for rule in source if rule.caller in callers]
+        legacy_count = 0
+        if legacy_anchors:
+            legacy = load_context(locale / "context-legacy.tsv")
+            legacy_callers = bind_index(index, legacy_anchors)
+            selected, callers, legacy_count = merge_legacy_rules(
+                selected, callers, legacy, legacy_callers
+            )
     if not selected:
         raise ValueError("No uniquely matched context rules")
     glyphs = load_glyphs(locale / "glyphs.json")
@@ -149,17 +169,19 @@ def build_context_experiment(
         pool += pixel_pool
     if len(pool) > CONTEXT_POOL_LIMIT:
         raise ValueError("Portable context text exceeds audited pool bounds")
-    directory_at = 0xA20 if pixel_rules else 0x600
-    records_at = aligned(directory_at + len(directory))
+    directory_at = 0xA20 if pixel_rules else 0x680 if fixed else 0x600
+    sources_at = aligned(directory_at + len(directory))
+    records_at = aligned(sources_at + len(fixed_table))
     text_at = aligned(records_at + len(records))
     size = aligned(text_at + len(pool))
-    if size > 0x10000:
+    allocation = size + (0x800 if fixed else 0)  # reserve contiguous SH3 grid-mini growth
+    if allocation > 0x10000:
         raise ValueError("Portable context payload exceeds one virtual sector")
     start = menu_candidate_base(rom, result.base) + 0x1000
-    base = allocate_erased(rom, size, start, 0x240000)
-    if base + size > (base & ~0xFFFF) + 0x10000:
-        base = allocate_erased(rom, size, (base + 0xFFFF) & ~0xFFFF, 0x240000)
-    if base + size > (base & ~0xFFFF) + 0x10000:
+    base = allocate_erased(rom, allocation, start, 0x240000)
+    if base + allocation > (base & ~0xFFFF) + 0x10000:
+        base = allocate_erased(rom, allocation, (base + 0xFFFF) & ~0xFFFF, 0x240000)
+    if base + allocation > (base & ~0xFFFF) + 0x10000:
         raise ValueError("No contiguous virtual context sector candidate")
     length = len(result.language) - HEADER_SIZE
     count = struct.unpack_from(">H", result.language, HEADER_SIZE + 12)[0] + 1
@@ -188,6 +210,13 @@ def build_context_experiment(
         layout.context_records: records,
         layout.context_text: pool,
     }
+    if fixed:
+        guard = pointer_guard(base + 0x600, base + sources_at, base, layout.wrapper)
+        if len(guard) > 0x80:
+            raise ValueError("Fixed context guard exceeds reservation")
+        patches[layout.grid] = grid_jump(result.abi, base + 0x600)
+        patches[base + 0x600] = guard
+        patches[base + sources_at] = fixed_table
     if pixel_rules:
         pixel_table, linked_pool = compile_pixel_labels(
             pixel_rules, glyphs, BASE + layout.context_text + pixel_text_at
@@ -241,11 +270,11 @@ def build_context_experiment(
     if any(a + len(x) > b for (a, _, x), (b, _, _) in pairwise(ranges)):
         raise ValueError("Overlapping final patch ranges")
     render = replace(result, image=bytes(image), ranges=tuple(ranges))
-    matched = {rule.caller for rule in selected} & groups
+    matched = set() if fixed else {rule.caller for rule in selected} & groups
     return ContextExperiment(
         render,
         len(matched),
-        len(selected) - legacy_count,
+        0 if fixed else len(selected) - legacy_count,
         len(groups),
         len(source),
         base,
@@ -253,4 +282,6 @@ def build_context_experiment(
         tuple(sorted(groups - matched)),
         len(pixel_rules),
         legacy_count,
+        fixed_count,
+        len(selected) if fixed else 0,
     )

@@ -6,7 +6,8 @@ from dataclasses import dataclass, replace
 from itertools import pairwise
 from pathlib import Path
 
-from casiowin_zh.build import CHECKSUM, OS_START
+from casiowin_zh.assembler import Assembler
+from casiowin_zh.build import CHECKSUM, OS_END, OS_START
 from casiowin_zh.catalog import CONTEXT_POOL_LIMIT, DATA, LOCALE, encode_text, load_glyphs
 from casiowin_zh.context_sites import bind_context, load_anchors
 from casiowin_zh.grid_mini import (
@@ -14,6 +15,7 @@ from casiowin_zh.grid_mini import (
     BOUND_PREFIXES,
     GRAPH_CALLER,
     GRID_RECORD,
+    GRID_SITES,
     LOWER_BOUND_CALLER,
     STAT_CALLER,
     UPPER_BOUND_CALLER,
@@ -23,15 +25,64 @@ from casiowin_zh.grid_mini import (
     grid_mini_code,
     grid_mini_support,
 )
-from casiowin_zh.native import HEADER_SIZE
+from casiowin_zh.native import HEADER_SIZE, sha256
 from casiowin_zh.portable_context import ContextExperiment, aligned, build_context_experiment
-from casiowin_zh.portable_renderer import locate, native_layout
+from casiowin_zh.portable_renderer import NativeABI, locate, native_layout, read_literal
 from casiowin_zh.renderer import BASE, pixel_painter
 
 SITES = DATA / "targets" / "grid-mini-sites.tsv"
 MODERN = bytes.fromhex("4f222f7645084500440875fa74fcb017e7ff")
 LEGACY = bytes.fromhex("4f222f7645084500e7ff440875fab01774fc")
 TAIL = bytes.fromhex("620320088d087f0442118d016623760346214621760162634f26000b6023")
+SH3_MINI_DIGEST = "8554b0478d972e6e56acfff23dec32efdf922e435b39048dd457cf4c4518089d"
+SH3_GRAPH = bytes.fromhex("d218e71066f3e507420b64e37f444f26000b6ef6")
+SH3_GRAPH_DIGEST = "ca4be156b4a8bf27290a80e24aa98f52075b7f5dfa6784da6d66c123d4cbfa7a"
+SH3_STAT = bytes.fromhex("d334e720430b6453608388018b1ae720d631e502d32f430be401")
+
+
+def discover_sh3_grid_mini(rom: bytes, abi: NativeABI) -> tuple[int, dict[int, int]]:
+    """Prove the native halfword-aligned wrapper and both original call routes."""
+    entry = abi.grid + 0x69A
+    if (
+        abi.architecture != "sh3"
+        or entry % 4 != 2
+        or sha256(rom[entry : entry + 66]) != SH3_MINI_DIGEST
+    ):
+        raise ValueError("Unverified SH3 grid-mini wrapper")
+    graph = locate(rom, SH3_GRAPH)
+    if (
+        graph - 0xAC < OS_START
+        or sha256(rom[graph - 0x78 : graph + len(SH3_GRAPH)]) != SH3_GRAPH_DIGEST
+        or rom[graph - 0xAC : graph - 0xA6] != bytes.fromhex("d40ba04f0009")
+        or read_literal(rom, graph) != BASE + entry
+    ):
+        raise ValueError("Unverified SH3 graph status route")
+    labels = set()
+    for delta in (-0xAC, *range(-0x78, -0xB, 6)):
+        pos = read_literal(rom, graph + delta) - BASE
+        if not OS_START <= pos < OS_END:
+            raise ValueError("SH3 graph status label outside OS")
+        end = rom.find(b"\0", pos, min(pos + 24, OS_END))
+        if end < 0:
+            raise ValueError("Unterminated SH3 graph status label")
+        labels.add(rom[pos : end + 1])
+    if not {source for caller, _, _, _, source in GRID_SITES if caller == GRAPH_CALLER} <= labels:
+        raise ValueError("SH3 graph status source differs")
+    stat = locate(rom, SH3_STAT)
+    source = read_literal(rom, stat + 16) - BASE
+    if (
+        read_literal(rom, stat) != BASE + entry
+        or read_literal(rom, stat + 20) != BASE + entry
+        or not OS_START <= source <= OS_END - 4
+        or rom[source : source + 4] != b"SUB\0"
+    ):
+        raise ValueError("Unverified SH3 statistics SUB route")
+    return entry, {GRAPH_CALLER: BASE + graph + 12, STAT_CALLER: BASE + stat + 26}
+
+
+def sh3_return_column(source: bytes, x: int) -> int:
+    """Exact return of the 19 audited native Mini labels (variable font advance)."""
+    return x + len(source) - 1 + int(source in (b" MIN\0", b"SYMMETRY\0"))
 
 
 @dataclass(frozen=True)
@@ -55,8 +106,12 @@ def build_grid_mini_experiment(
 ) -> GridMiniExperiment:
     context = build_context_experiment(rom, locale) if context is None else context
     result = context.render
-    entry = discover_grid_mini(rom, result.abi.legacy)
-    callers = bind_context(rom, load_anchors(SITES))
+    sh3 = result.abi.architecture == "sh3"
+    if sh3:
+        entry, callers = discover_sh3_grid_mini(rom, result.abi)
+    else:
+        entry = discover_grid_mini(rom, result.abi.legacy)
+        callers = bind_context(rom, load_anchors(SITES))
     if GRAPH_CALLER not in callers:
         raise ValueError("Graph miniature-label caller not located")
     bounds = LOWER_BOUND_CALLER in callers and UPPER_BOUND_CALLER in callers
@@ -79,12 +134,19 @@ def build_grid_mini_experiment(
         glyphs, BASE + text_start + len(old_pool), locale / "grid-mini-labels.tsv"
     )
     pool = old_pool + extra
-    rows = [
-        GRID_RECORD.pack(callers[caller], x, y, mode, draw_x, source, translated)
-        for caller, x, y, mode, draw_x, source, translated in GRID_RECORD.iter_unpack(table)
-        if caller in callers
-    ]
-    table = b"".join(rows) + bytes(GRID_RECORD.size)
+    rows = []
+    for caller, x, y, mode, draw_x, source, translated in GRID_RECORD.iter_unpack(table):
+        if caller not in callers:
+            continue
+        row = GRID_RECORD.pack(callers[caller], x, y, mode, draw_x, source, translated)
+        if sh3:
+            offset = source - BASE - text_start - len(old_pool)
+            source_end = extra.find(b"\0", offset)
+            if not 0 <= offset < source_end:
+                raise ValueError("Invalid SH3 Mini source")
+            row += struct.pack(">I", sh3_return_column(extra[offset : source_end + 1], x))
+        rows.append(row)
+    table = b"".join(rows) + bytes(GRID_RECORD.size + (4 if sh3 else 0))
     labels: list[int] = []
     if bounds:
         bound_data = (
@@ -127,14 +189,24 @@ def build_grid_mini_experiment(
         stat_caller=callers.get(STAT_CALLER),
         lower_caller=callers.get(LOWER_BOUND_CALLER),
         upper_caller=callers.get(UPPER_BOUND_CALLER),
-        prefix=tuple(struct.unpack(">6H", rom[entry : entry + 12])),
+        prefix=tuple(
+            struct.unpack(">5H" if sh3 else ">6H", rom[entry : entry + (10 if sh3 else 12)])
+        ),
+        sh3=sh3,
     )
     painter = pixel_painter(length, len(pool), layout=native)
     if len(painter) > 0x400:
         raise ValueError("Expanded pixel painter exceeds its slot")
+    jump = Assembler(BASE + entry)
+    jump.lit(0, BASE + code_at)
+    jump.op(0x402B)
+    jump.op(0x0009)
+    hook = jump.finish()
+    if len(hook) != 2 * len(layout.prefix):
+        raise ValueError("Grid-mini hook exceeds displaced prefix")
     patches = {
         native.code: painter,
-        entry: bytes.fromhex("d001402b00090009") + struct.pack(">I", BASE + code_at),
+        entry: hook,
         text_start: pool,
         table_at: table,
         code_at: grid_mini_code(BASE + table_at, layout=layout),

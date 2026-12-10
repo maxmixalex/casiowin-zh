@@ -66,7 +66,40 @@ catalog and native ABI are reused. All eight archive samples were rerun
 with the unmodified Emu98 CPU executor; the Slim sample adds 133 native
 function routes and 14,224 Chinese glyph pixel comparisons.
 
-On Slim, initial fx-9860G 02.00 and GII SH3 02.04, full context compilation
-currently fails with no uniquely matched context callers, and full Mini
-compilation fails at a native instruction anchor. These are separate
-unresolved ports, not failures of the basic native body/menu/raw stage.
+## Fixed-context and grid-mini follow-up
+
+The previously unmatched SH3 context stage now has a separate fixed-call
+port. The decoder verifies the original SH3 Grid ABI and discovers immediate
+native call setups for four mode/bound wrappers and the direct Grid entry.
+Only fixed ROM strings with reviewed exact translations are admitted. A
+runtime PR/source-pointer guard rejects arbitrary RAM text, even if it has
+the same bytes, before the existing coordinate/text matching dispatcher.
+The SH4A catalog counts remain separate: 22 fixed sites and 90 coordinate
+rules per sample are not 90 independent catalog translations.
+
+All eight archived SH3 samples passed the combined body/menu/raw/context
+build and exact inverse: 720 coordinate cases, 5,040 native CPU executions,
+137,536 glyph pixels and 5,428,992 outside-field pixel comparisons. English
+frames, native return and cursor state matched; 720 RAM-pointer and 720
+wrong-caller cases remained native. The existing original call setup and
+its delay slot are executed in the positive cases.
+
+GridMini now handles the distinct halfword-aligned SH3 wrapper, its
+original graph/statistics call routes and native return-column convention.
+All eight samples passed 19 exact labels each (18 graph statuses and SUB):
+152 cases, 760 native CPU executions, 18,368 glyph pixels and 1,204,864
+outside-field pixel comparisons, unchanged English frames and exact native
+returns. The wrong-caller checks and complete image inverse also passed.
+The GridMini fixture seeds native call arguments; it does not execute the
+whole graph application or verify graph-screen transitions. SH3 integral
+bounds, dynamic context, full PrintMini/help rendering, native resource
+loading, boot and physical Flash qualification remain incomplete.
+
+Reproduce with the existing CPU harness and locally obtained archives:
+
+    PYTHONPATH=python/src python tools/sh3-context-integration.py --harness /tmp/sh3-render local.bin
+    PYTHONPATH=python/src python tools/sh3-grid-mini-integration.py --harness /tmp/sh3-render local.bin
+
+For complete local ROMs, `firmware_matrix --compile-context` reports the
+fixed context stage separately; `--compile-virtual` adds grid-mini. Neither
+stage implies full `--compile-mini` or physical device support.

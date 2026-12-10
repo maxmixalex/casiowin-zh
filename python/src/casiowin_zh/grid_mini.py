@@ -71,6 +71,7 @@ class GridMiniLayout:
     lower_caller: int | None = LOWER_BOUND_CALLER
     upper_caller: int | None = UPPER_BOUND_CALLER
     prefix: tuple[int, ...] = (0x4F22, 0x2F76, 0x4508, 0x4500, 0x4408, 0x75FA)
+    sh3: bool = False
 
 
 DEFAULT_GRID_LAYOUT = GridMiniLayout()
@@ -151,13 +152,25 @@ def grid_mini_support(
     # Reuse the native grid-mini return conversion and its saved stack layout.
     a = Assembler(BASE + layout.draw)
     a.op(0x4F22)
-    a.op(0x2F76)
-    a.lit(0, layout.print_entry)
-    a.op(0x400B)
-    a.op(0xE700)
-    a.lit(0, BASE + layout.entry + 18)
-    a.op(0x402B)
-    a.op(0x0009)
+    if layout.sh3:
+        # R2 is the audited stock return column for this exact label. Preserve
+        # it across the large-glyph Print call rather than converting its width.
+        a.op(0x2F26)
+        a.lit(0, layout.print_entry)
+        a.op(0x400B)
+        a.op(0xE700)
+        a.op(0x60F6)
+        a.op(0x4F26)
+        a.op(0x000B)
+        a.op(0x0009)
+    else:
+        a.op(0x2F76)
+        a.lit(0, layout.print_entry)
+        a.op(0x400B)
+        a.op(0xE700)
+        a.lit(0, BASE + layout.entry + 18)
+        a.op(0x402B)
+        a.op(0x0009)
     draw = a.finish()
     if len(draw) > layout.stock - layout.draw:
         raise ValueError("Grid-mini draw continuation exceeds its slot")
@@ -166,7 +179,7 @@ def grid_mini_support(
     a = Assembler(BASE + layout.stock)
     for op in layout.prefix:
         a.op(op)
-    a.lit(0, BASE + layout.entry + 12)
+    a.lit(0, BASE + layout.entry + 2 * len(layout.prefix))
     a.op(0x402B)
     a.op(0x0009)
     stock = a.finish()
@@ -247,6 +260,8 @@ def grid_mini_code(table_address: int, *, layout: GridMiniLayout = DEFAULT_GRID_
     emit(0x75FF)
     label("draw_y_ready")
     emit(0x5693)
+    if layout.sh3:
+        emit(0x5294)  # exact native return column, appended to each SH3 row
     emit(0x4F26)
     for n in reversed(range(8, 12)):
         emit(0x60F6 | n << 8)
@@ -254,7 +269,7 @@ def grid_mini_code(table_address: int, *, layout: GridMiniLayout = DEFAULT_GRID_
     emit(0x402B)
     emit(0x0009)
     label("next")
-    emit(0x7910)
+    emit(0x7914 if layout.sh3 else 0x7910)
     branch("bra", "row")
     emit(0x0009)
     label("miss")

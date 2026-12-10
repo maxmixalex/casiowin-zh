@@ -66,7 +66,7 @@ std::vector<u8> load(const char* name) {
 
 int main(int argc, char** argv) {
     try {
-        if (argc != 13 && argc != 14 && argc != 15)
+        if (argc != 13 && argc != 14 && argc != 15 && argc != 16)
             throw Fault("usage: harness kind rom entry stop active table cursor vram source mode cells out");
         const std::string_view kind(argv[1]);
         const auto n = [&](int i) { return u32(std::stoul(argv[i], nullptr, 0)); };
@@ -74,7 +74,8 @@ int main(int argc, char** argv) {
         bus.rom = load(argv[2]);
         const u32 entry = n(3), stop = n(4), active = n(5), table = n(6), cursor = n(7),
                   vram = n(8), source = n(9), mode = n(10), cells = n(11);
-        const bool site = kind == "context-site";
+        const bool setup = kind == "context-setup" || kind == "context-setup-wrong-buffer";
+        const bool site = kind == "context-site" || setup;
         const bool context = site || kind == "context-grid" || kind == "context-ram";
         const bool preview = kind == "mini-preview" || kind == "mini-preview-bad" ||
                              kind == "mini-preview-ram";
@@ -82,7 +83,7 @@ int main(int argc, char** argv) {
         const bool interval_format = kind == "interval-format";
         const bool integral_site = kind == "mini-integral-site";
         const bool integral = integral_site || kind == "mini-integral" || kind == "mini-integral-ram";
-        const u32 stack = ram_end - (integral ? 0x400 : 0x100);
+        const u32 stack = ram_end - (setup ? 0x800 : integral ? 0x400 : 0x100);
         std::array<u8, 24> interval_before{};
         u32 interval_buffer = 0;
         const bool mini = interval || integral || kind == "mini-grid" || kind == "mini-pixel" ||
@@ -112,7 +113,46 @@ int main(int argc, char** argv) {
         cpu.r[15] = stack;
         for (int i = 8; i <= 14; ++i)
             cpu.r[i] = 0x12345000u + unsigned(i);
-        if (site) {
+        if (setup) {
+            if (argc != 16 || (n(13) != 0x208 && n(13) != 0x1d4))
+                throw Fault("setup fixture needs buffer offset, original label pointer and native copy");
+            const u32 offset = n(13);
+            const u32 target = stack + offset + (kind == "context-setup-wrong-buffer" ? 0x300 : 0);
+            const auto copy_text = [&](u32 dst, u32 src) {
+                // The original SET UP routine copies the selected table entry
+                // using this native bounded string copy with a count of 48.
+                CpuState copy;
+                CpuPipeline copy_pipeline;
+                copy.sr = MD;
+                copy.pc = n(15);
+                copy.pr = returned;
+                copy.r[15] = stack;
+                copy.r[4] = dst;
+                copy.r[5] = src;
+                copy.r[6] = 48;
+                Sh4Executor<FlatPort> copy_executor(copy, copy_pipeline, bus);
+                while (copy.pc != returned && copy.cycles < 3000000)
+                    copy_executor.execute_next();
+                if (copy.pc != returned || copy.exceptions || copy.illegal ||
+                    copy.r[15] != stack || copy.r[0] != dst)
+                    throw Fault("native setup copy failed");
+                for (unsigned i = 0; i < 48; ++i) {
+                    const u32 ch = bus.read(src + i, 1);
+                    if (ch != bus.read(dst + i, 1))
+                        throw Fault("native setup copy text differs");
+                    if (!ch)
+                        return;
+                }
+                throw Fault("unterminated native setup text");
+            };
+            copy_text(target, source);
+            if (offset == 0x208) {
+                cpu.r[12] = target;
+            } else {
+                copy_text(stack + 0x208, n(14));
+                cpu.r[13] = target;
+            }
+        } else if (site) {
             // Execute the actual native argument loads, JSR and delay slot.
         } else if (context) {
             cpu.r[4] = mode;
@@ -258,6 +298,9 @@ int main(int argc, char** argv) {
         } else {
             throw Fault("unknown fixture kind");
         }
+        std::array<u8, 0x600> setup_before{};
+        if (setup)
+            std::copy_n(bus.ram.begin() + stack - ram_base, setup_before.size(), setup_before.begin());
         std::array<u32, 7> saved{};
         std::copy_n(cpu.r.begin() + 8, saved.size(), saved.begin());
         bool reached_site = false;
@@ -281,6 +324,8 @@ int main(int argc, char** argv) {
         if ((interval || integral) && !std::equal(interval_before.begin(), interval_before.end(),
                                      bus.ram.begin() + interval_buffer - ram_base))
             throw Fault("dynamic source buffer modified");
+        if (setup && !std::equal(setup_before.begin(), setup_before.end(), bus.ram.begin() + stack - ram_base))
+            throw Fault("native setup buffer modified");
         std::ofstream out(argv[12], std::ios::binary);
         if (sensor_name || interval_format) {
             out.write(reinterpret_cast<const char*>(bus.ram.data() + sensor_out - ram_base), 64);

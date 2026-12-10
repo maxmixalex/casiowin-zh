@@ -248,3 +248,33 @@ the graph application's integral computation, native key dispatcher, or
 full system boot. No physical-device qualification is implied.
 
     PYTHONPATH=python/src python tools/sh3-bounds-integration.py --harness /tmp/sh3-render local.bin
+
+## Shared SET UP context dispatcher (2026-12-10)
+
+The eight SH3 archives share four native Grid calls for the normal/reverse
+left and right fields of SET UP. Discovery checks the frame instructions,
+SP+0x208 and SP+0x1d4 buffer literals, Grid targets and native copy routine.
+The 110-entry ROM pointer table is identified by its initial string sequence
+and final `Syntax Help` entry. No fixed whole-ROM digest is required.
+
+Each sample admits 40 setting names and 44 distinct option strings in 73
+explicit label/option pairs, adding 168 coordinate/mode rules to the existing
+90 fixed rules. The runtime dispatches per caller, checks the original source
+pointer or caller stack offset, and checks both label and value for the right
+field. Arbitrary background names, filenames and generated numeric choices
+remain native. Unrecognized layouts fail compilation instead of claiming
+compatibility. English and unmatched requests follow the original wrapper.
+
+`tools/sh3-setup-integration.py` runs the actual original copy routine and
+Grid call instruction sequences with seeded native table pointers and frame
+buffers. Across eight archives: 1,808 positive cases, 2,064 negative cases,
+9,552 draw runs and 15,904 native copy runs (25,456 CPU executions), 241,024
+glyph-pixel comparisons, and 14,050,048 unchanged outside-field pixels.
+Original returns, buffers and exact reverse reconstruction pass. The prior
+720 fixed-context coordinate cases also pass. These are seeded native
+function-level tests, not a replay of selecting every setting in the full
+application; the reviewed enumeration pairs are not a whole-UI coverage claim.
+Three SH4A reference image/language hashes are unchanged. No physical Flash
+or whole-machine qualification is implied.
+
+    PYTHONPATH=python/src python tools/sh3-setup-integration.py --harness /tmp/sh3-render local.bin

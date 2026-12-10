@@ -37,7 +37,13 @@ from casiowin_zh.portable_pixel import select_pixel_labels
 from casiowin_zh.portable_renderer import RenderExperiment, grid_jump, native_layout
 from casiowin_zh.relocation import allocate_erased
 from casiowin_zh.renderer import BASE, context_code, date_code, pixel_label_code, pixel_painter
-from casiowin_zh.sh3_context import bind_fixed_context, pointer_guard
+from casiowin_zh.sh3_context import (
+    ContextGuard,
+    bind_fixed_context,
+    bind_setup_context,
+    compile_context_guards,
+    pointer_guard,
+)
 
 
 @dataclass(frozen=True)
@@ -54,6 +60,8 @@ class ContextExperiment:
     legacy_rules: int = 0
     fixed_sites: int = 0
     fixed_rules: int = 0
+    setup_sites: int = 0
+    setup_rules: int = 0
 
 
 def aligned(n: int) -> int:
@@ -113,6 +121,9 @@ def build_context_experiment(
     fixed = result.abi.architecture == "sh3"
     fixed_table = b""
     fixed_count = 0
+    fixed_rule_count = 0
+    setup_count = 0
+    setup_rule_count = 0
     pixel_rules: list[PixelLabel]
     groups = {rule.caller for rule in source}
     if fixed:
@@ -121,9 +132,17 @@ def build_context_experiment(
         selected, bindings = bind_fixed_context(rom, result.abi, locale)
         callers = {caller: caller for caller in bindings}
         fixed_count = len(bindings)
-        fixed_table = b"".join(
-            struct.pack(">II", caller, site.source) for caller, site in sorted(bindings.items())
-        ) + bytes(8)
+        fixed_rule_count = len(selected)
+        setup_rules, setup_guards = bind_setup_context(rom, result.abi, locale)
+        setup_count = len({rule.caller for rule in setup_rules})
+        setup_rule_count = len(setup_rules)
+        if set(callers) & {rule.caller for rule in setup_rules}:
+            raise ValueError("Overlapping SH3 SET UP and fixed call sites")
+        selected.extend(setup_rules)
+        callers.update({rule.caller: rule.caller for rule in setup_rules})
+        guards = [ContextGuard(caller, site.source) for caller, site in sorted(bindings.items())]
+        guards.extend(setup_guards)
+        fixed_table = compile_context_guards(guards)
         pixel_rules = []
         legacy_count = 0
     else:
@@ -169,7 +188,7 @@ def build_context_experiment(
         pool += pixel_pool
     if len(pool) > CONTEXT_POOL_LIMIT:
         raise ValueError("Portable context text exceeds audited pool bounds")
-    directory_at = 0xA20 if pixel_rules else 0x680 if fixed else 0x600
+    directory_at = 0xA20 if pixel_rules else 0x700 if fixed else 0x600
     sources_at = aligned(directory_at + len(directory))
     records_at = aligned(sources_at + len(fixed_table))
     text_at = aligned(records_at + len(records))
@@ -212,7 +231,7 @@ def build_context_experiment(
     }
     if fixed:
         guard = pointer_guard(base + 0x600, base + sources_at, base, layout.wrapper)
-        if len(guard) > 0x80:
+        if len(guard) > 0x100:
             raise ValueError("Fixed context guard exceeds reservation")
         patches[layout.grid] = grid_jump(result.abi, base + 0x600)
         patches[base + 0x600] = guard
@@ -283,5 +302,7 @@ def build_context_experiment(
         len(pixel_rules),
         legacy_count,
         fixed_count,
-        len(selected) if fixed else 0,
+        fixed_rule_count,
+        setup_count,
+        setup_rule_count,
     )

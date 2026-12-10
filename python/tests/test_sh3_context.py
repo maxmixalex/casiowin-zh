@@ -8,7 +8,15 @@ from unittest.mock import patch
 from casiowin_zh.build import ROM_SIZE
 from casiowin_zh.portable_renderer import NativeABI
 from casiowin_zh.renderer import BASE
-from casiowin_zh.sh3_context import FixedSite, discover_fixed_sites, immediate
+from casiowin_zh.sh3_context import (
+    SETUP_LEFT,
+    SETUP_RIGHT,
+    ContextGuard,
+    FixedSite,
+    compile_context_guards,
+    discover_fixed_sites,
+    immediate,
+)
 
 
 class Sh3ContextTest(unittest.TestCase):
@@ -32,3 +40,36 @@ class Sh3ContextTest(unittest.TestCase):
             struct.pack_into(">H", image, 0x11006, 9)
             image[0x12000] = 0xFF
             self.assertEqual(discover_fixed_sites(bytes(image), abi), [])
+
+    def test_guard_index_and_pair_validation(self) -> None:
+        fixed, left, right = BASE + 0x11000, BASE + 0x12000, BASE + 0x13000
+        label, value = BASE + 0x14000, BASE + 0x14010
+        rows = [
+            ContextGuard(right, SETUP_RIGHT, label, value),
+            ContextGuard(fixed, label),
+            ContextGuard(left, SETUP_LEFT),
+            ContextGuard(right, SETUP_RIGHT, label, value + 4),
+        ]
+        expected = struct.pack(
+            ">13I",
+            fixed,
+            label,
+            0,
+            left,
+            SETUP_LEFT,
+            0,
+            right,
+            SETUP_RIGHT,
+            16,
+            label,
+            value,
+            label,
+            value + 4,
+        ) + bytes(12)
+        self.assertEqual(compile_context_guards(rows), expected)
+        with self.assertRaisesRegex(ValueError, "duplicate SET UP"):
+            compile_context_guards([*rows, rows[0]])
+        with self.assertRaisesRegex(ValueError, "Ambiguous"):
+            compile_context_guards([*rows, ContextGuard(right, SETUP_LEFT)])
+        with self.assertRaisesRegex(ValueError, "Invalid or duplicate"):
+            compile_context_guards([ContextGuard(right, SETUP_RIGHT, label, 0)])

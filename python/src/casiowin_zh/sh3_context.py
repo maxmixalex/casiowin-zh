@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Audited fixed-label calls on SH3; never match arbitrary user strings.
 
-Only immediate PC-relative native call setups are recognized.  The emitted
-runtime additionally requires the original ROM pointer, caller, exact text,
-column and bound.  More complex dynamically generated labels are not admitted.
+Recognize immediate PC-relative native calls and the audited SET UP drawing
+frame. Require caller and source identity plus exact text, column and bound;
+right-hand SET UP options also require a reviewed left-label/value pair.
+Arbitrary generated labels and user strings are not admitted.
 """
 
 import struct
@@ -13,8 +14,9 @@ from pathlib import Path
 
 from casiowin_zh.assembler import Assembler
 from casiowin_zh.build import OS_END, OS_START
-from casiowin_zh.catalog import LOCALE, ContextRule, load_context, text_width
-from casiowin_zh.portable_renderer import NativeABI, discover_abi
+from casiowin_zh.catalog import LOCALE, ContextRule, load_context, load_glyphs, text_width
+from casiowin_zh.native import sha256
+from casiowin_zh.portable_renderer import NativeABI, discover_abi, locate, read_literal
 from casiowin_zh.renderer import BASE
 
 # Short, fixed native labels. Exclude diagnostics, mathematical symbols,
@@ -190,26 +192,333 @@ def bind_fixed_context(
     return selected, bindings
 
 
+# The common SET UP dispatcher copies a native option-table entry into
+# separate stack buffers, then calls Grid in normal or reverse mode.
+SETUP_TAIL = bytes.fromhex(
+    "52f272ff53f133208b05e50cd32e430b64c3a0040009e50cd32c430b64c36583d228420be40d"
+    "53f252f173ff32308b059445d227420b34fca0040009943fd225420b34fcd31f6583430be40e"
+    "52f272ff53f133208b05e514d31b430b64d3a0040009e514d319430b64d36583"
+)
+SETUP_FRAME = bytes.fromhex("3afc9c463cfc9d453dfcde2353f390427307")
+SETUP_LEFT = 0x208
+SETUP_RIGHT = 0x1D4
+SETUP_COPY_DIGEST = "d4a2b5ec38ba0ce5131b61adf3d761f9f92b6ca6c549b057affe200131dd3c53"
+SETUP_TABLE_START = (
+    b"Angle",
+    b"Deg",
+    b"Rad",
+    b"Gra",
+    b"Mode",
+    b"Comp",
+    b"Dec",
+    b"Hex",
+    b"Bin",
+    b"Oct",
+)
+# Only enumerated settings; do not translate arbitrary background names,
+# filename fields, or generated values (Fix/Sci and list/file numbers).
+SETUP_OPTIONS = {
+    b"Angle": (b"Deg", b"Rad", b"Gra"),
+    b"Mode": (b"Comp", b"Dec", b"Hex", b"Bin", b"Oct"),
+    b"Func Type": (b"Param",),
+    b"Draw Type": (b"Connect", b"Plot"),
+    b"Derivative": (b"On", b"Off"),
+    b"Coord": (b"On", b"Off"),
+    b"Grid": (b"On", b"Off"),
+    b"Axes": (b"On", b"Off"),
+    b"Label": (b"On", b"Off"),
+    b"Stat Wind": (b"Auto", b"Manual"),
+    b"Graph Func": (b"On", b"Off"),
+    b"Dual Screen": (b"Off",),
+    b"Simul Graph": (b"On", b"Off"),
+    b"Dynamic Type": (b"Cont", b"Stop"),
+    b"\xe5Q Display": (b"On", b"Off"),
+    b"Slope": (b"On", b"Off"),
+    b"Payment": (b"BGN", b"End"),
+    b"Answer Type": (b"Real", b"Complex"),
+    b"Complex Mode": (b"Real",),
+    b"Display": (b"Norm1", b"Norm2"),
+    b"Variable": (b"List", b"Range"),
+    b"H-Copy": (b"Direct", b"Memory"),
+    b"Auto Calc": (b"On", b"Off"),
+    b"Show Cell": (b"Formula", b"Value"),
+    b"Move": (b"Lower", b"Right"),
+    b"Sub Name": (b"On", b"Off"),
+    b"Input/Output": (b"Math", b"Linear"),
+    b"Locus": (b"On", b"Off"),
+    b"Y=Draw Speed": (b"Norm", b"High"),
+    b"Sketch Line": (b"Norm", b"Thick", b"Broken", b"Dot"),
+    b"Ineq Type": (b"And", b"Or"),
+    b"Periods/YR.": (b"Annual", b"Semi"),
+    b"Q1Q3 Type": (b"Std", b"OnData"),
+    b"Simplify": (b"Auto", b"Manual"),
+    b"Syntax Help": (b"On", b"Off"),
+}
+
+
+@dataclass(frozen=True)
+class SetupSite:
+    caller: int
+    start: int
+    stack_offset: int
+    mode: int
+    bound: int
+    copy: int
+
+
+def discover_setup_sites(rom: bytes, abi: NativeABI) -> list[SetupSite]:
+    """Check the shared dispatcher and its original stack buffer setup."""
+    if abi.architecture != "sh3" or discover_abi(rom) != abi:
+        raise ValueError("Expected audited SH3 grid ABI")
+    start = locate(rom, SETUP_TAIL)
+    frame = start - 0xB36
+    if frame < OS_START or rom[frame : frame + len(SETUP_FRAME)] != SETUP_FRAME:
+        raise ValueError("Unverified SH3 SET UP frame")
+    for ins, offset in ((frame + 2, SETUP_LEFT), (frame + 6, SETUP_RIGHT)):
+        literal = ins + 4 + 2 * rom[ins + 1]
+        if (
+            not OS_START <= literal <= OS_END - 2
+            or int.from_bytes(rom[literal : literal + 2], "big") != offset
+        ):
+            raise ValueError("Unverified SH3 SET UP stack offset")
+    copy = read_literal(rom, frame + 10)
+    if (
+        not BASE + OS_START <= copy <= BASE + OS_END - 0x82
+        or sha256(rom[copy - BASE : copy - BASE + 0x82]) != SETUP_COPY_DIGEST
+    ):
+        raise ValueError("Unverified SH3 SET UP copy routine")
+    sites = []
+    for delta, offset, mode, bound in (
+        (0xA, SETUP_LEFT, 11, 12),
+        (0x16, SETUP_LEFT, 1, 12),
+        (0x56, SETUP_RIGHT, 11, 20),
+        (0x62, SETUP_RIGHT, 1, 20),
+    ):
+        pos = start + delta
+        if read_literal(rom, pos + 2) != BASE + abi.grid + (0x13E if mode == 11 else 0x12E):
+            raise ValueError("Unverified SH3 SET UP Grid target")
+        sites.append(SetupSite(BASE + pos + 8, BASE + pos, offset, mode, bound, copy))
+    return sites
+
+
+def setup_table(rom: bytes) -> dict[bytes, int]:
+    """Locate the original pointer table, independently of the OS address."""
+    if len(rom) < OS_END:
+        raise ValueError("Expected complete OS region")
+
+    def entry(pos: int) -> tuple[bytes, int] | None:
+        ptr = int.from_bytes(rom[pos : pos + 4], "big")
+        off = ptr - BASE
+        if not OS_START <= off < OS_END:
+            return None
+        end = rom.find(b"\0", off, min(off + 24, OS_END))
+        return (rom[off:end], ptr) if end > off else None
+
+    starts = []
+    for offset in range(OS_START, OS_END - 440 + 1, 4):
+        if rom[offset] != 0x80:
+            continue
+        first = entry(offset)
+        if first is None or first[0] != SETUP_TABLE_START[0]:
+            continue
+        if all(
+            (item := entry(offset + 4 * i)) is not None and item[0] == text
+            for i, text in enumerate(SETUP_TABLE_START)
+        ):
+            starts.append(offset)
+    if len(starts) != 1:
+        raise ValueError("Missing or ambiguous SH3 SET UP string table")
+    rows = [entry(starts[0] + 4 * i) for i in range(110)]
+    if any(row is None for row in rows):
+        raise ValueError("Invalid SH3 SET UP table")
+    result = {text: ptr for row in rows if row is not None for text, ptr in (row,)}
+    if rows[-1] is None or rows[-1][0] != b"Syntax Help":
+        raise ValueError("Unverified SH3 SET UP table boundary")
+    return result
+
+
+@dataclass(frozen=True)
+class ContextGuard:
+    caller: int
+    source: int  # ROM pointer or positive original stack offset
+    left: int = 0  # exact native label pointer for enumerated value fields
+    value: int = 0  # exact native option pointer
+
+
+def bind_setup_context(
+    rom: bytes, abi: NativeABI, locale: Path = LOCALE
+) -> tuple[list[ContextRule], list[ContextGuard]]:
+    sites = discover_setup_sites(rom, abi)
+    strings = setup_table(rom)
+    source = load_context(locale / "context.tsv")
+    labels = {
+        r.pattern[:-1]: r.translation
+        for r in source
+        if r.caller == 0x8016AADA and r.pattern.endswith(b"\0")
+    }
+    values = {
+        r.pattern[:-1]: r.translation
+        for r in source
+        if r.caller == 0x8016AB2A and r.pattern.endswith(b"\0")
+    }
+    labels.update(
+        {
+            b"Slope": "斜率",
+            b"Answer Type": "结果类型",
+            b"H-Copy": "屏幕复制",
+            b"Syntax Help": "语法提示",
+        }
+    )
+    values.update(
+        {
+            b"Param": "参数",
+            b"Complex": "复数",
+            b"List": "列表",
+            b"Direct": "直接",
+            b"Memory": "内存",
+        }
+    )
+    glyphs = load_glyphs(locale / "glyphs.json")
+
+    def eligible(text: str, width: int) -> bool:
+        return text_width(text) <= width and all(
+            32 <= ord(ch) <= 126
+            or (ch in glyphs and glyphs[ch].code is not None and glyphs[ch].scope != "help")
+            for ch in text
+        )
+
+    rules: list[ContextRule] = []
+    guards: list[ContextGuard] = []
+    for site in sites:
+        if site.stack_offset == SETUP_LEFT:
+            for raw, text in sorted(labels.items()):
+                if raw in strings and eligible(text, 72):
+                    rules.append(
+                        ContextRule(site.caller, 0, 12, 0, 12, raw + b"\0", text, 0, 0, "")
+                    )
+            guards.append(ContextGuard(site.caller, site.stack_offset))
+        else:
+            admitted: set[bytes] = set()
+            for label, options in SETUP_OPTIONS.items():
+                if label not in strings:
+                    continue
+                for raw in options:
+                    if raw not in strings or raw not in values or not eligible(values[raw], 42):
+                        continue
+                    guards.append(
+                        ContextGuard(site.caller, site.stack_offset, strings[label], strings[raw])
+                    )
+                    admitted.add(raw)
+            for raw in sorted(admitted):
+                rules.append(
+                    ContextRule(site.caller, 13, 20, 13, 20, raw + b"\0", values[raw], 0, 0, "")
+                )
+    if len({r.caller for r in rules}) != len(sites):
+        raise ValueError("Incomplete SH3 SET UP binding")
+    return rules, guards
+
+
+def compile_context_guards(guards: list[ContextGuard]) -> bytes:
+    """Index guards by native caller so unrelated Grid calls skip option lists."""
+    groups: dict[int, list[ContextGuard]] = defaultdict(list)
+    for guard in guards:
+        groups[guard.caller].append(guard)
+    table = bytearray()
+    for caller, rows in sorted(groups.items()):
+        if not BASE + OS_START <= caller < BASE + OS_END:
+            raise ValueError("Invalid context guard caller")
+        sources = {row.source for row in rows}
+        if len(sources) != 1:
+            raise ValueError("Ambiguous context guard source")
+        source = sources.pop()
+        if (
+            source not in (SETUP_LEFT, SETUP_RIGHT)
+            and not BASE + OS_START <= source < BASE + OS_END
+        ):
+            raise ValueError("Invalid context guard source")
+        if source == SETUP_RIGHT:
+            pairs = {(row.left, row.value) for row in rows}
+            if len(pairs) != len(rows) or any(
+                not BASE + OS_START <= ptr < BASE + OS_END for pair in pairs for ptr in pair
+            ):
+                raise ValueError("Invalid or duplicate SET UP option pair")
+            payload = b"".join(struct.pack(">II", left, value) for left, value in sorted(pairs))
+        else:
+            if len(rows) != 1 or rows[0].left or rows[0].value:
+                raise ValueError("Invalid unconditional context guard")
+            payload = b""
+        table.extend(struct.pack(">III", caller, source, len(payload)))
+        table.extend(payload)
+    table.extend(bytes(12))
+    return bytes(table)
+
+
 def pointer_guard(base: int, table: int, context: int, fallback: int) -> bytes:
-    """Tail-dispatch only if both native PR and original source pointer match."""
+    """Match native PR/source and, for SET UP values, the exact label/option pair."""
     a = Assembler(BASE + base)
     a.op(0x012A)  # sts pr,r1
     a.lit(2, BASE + table)
-    a.label("row")
-    a.op(0x6026)  # mov.l @r2+,r0
+    a.label("group")
+    a.op(0x6026)  # mov.l @r2+,r0: caller
     a.op(0x2008)
     a.branch("bt", "fallback")
     a.op(0x3010)  # cmp/eq r1,r0
-    a.branch("bf", "next")
-    a.op(0x6022)
-    a.op(0x3050)  # cmp/eq r5,r0
+    a.op(0x6026)  # source specification
+    a.op(0x6326)  # length of the optional pair list
+    a.branch("bf", "skip_group")  # MOV does not modify T
+    a.op(0x4011)  # cmp/pz r0: nonnegative means original stack offset
+    a.branch("bf", "source")
+    a.op(0x30FC)  # add r15,r0
+    a.label("source")
+    a.op(0x3050)
     a.branch("bf", "fallback")
+    a.op(0x2338)
+    a.branch("bt", "match")  # ordinary fixed or left label: no option list
+    # Only a matching right-hand call incurs the pair scan and register saves.
+    for r in range(4, 8):
+        a.op(0x2F06 | r << 4)
+    a.op(0x6123)  # mov r2,r1
+    a.op(0x313C)  # exclusive end of pair list
+    a.label("pair")
+    a.op(0x3212)  # cmp/hs r1,r2
+    a.branch("bt", "pair_miss")
+    a.op(0x6026)  # expected left label pointer
+    a.op(0x6326)  # expected option pointer
+    a.op(0x64F3)
+    a.lit(6, SETUP_LEFT + 16)
+    a.op(0x346C)
+    a.label("left")
+    a.op(0x6604)  # mov.b @r0+,r6
+    a.op(0x6744)  # mov.b @r4+,r7
+    a.op(0x3670)
+    a.branch("bf", "pair")
+    a.op(0x2668)
+    a.branch("bf", "left")
+    a.op(0x6453)
+    a.label("value")
+    a.op(0x6634)  # mov.b @r3+,r6
+    a.op(0x6744)
+    a.op(0x3670)
+    a.branch("bf", "pair")
+    a.op(0x2668)
+    a.branch("bf", "value")
     a.lit(0, BASE + context)
+    a.branch("bra", "restore")
+    a.op(9)
+    a.label("pair_miss")
+    a.lit(0, BASE + fallback)
+    a.label("restore")
+    for r in reversed(range(4, 8)):
+        a.op(0x60F6 | r << 8)
     a.op(0x402B)
     a.op(9)
-    a.label("next")
-    a.op(0x7204)
-    a.branch("bra", "row")
+    a.label("skip_group")
+    a.op(0x323C)
+    a.branch("bra", "group")
+    a.op(9)
+    a.label("match")
+    a.lit(0, BASE + context)
+    a.op(0x402B)
     a.op(9)
     a.label("fallback")
     a.lit(0, BASE + fallback)

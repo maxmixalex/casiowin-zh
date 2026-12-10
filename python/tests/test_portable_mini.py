@@ -34,6 +34,12 @@ from casiowin_zh.portable_mini import (
     source_offsets,
 )
 from casiowin_zh.portable_renderer import locate
+from casiowin_zh.sh3_context import (
+    SETUP_FRAME,
+    SETUP_TAIL,
+    bind_setup_context,
+    discover_setup_sites,
+)
 
 
 class PortableMiniTest(unittest.TestCase):
@@ -172,6 +178,25 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["mini_preview_time_units"], 6)
         self.assertTrue(combined["integral_bounds"])
         self.assertEqual(combined["integral_bound_sites"], 6)
+        self.assertEqual(combined["setup_context_sites"], 4)
+        self.assertEqual(combined["setup_context_rules"], 168)
+        sites = discover_setup_sites(rom, result.render.abi)
+        rules, guards = bind_setup_context(rom, result.render.abi)
+        self.assertEqual(len(rules), 168)
+        self.assertEqual(len(guards), 148)
+        self.assertEqual({site.stack_offset for site in sites}, {0x208, 0x1D4})
+        damaged = bytearray(rom)
+        damaged[sites[0].copy - 0x80000000 + 4] ^= 1
+        with self.assertRaisesRegex(ValueError, "Unverified SH3 SET UP copy"):
+            discover_setup_sites(bytes(damaged), result.render.abi)
+        start = locate(rom, SETUP_TAIL) - 0xB36
+        self.assertEqual(rom[start : start + len(SETUP_FRAME)], SETUP_FRAME)
+        pc = start + 2
+        address = pc + 4 + 2 * rom[pc + 1]
+        damaged = bytearray(rom)
+        damaged[address + 1] ^= 1
+        with self.assertRaisesRegex(ValueError, "Unverified SH3 SET UP stack"):
+            discover_setup_sites(bytes(damaged), result.render.abi)
         entry, _ = discover_sh3_grid_mini(rom, result.render.abi)
         bounds = discover_sh3_bounds(rom, entry)
         self.assertEqual({offset for _, _, offset in bounds}, {12, 76, 268})

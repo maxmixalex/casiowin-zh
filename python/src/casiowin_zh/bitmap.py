@@ -137,7 +137,6 @@ def main_menu(
     header_offset: int = 0x1D46F8,
     table_offset: int = 0x1D4000,
     bitmap_address: int = 0x80225400,
-    icon_indices: tuple[int | None, ...] | None = None,
 ) -> tuple[bytes, bytes, bytes]:
     if not 1 <= len(locale.header) <= 7 or any(not 1 <= len(label) <= 2 for label in locale.labels):
         raise ValueError("Main menu label exceeds its allocation")
@@ -151,18 +150,12 @@ def main_menu(
         False,
     )
     bitmap = bytearray()
-    indices = tuple(range(len(locale.labels))) if icon_indices is None else icon_indices
-    if not 1 <= len(indices) <= 16 or any(
-        index is not None and not 0 <= index < len(locale.labels) for index in indices
-    ):
-        raise ValueError("Invalid main menu icon mapping")
-    table = bytearray(rom[table_offset : table_offset + 16 * len(indices)])
-    if len(table) != 16 * len(indices):
+    if len(locale.labels) != 16:
+        raise ValueError("Expected 16 full GII main menu labels")
+    table = bytearray(rom[table_offset : table_offset + 16 * 16])
+    if len(table) != 16 * 16:
         raise ValueError("Truncated native main menu table")
-    for i, index in enumerate(indices):
-        if index is None:
-            continue  # preserve the original raster pointer and application metadata
-        label = locale.labels[index]
+    for i, label in enumerate(locale.labels):
         ptr = struct.unpack_from(">I", table, 16 * i)[0] - 0x80000000
         original = rom[ptr : ptr + 68]
         src = Bitmap(32, 17, original)

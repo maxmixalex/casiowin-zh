@@ -21,6 +21,8 @@ from casiowin_zh.portable_renderer import discover_abi
 from casiowin_zh.porting import build_menu_only, discover_tables, english_table
 
 FAMILIES = ("02.02", "02.03", "02.04", "02.05", "02.07", "02.09", "02.10", "02.11")
+# Version-family inventory is not a device admission test.
+RELEASE_TARGET_FAMILIES = ("02.02", "02.03", "02.04", "02.05", "02.07", "02.09", "02.11")
 SH4_ENTRY = bytes.fromhex("df1ed41f440ed11fe500d41fe710d21f4718de1fe6ff21222452e5081474e7a0")
 SH3_ENTRY = bytes.fromhex("d042400ed0426100e27f21292010d041d1412012d1412012d041e1002010d041")
 
@@ -202,6 +204,7 @@ def summarize(rows: list[dict[str, object]]) -> dict[str, object]:
     return {
         "schema": "casiowin-firmware-matrix/1",
         "known_families": FAMILIES,
+        "release_target_families": RELEASE_TARGET_FAMILIES,
         "distinct_sh4a_os_windows": len(observed),
         "header_family_counts": {key: len(value) for key, value in builds.items()},
         "unobserved_headers": [key for key, value in builds.items() if not value],

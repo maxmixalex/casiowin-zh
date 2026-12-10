@@ -18,7 +18,6 @@ from casiowin_zh.mini import (
     HELP_CALLERS,
     HELP_PADDING_CALLER,
     MINI_LABEL_SITES,
-    MINI_LIMIT,
     PREVIEW_INTERVAL_CALLER,
     PREVIEW_SENSOR_CALLER,
     MiniLayout,
@@ -48,11 +47,88 @@ CALLERS = (
 )
 
 
+LEGACY_VIEWER_PREFIX = bytes.fromhex("2f862f962fa62fb62fc62fd62fe64f227face04cd84be501d94b")
+LEGACY_VIEWER_RANGES = (
+    (0, 0x126, "a877ed4826543d50623ea1e79080a2897a94eafd5cd3c2c3cefbcc7bc024c0b9"),
+    (0x166, 0x1CE, "fd63cd25af325a9ed7de2c8512488f1d58da111caa80eb4490695560e4d7c311"),
+)
+LEGACY_VIEWER_CALLS = (0xD0, 0x112, 0x196, 0x1C6)
+LEGACY_VIEWER_LOADS = (0xBC, 0xFE, 0x182, 0x1B6)
+LEGACY_PREVIEW_PREFIX = bytes.fromhex(
+    "2fb62fc62fd62fe64f227fb8e044d1180f56e0400f46410be405d616460b"
+)
+LEGACY_PREVIEW_RANGES = (
+    (0, 0x34, "c89fd53519d6fa7d039eb3c962e615cb29d92f07aa1cb169ea06430703900f62"),
+    (0x80, 0x1BC, "5bac591a4d49d49866239efbf2fe599bba4024b121464aad4f45e96367bb5296"),
+)
+LEGACY_PREVIEW_CALLS = (0x8E, 0x9C, 0xC6, 0x114, 0x11E, 0x184, 0x18E)
+LEGACY_PREVIEW_IDS = (
+    0x800CE80E,
+    0x800CE81A,
+    0x800CE842,
+    PREVIEW_SENSOR_CALLER,
+    0x800CE8A2,
+    PREVIEW_INTERVAL_CALLER,
+    0x800CE90A,
+)
+
+
+def discover_legacy_preview(rom: bytes, entry: int) -> dict[int, int]:
+    """Audit the old preview's stack frame and all selected native Mini calls."""
+    start = locate(rom, LEGACY_PREVIEW_PREFIX)
+    for lo, hi, digest in LEGACY_PREVIEW_RANGES:
+        if sha256(rom[start + lo : start + hi]) != digest:
+            raise ValueError("Unverified legacy preview instructions")
+    if any(read_literal(rom, start + pos) != BASE + entry for pos in (0x2C, 0x84)):
+        raise ValueError("Legacy preview does not reach native Mini wrapper")
+    if any(rom[start + pos - 4 : start + pos - 2] != b"\x4e\x0b" for pos in LEGACY_PREVIEW_CALLS):
+        raise ValueError("Legacy preview call layout differs")
+    return dict(
+        zip(LEGACY_PREVIEW_IDS, (BASE + start + pos for pos in LEGACY_PREVIEW_CALLS), strict=True)
+    )
+
+
+def discover_legacy_viewer(rom: bytes, entry: int) -> tuple[MiniLayout, dict[int, int]]:
+    """Check only the audited legacy E-CON viewer code and its Mini targets."""
+    start = locate(rom, LEGACY_VIEWER_PREFIX)
+    for lo, hi, digest in LEGACY_VIEWER_RANGES:
+        if sha256(rom[start + lo : start + hi]) != digest:
+            raise ValueError("Unverified legacy help viewer instructions")
+    for relative, load in zip(LEGACY_VIEWER_CALLS, LEGACY_VIEWER_LOADS, strict=True):
+        if (
+            rom[start + relative - 4 : start + relative - 2] != b"\x42\x0b"
+            or read_literal(rom, start + load) != BASE + entry
+        ):
+            raise ValueError("Legacy help caller does not reach native Mini wrapper")
+    a, b, c, padding = (BASE + start + pos for pos in LEGACY_VIEWER_CALLS)
+    callers = dict(zip((*HELP_CALLERS, HELP_PADDING_CALLER), (a, b, c, padding), strict=True))
+    try:
+        preview = discover_legacy_preview(rom, entry)
+    except ValueError:
+        # Unknown preview code remains native; the independent help ABI is valid.
+        preview = {}
+    callers.update(preview)
+    return (
+        MiniLayout(
+            entry=entry,
+            help_callers=(a, b, c),
+            padding_caller=padding,
+            end_continuation=padding + 8,
+            sensor_caller=preview.get(PREVIEW_SENSOR_CALLER, 0),
+            interval_caller=preview.get(PREVIEW_INTERVAL_CALLER, 0),
+            legacy_viewer=True,
+            sensor_buffer_offset=0,
+            code_limit=0x400,
+        ),
+        callers,
+    )
+
+
 def discover_layout(rom: bytes) -> tuple[MiniLayout, dict[int, int]]:
     entry = locate(rom, WRAPPER)
     callers = bind_context(rom, load_anchors(SITES))
     if set(callers) != CALLERS:
-        raise ValueError("Unverified Mini caller ABI")
+        return discover_legacy_viewer(rom, entry)
     a, b, c = (callers[x] for x in HELP_CALLERS)
     padding = callers[HELP_PADDING_CALLER]
     if (b - a, c - a, padding - a) != (0x4A, 0xD8, 0x10A):
@@ -90,7 +166,9 @@ def source_offsets(rom: bytes, digest: str, signature: dict[str, object]) -> lis
     return result
 
 
-def select_sources(rom: bytes, callers: dict[int, int], locale: Path = LOCALE) -> MiniSelection:
+def select_sources(
+    rom: bytes, callers: dict[int, int], locale: Path = LOCALE, *, legacy: bool = False
+) -> MiniSelection:
     signatures = load_object(SOURCES)
     catalog = load_object(locale / "help-text.json")
     variants = load_object(locale / "help-legacy-variants.json")["documents"]
@@ -123,7 +201,9 @@ def select_sources(rom: bytes, callers: dict[int, int], locale: Path = LOCALE) -
             if sensor == 0:
                 # The verified preview branch copies the native None label.
                 candidates = [
-                    p for p in candidates if BASE + p == read_literal(rom, target - BASE - 30)
+                    p
+                    for p in candidates
+                    if BASE + p == read_literal(rom, target - BASE - (20 if legacy else 30))
                 ]
             else:
                 candidates = [
@@ -141,7 +221,9 @@ def select_sources(rom: bytes, callers: dict[int, int], locale: Path = LOCALE) -
         elif caller == 0x800CE81A:
             # NAME occurs in several applications; the preview's exact literal selects it.
             candidates = [
-                p for p in candidates if BASE + p == read_literal(rom, target - BASE - 12)
+                p
+                for p in candidates
+                if BASE + p == read_literal(rom, target - BASE - (14 if legacy else 12))
             ]
         if len(candidates) == 1:
             bound[(caller, offset)] = (target, candidates[0])
@@ -172,7 +254,7 @@ class MiniExperiment:
 
 def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
     mini, callers = discover_layout(rom)
-    selection = select_sources(rom, callers, locale)
+    selection = select_sources(rom, callers, locale, legacy=mini.legacy_viewer)
     if not selection.documents:
         raise ValueError("No reviewed Mini documents matched")
     context = build_context_experiment(rom, locale)
@@ -197,10 +279,10 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
         native_layout(rom, result.abi, NATIVE_HEADER.size + 2 * count, result.base),
         context_text=text_start,
     )
-    base = allocate_erased(result.image, MINI_LIMIT, raw.base + SPAN, 0x240000)
-    if base + MINI_LIMIT > (base & ~0xFFFF) + 0x10000:
-        base = allocate_erased(result.image, MINI_LIMIT, (base + 0xFFFF) & ~0xFFFF, 0x240000)
-    if base + MINI_LIMIT > (base & ~0xFFFF) + 0x10000:
+    base = allocate_erased(result.image, mini.code_limit, raw.base + SPAN, 0x240000)
+    if base + mini.code_limit > (base & ~0xFFFF) + 0x10000:
+        base = allocate_erased(result.image, mini.code_limit, (base + 0xFFFF) & ~0xFFFF, 0x240000)
+    if base + mini.code_limit > (base & ~0xFFFF) + 0x10000:
         raise ValueError("Mini virtual allocation crosses sector")
     mini = replace(mini, code=base)
     code, trailer, mini_text, mini_glyph, glyphs, docs, lines = compile_mini(

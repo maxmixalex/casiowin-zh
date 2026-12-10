@@ -190,6 +190,9 @@ class MiniLayout:
     end_continuation: int = HELP_END_CONTINUATION
     sensor_caller: int = PREVIEW_SENSOR_CALLER
     interval_caller: int = PREVIEW_INTERVAL_CALLER
+    legacy_viewer: bool = False
+    sensor_buffer_offset: int = 52
+    code_limit: int = MINI_LIMIT
 
 
 DEFAULT_MINI_LAYOUT = MiniLayout()
@@ -306,7 +309,7 @@ def mini_renderer(
     emit(0x3200)
     branch("bf", "label_start")
     emit(0x60F3)
-    emit(0x7040)  # original SP+52 == saved SP+64
+    emit(0x7000 | (layout.sensor_buffer_offset + 12))  # after three saved words
     emit(0x3600)
     branch("bf", "fallback")
     emit(0x50FD)  # original SP+40: enabled sensor count
@@ -393,12 +396,22 @@ def mini_renderer(
     emit(0x6012)
     emit(0x2008)
     branch("bt", "fallback")
-    emit(0x3090)
+    if layout.legacy_viewer:
+        # Original viewer keeps its immutable document at caller SP+76.
+        # The hook saved three words, so the slot is now SP+88.
+        emit(0x64F3)
+        emit(0x7458)
+        emit(0x6442)
+        emit(0x3040)
+    else:
+        emit(0x3090)
     branch("bt", "group_found")
     emit(0x7108)
     branch("bra", "group")
     emit(0x9)
     label("group_found")
+    if layout.legacy_viewer:
+        emit(0xE400)  # restore the verified zero x-coordinate
     # The stock viewer computes y=7*r13-6 and fits nine rows. Use eight
     # rows of eight pixels instead; preserve its line-by-line scroll state.
     emit(0xE009)
@@ -473,7 +486,8 @@ def mini_renderer(
     label("ninth_row")
     # Stop scanning at the first hidden content row, even if it is the
     # terminal row. This avoids the native nine-row end-of-document flag
-    # preventing DOWN from revealing the last row. r8 is already zero.
+    # preventing DOWN from revealing the last row. The native EOF flag is
+    # still clear (R8 on modern viewers, R9 on the legacy viewer).
     # Pure padding after EOF must keep the native end-of-document state.
     literal(0, layout.padding_caller)
     emit(0x3200)
@@ -589,7 +603,7 @@ def mini_renderer(
     branch("bra", "draw")
     emit(0x0009)
     code = a.finish()
-    if len(code) > MINI_LIMIT:
+    if len(code) > layout.code_limit:
         raise ValueError("Mini renderer exceeds its code slot")
     return code
 

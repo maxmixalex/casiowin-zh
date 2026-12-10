@@ -12,6 +12,7 @@ from casiowin_zh.catalog import (
     text_width,
 )
 from casiowin_zh.mini import PREVIEW_SENSOR_OFFSETS, native_help_lines
+from casiowin_zh.portable_mini import select_sources
 from econ_navigation import econ_navigation
 from emu98_integration import keys, replay, require
 
@@ -38,7 +39,9 @@ def pixels(path: Path) -> bytes:
     return frame[len(header) :]
 
 
-def verify_viewports(emu: Path, localized: Path, work: Path, stock: bytes) -> None:
+def verify_viewports(
+    emu: Path, localized: Path, work: Path, stock: bytes, *, legacy: bool = False
+) -> None:
     catalog = load_object(LOCALE / "help-text.json")
     docs = catalog["documents"]
     if not isinstance(docs, list):
@@ -46,11 +49,19 @@ def verify_viewports(emu: Path, localized: Path, work: Path, stock: bytes) -> No
     documents = {int(text_value(d["offset"]), 16): d for d in map(object_dict, docs)}
     glyphs = load_glyphs()
     navigation = econ_navigation()
+    if legacy:
+        selected = select_sources(stock, {}).documents
+        offsets = {key: value[0] for key, value in selected.items()}
+        documents = {key: value[1] for key, value in selected.items()}
+        navigation["help-probe-editor"] = (*navigation["help-probe-memory"][:-1], "F2", "F6")
+    else:
+        offsets = {key: key for key in documents}
     base = work / "mini-viewports"
     base.mkdir()
     shifts = checks = 0
     for name, offset in HELP_ROUTES.items():
-        raw = stock[offset : stock.index(0, offset)]
+        source = offsets[offset]
+        raw = stock[source : stock.index(0, source)]
         translations = documents[offset]["lines"]
         assert isinstance(translations, list)
         visible: list[str | None] = []
@@ -75,7 +86,15 @@ def verify_viewports(emu: Path, localized: Path, work: Path, stock: bytes) -> No
         for i in range(1, steps + 3):
             commands.extend([*keys("DOWN"), f"shot {i:03}.pbm"])
         commands.extend([*keys(*("UP",) * (steps + 2)), "shot top.pbm", *keys("EXIT"), "status"])
-        replay(emu, localized, folder, commands)
+        if legacy:
+            commands.append("flash-save final.bin")
+        statuses = replay(emu, localized, folder, commands)
+        require(all(s["exceptions"] == 0 for s in statuses), f"Help CPU exception: {name}")
+        if legacy:
+            require(
+                (folder / "final.bin").read_bytes() == localized.read_bytes(),
+                f"Legacy help changed Flash: {name}",
+            )
         frames = [pixels(folder / f"{i:03}.pbm") for i in range(steps + 3)]
         require(pixels(folder / "top.pbm") == frames[0], f"Help return to top failed: {name}")
         require(frames[-1] == frames[-2] == frames[-3], f"Help EOF not stable: {name}")

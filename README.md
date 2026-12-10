@@ -15,15 +15,22 @@ No input method, BASIC encoding extension or emulator is bundled.
 
 **SDK installer candidate, not a hardware release.** The optional `ZHINST.G1A` restores the Chinese install/removal workflow. The default `ZHCHK.G1A` remains read-only. Writing tests run only on disposable Emu98 flash images; emulator results do not establish physical-device safety. Never flash generated virtual images onto hardware.
 
-### Older SH4A firmware: menu-resource compatibility
+### Portable SH4A GII localization
 
-OS 02.02.0201 has a separate, emulator-verified **menu-only** path: 625 native
-Fn labels, using its own 1,102-entry resource table. It does not patch the OS
-or install Chinese body text. The older G1L format and five message paths are now verified with an
-ASCII-only diagnostic in two owned ROMs. All 41 active message IDs retain
-their indices; the Chinese renderer still requires a separate port. See [the porting guide](docs/build.md#legacy-resource-porting).
-02.04, 02.09 and 02.11 remain unverified targets. No installable profile is
-created from a version string or a candidate address match.
+The target is a full fx-9860GII-class SH4A OS with native Add-in support.
+The seven currently evidenced target families are 02.02, 02.03, 02.04,
+02.05, 02.07, 02.09 and 02.11. Stock fx-9750GII and Graph 35+ firmware
+without Add-in support are out of scope; this includes the known 02.10
+Graph 35+E build. A machine already running a full compatible GII OS is
+judged by that OS, not its model label. SH3 (including 02.06 and 02.08)
+and 03.xx/GIII are excluded.
+
+The portable virtual-image compiler uses verified local instructions,
+resource signatures and allocation checks rather than a complete OS
+fingerprint allowlist. Existing hardware installer admission remains
+restricted to the two profiles above. See [the firmware intake and porting
+record](docs/firmware-intake-02xx.md) for individual build and runtime results.
+No portable build is a hardware-qualified installation package.
 
 ## Installer candidate and local package
 

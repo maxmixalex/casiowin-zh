@@ -75,7 +75,7 @@ class PortableMiniTest(unittest.TestCase):
             restored[offset : offset + len(before)] = before
         self.assertEqual(bytes(restored), rom)
 
-    def test_owned_202_source_variants_and_unverified_abi(self) -> None:
+    def test_owned_202_legacy_viewer_and_sources(self) -> None:
         path = os.environ.get("CASIOWIN_TEST_PORT_ROM")
         if not path:
             self.skipTest("CASIOWIN_TEST_PORT_ROM not supplied")
@@ -91,5 +91,31 @@ class PortableMiniTest(unittest.TestCase):
             ),
             5,
         )
-        with self.assertRaisesRegex(ValueError, "Unverified Mini caller ABI"):
-            discover_layout(rom)
+        layout, callers = discover_layout(rom)
+        self.assertTrue(layout.legacy_viewer)
+        self.assertEqual(len(callers), 11)
+        self.assertNotEqual(layout.sensor_caller, 0)
+        self.assertNotEqual(layout.interval_caller, 0)
+        self.assertEqual(layout.sensor_buffer_offset, 0)
+        result = build_mini_experiment(rom)
+        self.assertEqual((result.labels, result.documents, result.lines), (51, 14, 354))
+        self.assertEqual(result.legacy_documents, 5)
+        self.assertEqual(result.render.image[:OS_START], rom[:OS_START])
+        self.assertEqual(result.render.image[OS_END:], rom[OS_END:])
+        restored = bytearray(result.render.image)
+        for offset, before, after in result.render.ranges:
+            self.assertEqual(restored[offset : offset + len(after)], after)
+            restored[offset : offset + len(before)] = before
+        self.assertEqual(bytes(restored), rom)
+        damaged = bytearray(rom)
+        start = layout.help_callers[0] - 0x80000000 - 0xD0
+        damaged[start + 0x30] ^= 1
+        with self.assertRaisesRegex(ValueError, "Unverified legacy help viewer"):
+            discover_layout(bytes(damaged))
+        damaged_preview = bytearray(rom)
+        preview_start = layout.sensor_caller - 0x80000000 - 0x114
+        damaged_preview[preview_start + 0x82] ^= 1
+        fallback, sites = discover_layout(bytes(damaged_preview))
+        self.assertTrue(fallback.legacy_viewer)
+        self.assertEqual(len(sites), 4)
+        self.assertEqual((fallback.sensor_caller, fallback.interval_caller), (0, 0))

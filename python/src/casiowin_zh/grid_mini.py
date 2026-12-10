@@ -6,11 +6,12 @@ The normal mini renderer, formula text and all other callers are untouched.
 """
 
 import struct
+from dataclasses import dataclass
 from pathlib import Path
 
 from casiowin_zh.assembler import Assembler
 from casiowin_zh.catalog import CONTEXT_POOL_LIMIT, LOCALE, Glyph, encode_text, read_tsv, text_width
-from casiowin_zh.renderer import BASE, CONTEXT_TEXT, PRINT, guard
+from casiowin_zh.renderer import BASE, CONTEXT_TEXT, DEFAULT_LAYOUT, PRINT, NativeLayout, guard
 
 GRID_MINI = 0x14C408
 GRID_MINI_CODE = 0x225A30
@@ -52,6 +53,27 @@ GRID_SITES = frozenset(
     | {(GRAPH_CALLER, x, 7, 0x10, text) for x, text in GRAPH_EXTRA_SITES}
     | {(STAT_CALLER, 1, 2, 0x20, b"SUB\0")}
 )
+
+
+@dataclass(frozen=True)
+class GridMiniLayout:
+    entry: int = GRID_MINI
+    code: int = GRID_MINI_CODE
+    support: int = GRID_MINI_SUPPORT
+    draw: int = GRID_MINI_DRAW
+    stock: int = GRID_MINI_STOCK
+    bound: int = GRID_BOUND_CODE
+    print_entry: int = PRINT
+    pool_start: int = BASE + CONTEXT_TEXT
+    pool_end: int = BASE + CONTEXT_TEXT + CONTEXT_POOL_LIMIT
+    graph_caller: int = GRAPH_CALLER
+    stat_caller: int | None = STAT_CALLER
+    lower_caller: int | None = LOWER_BOUND_CALLER
+    upper_caller: int | None = UPPER_BOUND_CALLER
+    prefix: tuple[int, ...] = (0x4F22, 0x2F76, 0x4508, 0x4500, 0x4408, 0x75FA)
+
+
+DEFAULT_GRID_LAYOUT = GridMiniLayout()
 
 
 def compile_grid_mini(
@@ -105,10 +127,15 @@ def compile_grid_mini(
     return bytes(records), bytes(pool), len(seen)
 
 
-def grid_mini_support(table_len: int) -> bytes:
+def grid_mini_support(
+    table_len: int,
+    *,
+    native: NativeLayout = DEFAULT_LAYOUT,
+    layout: GridMiniLayout = DEFAULT_GRID_LAYOUT,
+) -> bytes:
     """Guard and stock/draw continuations in the existing blank menu gap."""
-    a = Assembler(BASE + GRID_MINI_SUPPORT)
-    guard(a, table_len, "stock")
+    a = Assembler(BASE + layout.support)
+    guard(a, table_len, "stock", native)
     a.op(0xE001)
     a.op(0x000B)
     a.op(0x0009)
@@ -117,63 +144,69 @@ def grid_mini_support(table_len: int) -> bytes:
     a.op(0x000B)
     a.op(0x0009)
     code = a.finish()
-    draw_offset = GRID_MINI_DRAW - GRID_MINI_SUPPORT
+    draw_offset = layout.draw - layout.support
     if len(code) > draw_offset:
         raise ValueError("Grid-mini guard exceeds its slot")
     # PRINT receives pixel coordinates and returns the next pixel column.
     # Reuse the native grid-mini return conversion and its saved stack layout.
-    a = Assembler(BASE + GRID_MINI_DRAW)
+    a = Assembler(BASE + layout.draw)
     a.op(0x4F22)
     a.op(0x2F76)
-    a.lit(0, PRINT)
+    a.lit(0, layout.print_entry)
     a.op(0x400B)
     a.op(0xE700)
-    a.lit(0, BASE + GRID_MINI + 18)
+    a.lit(0, BASE + layout.entry + 18)
     a.op(0x402B)
     a.op(0x0009)
     draw = a.finish()
-    if len(draw) > GRID_MINI_STOCK - GRID_MINI_DRAW:
+    if len(draw) > layout.stock - layout.draw:
         raise ValueError("Grid-mini draw continuation exceeds its slot")
     # Reproduce the six overwritten instructions, including the original
     # PR/mode stack frame, then resume the stock grid-mini routine.
-    a = Assembler(BASE + GRID_MINI_STOCK)
-    for op in (0x4F22, 0x2F76, 0x4508, 0x4500, 0x4408, 0x75FA):
+    a = Assembler(BASE + layout.stock)
+    for op in layout.prefix:
         a.op(op)
-    a.lit(0, BASE + GRID_MINI + 12)
+    a.lit(0, BASE + layout.entry + 12)
     a.op(0x402B)
     a.op(0x0009)
     stock = a.finish()
     result = code.ljust(draw_offset, b"\xff") + draw
-    result = result.ljust(GRID_MINI_STOCK - GRID_MINI_SUPPORT, b"\xff") + stock
+    result = result.ljust(layout.stock - layout.support, b"\xff") + stock
     if len(result) > GRID_MINI_SUPPORT_LIMIT:
         raise ValueError("Grid-mini support exceeds its slot")
     return result
 
 
-def grid_mini_code(table_address: int) -> bytes:
+def grid_mini_code(table_address: int, *, layout: GridMiniLayout = DEFAULT_GRID_LAYOUT) -> bytes:
     """Fast caller gate, exact field/text match, original fallback."""
-    pool_start = BASE + CONTEXT_TEXT
-    if table_address & 3 or not pool_start <= table_address < pool_start + CONTEXT_POOL_LIMIT:
+    if table_address & 3 or not layout.pool_start <= table_address < layout.pool_end:
         raise ValueError("Grid-mini table is outside its aligned context allocation")
-    a = Assembler(BASE + GRID_MINI_CODE)
+    a = Assembler(BASE + layout.code)
     emit, literal, branch, label = a.op, a.lit, a.branch, a.label
     emit(0x022A)  # sts pr,r2
-    for caller in (LOWER_BOUND_CALLER, UPPER_BOUND_CALLER):
-        literal(0, caller)
-        emit(0x3200)
-        branch("bt", "bound")
-    literal(0, GRAPH_CALLER)
+    if (layout.lower_caller is None) != (layout.upper_caller is None):
+        raise ValueError("Incomplete grid-bound caller pair")
+    for caller in (layout.lower_caller, layout.upper_caller):
+        if caller is not None:
+            literal(0, caller)
+            emit(0x3200)
+            branch("bt", "bound")
+    literal(0, layout.graph_caller)
     emit(0x3200)
     branch("bt", "enter")
-    literal(0, STAT_CALLER)
-    emit(0x3200)
-    branch("bf", "stock")
+    if layout.stat_caller is not None:
+        literal(0, layout.stat_caller)
+        emit(0x3200)
+        branch("bf", "stock")
+    else:
+        branch("bra", "stock")
+        emit(0x0009)
     label("enter")
     for n in range(8, 12):
         emit(0x2F06 | n << 4)
     emit(0x4F22)
     emit(0x6823)
-    literal(0, BASE + GRID_MINI_SUPPORT)
+    literal(0, BASE + layout.support)
     emit(0x400B)
     emit(0x0009)
     emit(0x2008)
@@ -217,7 +250,7 @@ def grid_mini_code(table_address: int) -> bytes:
     emit(0x4F26)
     for n in reversed(range(8, 12)):
         emit(0x60F6 | n << 8)
-    literal(0, BASE + GRID_MINI_DRAW)
+    literal(0, BASE + layout.draw)
     emit(0x402B)
     emit(0x0009)
     label("next")
@@ -229,11 +262,11 @@ def grid_mini_code(table_address: int) -> bytes:
     for n in reversed(range(8, 12)):
         emit(0x60F6 | n << 8)
     label("stock")
-    literal(0, BASE + GRID_MINI_STOCK)
+    literal(0, BASE + layout.stock)
     emit(0x402B)
     emit(0x0009)
     label("bound")
-    literal(0, BASE + GRID_BOUND_CODE)
+    literal(0, BASE + layout.bound)
     emit(0x402B)
     emit(0x0009)
     result = a.finish()
@@ -242,14 +275,21 @@ def grid_mini_code(table_address: int) -> bytes:
     return result
 
 
-def grid_bound_code(prefixes: tuple[int, int], labels: tuple[int, int]) -> bytes:
+def grid_bound_code(
+    prefixes: tuple[int, int],
+    labels: tuple[int, int],
+    *,
+    layout: GridMiniLayout = DEFAULT_GRID_LAYOUT,
+) -> bytes:
     """Replace only LOWER/UPPER; preserve the original equals and numeric suffix.
 
     At the audited callers the field starts at x=1 or x=17 (4px cells),
     y=7, mode 0x20. The suffix retains exactly its original pixel position
     and native return value. The caller supplies a NUL-terminated native buffer.
     """
-    a = Assembler(BASE + GRID_BOUND_CODE)
+    if layout.lower_caller is None or layout.upper_caller is None:
+        raise ValueError("Missing integral-bound callers")
+    a = Assembler(BASE + layout.bound)
     emit, literal, branch, label = a.op, a.lit, a.branch, a.label
     emit(0x6053)
     emit(0x8807)
@@ -259,7 +299,7 @@ def grid_bound_code(prefixes: tuple[int, int], labels: tuple[int, int]) -> bytes
     branch("bf", "stock")
     emit(0x2668)
     branch("bt", "stock")
-    literal(0, LOWER_BOUND_CALLER)
+    literal(0, layout.lower_caller)
     emit(0x3200)
     branch("bf", "upper")
     emit(0x6043)
@@ -286,7 +326,7 @@ def grid_bound_code(prefixes: tuple[int, int], labels: tuple[int, int]) -> bytes
     emit(0x0009)
     label("guard")
     emit(0x4F22)
-    literal(0, BASE + GRID_MINI_SUPPORT)
+    literal(0, BASE + layout.support)
     emit(0x400B)
     emit(0x0009)
     emit(0x4F26)
@@ -298,7 +338,7 @@ def grid_bound_code(prefixes: tuple[int, int], labels: tuple[int, int]) -> bytes
     # Draw the original field first: its clipping/clear behavior includes
     # the blank scanlines above the miniature raster. Then cover just the
     # five-letter prefix and redraw the untouched suffix with stock code.
-    literal(0, BASE + GRID_MINI_STOCK)
+    literal(0, BASE + layout.stock)
     emit(0x400B)
     emit(0x0009)
     emit(0x2F06)  # preserve original native return value
@@ -320,7 +360,7 @@ def grid_bound_code(prefixes: tuple[int, int], labels: tuple[int, int]) -> bytes
     # The following integral-value row clears y=56. Use the full seven
     # rows at y=49..55, without touching the graph or the numeric suffix.
     emit(0x75F9)
-    literal(0, PRINT)
+    literal(0, layout.print_entry)
     emit(0x400B)
     emit(0xE700)
     emit(0x62F6)
@@ -340,7 +380,7 @@ def grid_bound_code(prefixes: tuple[int, int], labels: tuple[int, int]) -> bytes
     emit(0x7405)
     emit(0x7605)
     label("stock")
-    literal(0, BASE + GRID_MINI_STOCK)
+    literal(0, BASE + layout.stock)
     emit(0x402B)
     emit(0x0009)
     code = a.finish()

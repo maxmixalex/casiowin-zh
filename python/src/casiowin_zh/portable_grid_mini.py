@@ -1,0 +1,174 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Portable graph/status miniature labels; virtual-image experiment only."""
+
+import struct
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from casiowin_zh.build import CHECKSUM, OS_START
+from casiowin_zh.catalog import CONTEXT_POOL_LIMIT, DATA, LOCALE, encode_text, load_glyphs
+from casiowin_zh.context_sites import bind_context, load_anchors
+from casiowin_zh.grid_mini import (
+    BOUND_LABELS,
+    BOUND_PREFIXES,
+    GRAPH_CALLER,
+    GRID_RECORD,
+    LOWER_BOUND_CALLER,
+    STAT_CALLER,
+    UPPER_BOUND_CALLER,
+    GridMiniLayout,
+    compile_grid_mini,
+    grid_bound_code,
+    grid_mini_code,
+    grid_mini_support,
+)
+from casiowin_zh.native import HEADER_SIZE
+from casiowin_zh.portable_context import ContextExperiment, aligned, build_context_experiment
+from casiowin_zh.portable_renderer import locate, native_layout
+from casiowin_zh.renderer import BASE, pixel_painter
+
+SITES = DATA / "targets" / "grid-mini-sites.tsv"
+MODERN = bytes.fromhex("4f222f7645084500440875fa74fcb017e7ff")
+LEGACY = bytes.fromhex("4f222f7645084500e7ff440875fab01774fc")
+TAIL = bytes.fromhex("620320088d087f0442118d016623760346214621760162634f26000b6023")
+
+
+@dataclass(frozen=True)
+class GridMiniExperiment:
+    context: ContextExperiment
+    labels: int
+    bounds: bool
+    missing: tuple[int, ...]
+
+
+def discover_grid_mini(rom: bytes, legacy: bool) -> int:
+    """Both ABIs share the post-PrintMini return conversion, not their prologues."""
+    entry = locate(rom, (LEGACY if legacy else MODERN) + TAIL)
+    if entry % 4:
+        raise ValueError("Unaligned native grid-mini entry")
+    return entry
+
+
+def build_grid_mini_experiment(
+    rom: bytes, locale: Path = LOCALE, *, context: ContextExperiment | None = None
+) -> GridMiniExperiment:
+    context = build_context_experiment(rom, locale) if context is None else context
+    result = context.render
+    entry = discover_grid_mini(rom, result.abi.legacy)
+    callers = bind_context(rom, load_anchors(SITES))
+    if GRAPH_CALLER not in callers:
+        raise ValueError("Graph miniature-label caller not located")
+    bounds = LOWER_BOUND_CALLER in callers and UPPER_BOUND_CALLER in callers
+    if not bounds:
+        callers.pop(LOWER_BOUND_CALLER, None)
+        callers.pop(UPPER_BOUND_CALLER, None)
+    end = context.context_base + context.context_bytes
+    # The final context region is its original text pool. Grow it in place so
+    # the pixel painter can continue checking one exact contiguous text range.
+    pools = [
+        (offset, before, after)
+        for offset, before, after in result.ranges
+        if context.context_base <= offset < end and aligned(offset + len(after)) == end
+    ]
+    if len(pools) != 1:
+        raise ValueError("Cannot identify the virtual context text allocation")
+    text_start, _, old_pool = pools[0]
+    glyphs = load_glyphs(locale / "glyphs.json")
+    table, extra, _ = compile_grid_mini(
+        glyphs, BASE + text_start + len(old_pool), locale / "grid-mini-labels.tsv"
+    )
+    pool = old_pool + extra
+    rows = [
+        GRID_RECORD.pack(callers[caller], x, y, mode, draw_x, source, translated)
+        for caller, x, y, mode, draw_x, source, translated in GRID_RECORD.iter_unpack(table)
+        if caller in callers
+    ]
+    table = b"".join(rows) + bytes(GRID_RECORD.size)
+    labels: list[int] = []
+    if bounds:
+        bound_data = (*BOUND_PREFIXES, *(encode_text(t, glyphs, context=True) for t in BOUND_LABELS))
+        for data in bound_data:
+            pos = pool.find(data, 1)
+            if pos < 0:
+                pos = len(pool)
+                pool += data
+            labels.append(BASE + text_start + pos)
+    if len(pool) > CONTEXT_POOL_LIMIT:
+        raise ValueError("Expanded context text exceeds its limit")
+    table_at = aligned(text_start + len(pool))
+    code_at = aligned(table_at + len(table))
+    support_at = code_at + 0x100
+    bound_at = support_at + 0xC0
+    new_end = bound_at + (0xE0 if bounds else 0)
+    if new_end > (context.context_base & ~0xFFFF) + 0x10000:
+        raise ValueError("Grid-mini expansion would cross its virtual sector")
+    if any(value != 255 for value in rom[end:new_end]):
+        raise ValueError("Grid-mini expansion overlaps occupied space")
+    count = struct.unpack_from(">H", result.language, HEADER_SIZE + 12)[0] + 1
+    length = len(result.language) - HEADER_SIZE
+    native = replace(
+        native_layout(rom, result.abi, 14 + 2 * count, result.base), context_text=text_start
+    )
+    layout = GridMiniLayout(
+        entry=entry,
+        code=code_at,
+        support=support_at,
+        draw=support_at + 0x80,
+        stock=support_at + 0xA0,
+        bound=bound_at,
+        print_entry=native.print_entry,
+        pool_start=BASE + text_start,
+        pool_end=BASE + new_end,
+        graph_caller=callers[GRAPH_CALLER],
+        stat_caller=callers.get(STAT_CALLER),
+        lower_caller=callers.get(LOWER_BOUND_CALLER),
+        upper_caller=callers.get(UPPER_BOUND_CALLER),
+        prefix=tuple(struct.unpack(">6H", rom[entry : entry + 12])),
+    )
+    painter = pixel_painter(length, len(pool), layout=native)
+    if len(painter) > 0x400:
+        raise ValueError("Expanded pixel painter exceeds its slot")
+    patches = {
+        native.code: painter,
+        entry: bytes.fromhex("d001402b00090009") + struct.pack(">I", BASE + code_at),
+        text_start: pool,
+        table_at: table,
+        code_at: grid_mini_code(BASE + table_at, layout=layout),
+        support_at: grid_mini_support(length, native=native, layout=layout),
+    }
+    if bounds:
+        patches[bound_at] = grid_bound_code(
+            (labels[0], labels[1]), (labels[2], labels[3]), layout=layout
+        )
+    image = bytearray(result.image)
+    ranges = []
+    for offset, before, after in result.ranges:
+        if offset in (native.code, text_start, CHECKSUM):
+            if image[offset : offset + len(after)] != after:
+                raise ValueError("Original portable component changed")
+            image[offset : offset + len(before)] = before
+        else:
+            ranges.append((offset, before, after))
+    for offset, after in sorted(patches.items()):
+        before = rom[offset : offset + len(after)]
+        if image[offset : offset + len(after)] != before or (
+            offset >= text_start
+            and (offset + len(after) > new_end or any(b != 255 for b in before))
+        ):
+            raise ValueError("Grid-mini overlaps another component or occupied data")
+        image[offset : offset + len(after)] = after
+        ranges.append((offset, before, after))
+    checksum = struct.pack(">I", sum(image[OS_START:CHECKSUM]) & 0xFFFFFFFF)
+    image[CHECKSUM : CHECKSUM + 4] = checksum
+    ranges.append((CHECKSUM, rom[CHECKSUM : CHECKSUM + 4], checksum))
+    ranges.sort()
+    if any(a + len(x) > b for (a, _, x), (b, _, _) in zip(ranges[:-1], ranges[1:], strict=True)):
+        raise ValueError("Overlapping grid-mini patch ranges")
+    updated = replace(
+        context,
+        render=replace(result, image=bytes(image), ranges=tuple(ranges)),
+        context_bytes=new_end - context.context_base,
+    )
+    expected = {GRAPH_CALLER, STAT_CALLER, LOWER_BOUND_CALLER, UPPER_BOUND_CALLER}
+    missing = tuple(sorted(expected - callers.keys()))
+    return GridMiniExperiment(updated, len(rows), bounds, missing)

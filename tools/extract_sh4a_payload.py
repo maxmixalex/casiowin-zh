@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Decode a locally extracted CASIOWIN SH4A updater RCDATA resource.
+"""Decode a locally extracted CASIOWIN updater RCDATA resource.
 
 Input is the compressed PE resource, not the installer executable. Only the
 known 4 MiB and 0x270000-byte image layouts are accepted. Some official
 updaters omit one bootcode literal at compressed offset 0x3000; verify the
 entire decompression and the stock OS checksum before creating any output.
+A valid checksum does not establish CPU architecture; this decoder can also
+accept SH3 payloads. Audit the decoded image with firmware_matrix.
 """
 
 import argparse
@@ -63,7 +65,7 @@ def decode(data: bytes) -> bytes:
             return decompress(candidate)
         except (ValueError, IndexError, struct.error):
             continue
-    raise ValueError("No verified SH4A decoding")
+    raise ValueError("No verified CASIOWIN decoding")
 
 
 def main() -> int:

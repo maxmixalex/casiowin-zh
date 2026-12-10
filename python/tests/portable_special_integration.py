@@ -26,8 +26,7 @@ GRID_CASES = (
 
 def glyph_matches(pixels: bytes, glyphs: dict[str, Glyph], x: int, y: int, text: str) -> bool:
     return all(
-        pixel_at(pixels, x + i * 8 + col, y + row)
-        == bool(glyphs[char].rows[row] & (128 >> col))
+        pixel_at(pixels, x + i * 8 + col, y + row) == bool(glyphs[char].rows[row] & (128 >> col))
         for i, char in enumerate(text)
         for row in range(7)
         for col in range(8)
@@ -82,7 +81,8 @@ def verify(emu: Path, rom: Path, work: Path, extra: list[str], factory: bool) ->
             require(status["exceptions"] == status["illegal"] == 0, "CPU fault")
             nor = object_dict(status["nor"])
             require(
-                all(nor[k] == initial[k] for k in ("program_words", "sector_erases")), "NOR activity"
+                all(nor[k] == initial[k] for k in ("program_words", "sector_erases")),
+                "NOR activity",
             )
         require((work / final).read_bytes() == image.read_bytes(), "Replay changed Flash")
     glyphs = load_glyphs()

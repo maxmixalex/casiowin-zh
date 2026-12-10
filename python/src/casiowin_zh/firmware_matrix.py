@@ -1,0 +1,234 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Inventory local GII-generation firmware, without admitting a writer.
+
+The displayed version, resource format, startup family and build stamp are
+separate evidence. OS digests are only used for deduplication/reporting.
+"""
+
+import argparse
+import json
+import re
+from collections import Counter
+from pathlib import Path
+
+from casiowin_zh.build import CHECKSUM, OS_END, OS_START, ROM_SIZE
+from casiowin_zh.catalog import TARGET, load_int_list, load_menus, load_object
+from casiowin_zh.native import Entries, Kind, sha256
+from casiowin_zh.portable_grid_mini import build_grid_mini_experiment
+from casiowin_zh.portable_messages import compile_messages
+from casiowin_zh.portable_raw_menu import build_raw_menu_experiment
+from casiowin_zh.portable_renderer import discover_abi
+from casiowin_zh.porting import build_menu_only, discover_tables, english_table
+
+FAMILIES = ("02.02", "02.03", "02.04", "02.05", "02.07", "02.09", "02.10", "02.11")
+SH4_ENTRY = bytes.fromhex("df1ed41f440ed11fe500d41fe710d21f4718de1fe6ff21222452e5081474e7a0")
+SH3_ENTRY = bytes.fromhex("d042400ed0426100e27f21292010d041d1412012d1412012d041e1002010d041")
+
+
+def os_window(data: bytes) -> tuple[bytes, str]:
+    """Accept only known 4 MiB-layout representations; never invent storage."""
+    if len(data) == OS_END - OS_START:
+        rom, representation = bytes(OS_START) + data, "os-only"
+    elif len(data) in (ROM_SIZE, 0x270000):
+        rom = data[:OS_END]
+        representation = "full-rom" if len(data) == ROM_SIZE else "updater-payload"
+    else:
+        raise ValueError("Unsupported image size/layout (not a 4 MiB-layout OS)")
+    if rom[OS_START : OS_START + 8] != b"CASIOWIN":
+        raise ValueError("Missing CASIOWIN header")
+    if sum(rom[OS_START:CHECKSUM]) & 0xFFFFFFFF != int.from_bytes(
+        rom[CHECKSUM : CHECKSUM + 4], "big"
+    ):
+        raise ValueError("Original OS checksum mismatch")
+    return rom, representation
+
+
+def startup_family(rom: bytes) -> str:
+    entry = rom[OS_START + 0x80 : OS_START + 0xA0]
+    if entry == SH4_ENTRY:
+        return "observed-sh4a"
+    if entry == SH3_ENTRY:
+        return "observed-sh3"
+    return "unknown"
+
+
+def source_coverage(reference: Entries, target: Entries, ids: list[int]) -> dict[str, object]:
+    """Same-index bytes and unique moved bytes are review evidence, not approval."""
+    counts = Counter(entry for entry in target if entry is not None)
+    reference_counts = Counter(entry for entry in reference if entry is not None)
+    exact: list[int] = []
+    moved: list[tuple[int, int]] = []
+    missing: list[int] = []
+    for index in sorted(set(ids)):
+        if not 0 < index < len(reference):
+            raise ValueError("Invalid reference catalog ID")
+        entry = reference[index]
+        if entry is None:
+            raise ValueError("Invalid reference catalog ID")
+        if index < len(target) and target[index] == entry:
+            exact.append(index)
+        elif counts[entry] == 1 and reference_counts[entry] == 1:
+            moved.append((index, target.index(entry)))
+        else:
+            missing.append(index)
+    return {"same_index": len(exact), "unique_moved": moved, "unresolved": missing}
+
+
+def inspect_firmware(
+    data: bytes, reference: bytes | None = None, *, compile_virtual: bool = False
+) -> dict[str, object]:
+    rom, representation = os_window(data)
+    header = rom[OS_START + 0x20 : OS_START + 0x2A]
+    if not re.fullmatch(rb"02\.\d\d\.\d{4}", header):
+        raise ValueError("Not an in-scope 02.xx header")
+    family = startup_family(rom)
+    stamp = rom[0x24FFE0:0x24FFEE]
+    model = rom[0x24FEE0:0x24FEE6]
+    report: dict[str, object] = {
+        "representation": representation,
+        "header_version": header.decode("ascii"),
+        "startup_family": family,
+        "build_stamp": (
+            stamp.decode("ascii") if re.fullmatch(rb"\d{4}\.\d{4}\.\d{4}", stamp) else None
+        ),
+        "model_descriptor_hex": model.hex(),
+        "os_sha256": sha256(rom[OS_START:OS_END]),
+        "os_checksum_valid": True,
+        "installable": False,
+        "runtime_tested": False,
+        "virtual_build_passed": False,
+    }
+    tables = discover_tables(rom)
+    report["tables"] = [t.report() for t in tables]
+    if reference is not None:
+        ref, _ = os_window(reference)
+        rt = discover_tables(ref)
+        comparisons: dict[str, object] = {}
+        catalogs: tuple[tuple[Kind, list[int]], ...] = (
+            ("menu", [item.index for item in load_menus()]),
+            ("message", load_int_list(load_object(TARGET)["active_ids"])),
+        )
+        for kind, ids in catalogs:
+            try:
+                old = english_table(rt, kind)
+                new = english_table(tables, kind)
+                comparisons[kind] = source_coverage(old.entries, new.entries, ids)
+            except ValueError as exc:
+                comparisons[kind] = {"error": str(exc)}
+        report["reference_comparison"] = comparisons
+    # The same version/header and language resources can occur on SH3 and SH4A.
+    # Report ambiguous/unrecognized startup as evidence, never as a build pass.
+    if family != "observed-sh4a":
+        report["blocker"] = "Not a recognized SH4A startup family; requires architecture audit"
+        return report
+    components: dict[str, object] = {}
+    report["components"] = components
+    resources_ok = True
+    try:
+        _, profile, count = build_menu_only(rom)
+        components["g1n"] = {"profile": profile, "translated": count}
+        report["menu_resource_profile"] = profile
+    except ValueError as exc:
+        components["g1n"] = {"error": str(exc)}
+        resources_ok = False
+    try:
+        msg = compile_messages(rom)
+        components["g1l"] = {"translated": msg.translated_count}
+    except ValueError as exc:
+        components["g1l"] = {"error": str(exc)}
+        resources_ok = False
+    try:
+        abi = discover_abi(rom)
+        components["native_abi"] = {"legacy": abi.legacy, "grid": abi.grid}
+    except ValueError as exc:
+        components["native_abi"] = {"error": str(exc)}
+        resources_ok = False
+    if not compile_virtual:
+        return report
+    if not resources_ok:
+        components["combined"] = {"error": "A prerequisite component failed"}
+        return report
+    if representation != "full-rom":
+        components["combined"] = {"error": "Full local ROM required for virtual build"}
+        return report
+    try:
+        grid = build_grid_mini_experiment(data)
+        raw = build_raw_menu_experiment(data, context=grid.context)
+        result = raw.render
+        if result.image[:OS_START] != data[:OS_START] or result.image[OS_END:] != data[OS_END:]:
+            raise ValueError("Virtual build modified data outside OS")
+        restored = bytearray(result.image)
+        for offset, before, after in result.ranges:
+            if restored[offset : offset + len(after)] != after:
+                raise ValueError("Reverse source mismatch")
+            restored[offset : offset + len(before)] = before
+        if bytes(restored) != data:
+            raise ValueError("Reverse image mismatch")
+        report["virtual_build_passed"] = True
+        components["combined"] = {
+            "reversible": True,
+            "context_rules": grid.context.mapped_rules,
+            "context_total": grid.context.total_rules,
+            "raw_menu": raw.translated,
+            "grid_mini": grid.labels,
+            "integral_bounds": grid.bounds,
+        }
+    except ValueError as exc:
+        components["combined"] = {"error": str(exc)}
+    return report
+
+
+def summarize(rows: list[dict[str, object]]) -> dict[str, object]:
+    """Count OS builds independently of duplicate source files and boot/storage data."""
+    builds: dict[str, set[str]] = {version: set() for version in FAMILIES}
+    observed: set[str] = set()
+    resources: dict[str, set[str]] = {}
+    for row in rows:
+        if row.get("startup_family") != "observed-sh4a":
+            continue
+        digest, header = row.get("os_sha256"), row.get("header_version")
+        if not isinstance(digest, str) or not isinstance(header, str):
+            continue
+        observed.add(digest)
+        profile = row.get("menu_resource_profile")
+        if isinstance(profile, str):
+            resources.setdefault(profile, set()).add(digest)
+        if header[:5] in builds:
+            builds[header[:5]].add(digest)
+    # Do not infer the actual build version from an altered header or resource
+    # version. In particular the owned 2.05-family sample has a 2.02 header.
+    return {
+        "schema": "casiowin-firmware-matrix/1",
+        "known_families": FAMILIES,
+        "distinct_sh4a_os_windows": len(observed),
+        "header_family_counts": {key: len(value) for key, value in builds.items()},
+        "unobserved_headers": [key for key, value in builds.items() if not value],
+        "menu_resource_profile_counts": {key: len(value) for key, value in sorted(resources.items())},
+        "samples": rows,
+        "release_qualified": False,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("images", type=Path, nargs="+")
+    parser.add_argument("--reference", type=Path)
+    parser.add_argument("--compile-virtual", action="store_true")
+    args = parser.parse_args()
+    reference = args.reference.read_bytes() if args.reference else None
+    rows = []
+    for path in args.images:
+        try:
+            row = inspect_firmware(path.read_bytes(), reference, compile_virtual=args.compile_virtual)
+        except (OSError, ValueError) as exc:
+            row = {"error": str(exc)}
+        rows.append({"input": str(path), **row})
+    print(json.dumps(summarize(rows), indent=2, ensure_ascii=False))
+    return int(
+        any("error" in row for row in rows)
+        or (args.compile_virtual and any(not row.get("virtual_build_passed") for row in rows))
+    )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -3,6 +3,7 @@
 
 import struct
 from dataclasses import dataclass, replace
+from itertools import pairwise
 from pathlib import Path
 
 from casiowin_zh.build import CHECKSUM, OS_START
@@ -86,7 +87,10 @@ def build_grid_mini_experiment(
     table = b"".join(rows) + bytes(GRID_RECORD.size)
     labels: list[int] = []
     if bounds:
-        bound_data = (*BOUND_PREFIXES, *(encode_text(t, glyphs, context=True) for t in BOUND_LABELS))
+        bound_data = (
+            *BOUND_PREFIXES,
+            *(encode_text(t, glyphs, context=True) for t in BOUND_LABELS),
+        )
         for data in bound_data:
             pos = pool.find(data, 1)
             if pos < 0:
@@ -162,7 +166,7 @@ def build_grid_mini_experiment(
     image[CHECKSUM : CHECKSUM + 4] = checksum
     ranges.append((CHECKSUM, rom[CHECKSUM : CHECKSUM + 4], checksum))
     ranges.sort()
-    if any(a + len(x) > b for (a, _, x), (b, _, _) in zip(ranges[:-1], ranges[1:], strict=True)):
+    if any(a + len(x) > b for (a, _, x), (b, _, _) in pairwise(ranges)):
         raise ValueError("Overlapping grid-mini patch ranges")
     updated = replace(
         context,

@@ -7,6 +7,7 @@ Neither whole-OS identity nor a separate reference ROM is required.
 
 import struct
 from dataclasses import dataclass, replace
+from itertools import pairwise
 from pathlib import Path
 
 from casiowin_zh.assembler import Assembler
@@ -133,9 +134,7 @@ def raw_menu_payload(
     emit(0x63F6)
     emit(0x60F6)
     displaced = (
-        (0x6643, 0x4600, 0xE518, 0x364C, 0x4608)
-        if abi.legacy
-        else (0x6643, 0x4600, 0x364C, 0x4608)
+        (0x6643, 0x4600, 0xE518, 0x364C, 0x4608) if abi.legacy else (0x6643, 0x4600, 0x364C, 0x4608)
     )
     for word in displaced:
         emit(word)
@@ -202,7 +201,7 @@ def build_raw_menu_experiment(
     image[CHECKSUM : CHECKSUM + 4] = checksum
     ranges.append((CHECKSUM, rom[CHECKSUM : CHECKSUM + 4], checksum))
     ranges.sort()
-    if any(a + len(x) > b for (a, _, x), (b, _, _) in zip(ranges[:-1], ranges[1:], strict=True)):
+    if any(a + len(x) > b for (a, _, x), (b, _, _) in pairwise(ranges)):
         raise ValueError("Overlapping raw menu patch ranges")
     return RawMenuExperiment(
         replace(result, image=bytes(image), ranges=tuple(ranges)), abi, base, len(entries)

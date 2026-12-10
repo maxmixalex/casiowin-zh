@@ -203,7 +203,9 @@ def summarize(rows: list[dict[str, object]]) -> dict[str, object]:
         "distinct_sh4a_os_windows": len(observed),
         "header_family_counts": {key: len(value) for key, value in builds.items()},
         "unobserved_headers": [key for key, value in builds.items() if not value],
-        "menu_resource_profile_counts": {key: len(value) for key, value in sorted(resources.items())},
+        "menu_resource_profile_counts": {
+            key: len(value) for key, value in sorted(resources.items())
+        },
         "samples": rows,
         "release_qualified": False,
     }
@@ -219,7 +221,9 @@ def main() -> int:
     rows = []
     for path in args.images:
         try:
-            row = inspect_firmware(path.read_bytes(), reference, compile_virtual=args.compile_virtual)
+            row = inspect_firmware(
+                path.read_bytes(), reference, compile_virtual=args.compile_virtual
+            )
         except (OSError, ValueError) as exc:
             row = {"error": str(exc)}
         rows.append({"input": str(path), **row})

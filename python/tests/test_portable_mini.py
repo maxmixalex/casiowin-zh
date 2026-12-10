@@ -21,6 +21,8 @@ from casiowin_zh.native import sha256
 from casiowin_zh.portable_mini import (
     build_mini_experiment,
     discover_layout,
+    discover_sh3_preview,
+    discover_sh3_sensor_labels,
     discover_sh3_viewer,
     select_sources,
     source_offsets,
@@ -138,9 +140,10 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(len(callers), 4)
         result = build_mini_experiment(rom)
         self.assertEqual(
-            (result.labels, result.documents, result.lines, result.glyphs), (0, 14, 354, 97)
+            (result.labels, result.documents, result.lines, result.glyphs), (70, 14, 354, 101)
         )
         self.assertEqual(result.legacy_documents, 5)
+        self.assertEqual((result.fixed_mini_labels, result.preview_sensor_selectors), (11, 59))
         self.assertEqual(result.render.image[:OS_START], rom[:OS_START])
         self.assertEqual(result.render.image[OS_END:], rom[OS_END:])
         restored = bytearray(result.render.image)
@@ -155,8 +158,16 @@ class PortableMiniTest(unittest.TestCase):
         components = report["components"]
         assert isinstance(components, dict)
         combined = components["combined"]
-        self.assertEqual(combined["mini_labels_scope"], "help-only")
+        self.assertEqual(combined["mini_labels_scope"], "fixed-and-preview")
         self.assertEqual(combined["help_documents"], 14)
+        preview = discover_sh3_preview(rom, layout.entry)
+        assert preview is not None
+        preview_start, _ = preview
+        damaged = bytearray(rom)
+        damaged[preview_start + 0x16] ^= 1
+        self.assertEqual(discover_sh3_sensor_labels(bytes(damaged), layout.entry), ())
+        fallback, _ = discover_layout(bytes(damaged))
+        self.assertEqual(fallback.sensor_caller, 0)
         damaged = bytearray(rom)
         start = layout.help_callers[-1] - 0x80000000 - 0x14E
         damaged[start + 0x120] ^= 1

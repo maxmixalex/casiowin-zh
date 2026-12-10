@@ -181,11 +181,15 @@ def inspect_firmware(
             result = mini.render
             details = {
                 "stage": (
-                    "native-body-menu-raw-context-grid-mini-help"
+                    "native-body-menu-raw-context-grid-mini-help-preview"
                     if result.abi.architecture == "sh3"
                     else "native-body-menu-raw-context-grid-mini-full-mini"
                 ),
-                "mini_labels_scope": "help-only" if result.abi.architecture == "sh3" else "catalog",
+                "mini_labels_scope": ("fixed-and-preview" if mini.labels else "help-only")
+                if result.abi.architecture == "sh3"
+                else "catalog",
+                "mini_fixed_labels": mini.fixed_mini_labels,
+                "mini_preview_sensor_selectors": mini.preview_sensor_selectors,
                 "mini_labels": mini.labels,
                 "help_documents": mini.documents,
                 "help_lines": mini.lines,

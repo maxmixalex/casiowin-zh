@@ -36,8 +36,8 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
     selected = select_sources(rom, callers)
     result = build_mini_experiment(rom)
     abi = result.render.abi
-    if result.documents != len(selected.documents) or result.labels:
-        raise ValueError("Unexpected SH3 help-only composition")
+    if result.documents != len(selected.documents):
+        raise ValueError("Unexpected SH3 help composition")
     viewer = layout.help_callers[-1] - 0x14E
     stock_table = english_table(discover_tables(rom), "message")
     glyphs = load_glyphs()

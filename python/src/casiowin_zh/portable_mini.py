@@ -23,6 +23,7 @@ from casiowin_zh.mini import (
     PREVIEW_SENSOR_CALLER,
     MiniLayout,
     MiniSelection,
+    Sh3SensorLabel,
     compile_mini,
 )
 from casiowin_zh.native import HEADER_SIZE, NATIVE_HEADER, sha256, unpack_resource, wrap_resource
@@ -172,9 +173,290 @@ def discover_sh3_viewer(rom: bytes) -> tuple[MiniLayout, dict[int, int]]:
     )
 
 
+# Both original preview functions use the same label coordinates and source
+# records, but not the same stack frame. The digest ranges exclude only the
+# PC-relative literal pools. Each translated source is resolved by its own
+# verified load, not by searching for an arbitrary equal string.
+SH3_PREVIEW_PREFIX = bytes.fromhex("2fe62fd62fc62fb66c43")
+SH3_PREVIEW_LAYOUTS = (
+    (
+        0xBC,
+        0xE8,
+        0x126,
+        0x1A0,
+        "8a50cc5fa128b866fff9e1a3c288f12b98e049edb64aeefea1e9fa6d5187ddef",
+        "0f6dfc11615cc7405c02b0f57aec4065c3b525d84921424754abf381a9fc1f93",
+    ),
+    (
+        0xA4,
+        0xF2,
+        0x132,
+        0x1AC,
+        "4e5922657750ad32d97cab7e33b857989e8718a79141110f92d1962d98137d6c",
+        "6550687551ffb99ac583fbec1ee7029958067c020322ed80fea56b6cca6916d2",
+    ),
+)
+SH3_CHECK_PREFIX = bytes.fromhex("2fe6e5012fd62fc62fb64f222f46dd584d0b6453de57d4584e0be515db57")
+SH3_CHECK_DIGEST = "b727890f9dad561fb97e093a827d01c6d8507afbe9dbcd24b355b7842199f1d9"
+SH3_EXPERT = bytes.fromhex("e710d636e502d336430be457")
+
+
+def discover_sh3_preview(rom: bytes, entry: int) -> tuple[int, bool] | None:
+    """Verify the native preview before exposing any source/caller binding."""
+    pos = OS_START - 1
+    matches: list[tuple[int, bool]] = []
+    while (pos := rom.find(SH3_PREVIEW_PREFIX, pos + 1, OS_END)) >= 0:
+        for flag, end1, start2, end2, digest1, digest2 in SH3_PREVIEW_LAYOUTS:
+            if (
+                rom[pos + 14 : pos + 16] == bytes((0x7F, flag))
+                and sha256(rom[pos : pos + end1]) == digest1
+                and sha256(rom[pos + start2 : pos + end2]) == digest2
+                and read_literal(rom, pos + 28) == BASE + entry
+            ):
+                matches.append((pos, flag == 0xBC))
+    return matches[0] if len(matches) == 1 else None
+
+
+def discover_sh3_fixed_labels(rom: bytes, entry: int) -> dict[tuple[int, int], tuple[int, int]]:
+    """Bind only immutable ROM labels in the audited SH3 native routes."""
+    result: dict[tuple[int, int], tuple[int, int]] = {}
+
+    def add(caller: int, offset: int, start: int, ret: int, load: int) -> None:
+        source = read_literal(rom, start + load) - BASE
+        if not OS_START <= source < OS_END:
+            raise ValueError("SH3 Mini source outside OS")
+        result[caller, offset] = (BASE + start + ret, source)
+
+    preview = discover_sh3_preview(rom, entry)
+    if preview is not None:
+        start, old = preview
+        add(0x800CE80E, 0x1DD1F8, start, 0x3A, 0x26)
+        add(0x800CE80E, 0x1DD210, start, 0x3A, 0x2E)
+        add(0x800CE81A, 0x1DD220, start, 0x44, 0x3A)
+        add(0x800CE842, 0x1DD22C, start, 0x72, 0x6A)
+        # All subsequent offsets differ because the old routine truncates
+        # the copied sensor name directly, rather than calling the formatter.
+        add(0x800CE8A2, 0x1DD23C, start, 0xC8 if old else 0xD2, 0xBE if old else 0xCA)
+        add(0x800CE900, 0x1DD248, start, 0x168 if old else 0x174, 0xE2 if old else 0xEC)
+        add(0x800CE90A, 0x1DD250, start, 0x172 if old else 0x17E, 0x16A if old else 0x176)
+
+    try:
+        check = locate(rom, SH3_CHECK_PREFIX)
+        if (
+            sha256(rom[check : check + 0x150]) == SH3_CHECK_DIGEST
+            and read_literal(rom, check + 0x1C) == BASE + entry
+        ):
+            for caller, offset, ret, load in (
+                (0x801AEF1C, 0x1F3FD0, 0x13C, 0x134),
+                (0x801AEF26, 0x1F3E1C, 0x146, 0x13C),
+                (0x801AEF30, 0x1F3E98, 0x150, 0x148),
+            ):
+                add(caller, offset, check, ret, load)
+    except ValueError:
+        pass
+    try:
+        expert = locate(rom, SH3_EXPERT)
+        if read_literal(rom, expert + 6) == BASE + entry:
+            add(0x801BF39E, 0x1F9ED8, expert, 12, 2)
+    except ValueError:
+        pass
+    return result
+
+
+# Exact source identities for the original SH3 preview's *group* names,
+# not the newer per-subtype labels. The ID sets are checked independently
+# against the actual firmware's 48-byte records, and the original return
+# column was replayed with the native Mini font on each acquired build.
+SH3_SENSOR_GROUPS = (
+    ((0,), "a51ad9ee4c1a460069eb1e05d3a1ed269248ccad439b710ccc2095ab03bd169f", "无", 74, 98),
+    ((2,), "140a572be1ede23dc5a145331452e17b01a5487fe3936191dca4bcaf923ecd66", "电压", 83, 95),
+    (
+        (7, 8, 76, 77),
+        "f30740907f6a0ef680f2d306e138a5071ac7b444c4cdba18c28d7d73d08b51ce",
+        "温度",
+        99,
+        99,
+    ),
+    ((9,), "e836bd245006c00ea75a5d925c4bd9dd8e4c0cbeaa931fdc0c9ebf954a7595b5", "光学", 81, 93),
+    (
+        (10,),
+        "bf85af4ebdda31b939c70539ae70a2bd5ae1cde36060bece08d9ed7dc09b59b9",
+        "电压(6针)",
+        94,
+        94,
+    ),
+    (
+        (102, 103),
+        "c8fbf68ca9f3a2ef1fe13f32bee4ace4ababc7c968397064ba2d2ccc284d75a2",
+        "运动",
+        80,
+        96,
+    ),
+    (
+        (83, 111, 121, 122),
+        "547d72f6ea7c154c4e46aafae81242a8990396f5a7a05d4e4df77b96bf725e77",
+        "麦克风",
+        97,
+        97,
+    ),
+    (
+        (112, 113),
+        "3551a84c18f56438445eaecde61d469131d77e1f0e6c062cec7ee0a86c792cb8",
+        "扬声器",
+        84,
+        96,
+    ),
+    (
+        (11, 12, 90, 91),
+        "8b4de400cb40f73b3b251729390352b0709ed472c9fc07508eb5cb046a5a5ec8",
+        "加速度计",
+        98,
+        98,
+    ),
+    (
+        (13, 14, 52, 53),
+        "bc8d13f292fdcaa5418e8692ef43bdaa67e0c8b59bd0f6248582b382edb4b99a",
+        "气压计",
+        95,
+        99,
+    ),
+    ((79,), "1edd5457547d8254f294468e68a9a4b9c97b384a49a53351e77c7d4ccdc8bee9", "二氧化碳", 83, 95),
+    (
+        (15, 16, 17, 18, 19, 20),
+        "e13fc3d6890293adfe4015bd965cf5834d96cb0efb82188ff1948c00c8d66f2e",
+        "电导率",
+        92,
+        92,
+    ),
+    ((21,), "9306e3f1e1e9181f6c28bfcbd41b67cfdfb5976c6bfcc83c70215199af59e704", "电流", 86, 98),
+    ((22,), "30cc53c9b6d4d9e7b07e2f13db924a9eebc8f4e6d966f36001e6983774d42504", "差分电压", 93, 93),
+    ((41,), "ade0ecc04a93c1fd69fd0b05abe0235acdf15d243bcdcad5f221af9830f1e689", "溶解氧", 88, 96),
+    (
+        (23, 24),
+        "16bfd4689aa4e065fb1ec0a6082a5c94b22fbcda116d4bc85db13c53a5cf5ac4",
+        "双量程力计",
+        96,
+        96,
+    ),
+    ((43,), "179aa4e11d8aa43aeec847341c63ca4ad6683abcfd177295e7a1558667de2560", "心电图", 68, 96),
+    (
+        (58, 59, 60, 61, 62, 63),
+        "12d305734a8fef792576e7a50ff94b2e43ffca5ab3e370ec3ae17e1456579ce1",
+        "气体压力",
+        96,
+        96,
+    ),
+    ((26,), "78f52877740fdb9e21ff2af8fc5238d84029185270d20b5cf5098904655b2973", "心率", 96, 96),
+    (
+        (28, 29, 92, 93),
+        "0882184becd2b18f39c2d8ccc561ebb8c2e1a61bb1072c517408ab06c742e2ee",
+        "磁场",
+        94,
+        94,
+    ),
+    ((84, 85), "3dea96f357f56ed8799482de9d1e247c7dd67d18f9dfc554a9f4a93323bfa7a6", "氧气", 79, 95),
+    ((31,), "2a13f931e83c5843f240213fe20bf54a5e5a3767ea6d8504391c099181e6817e", "pH 值", 63, 95),
+    (
+        (30, 89),
+        "1a6c09f70168f1204d876ed52dd5ed1490995ca490b8e35f02b1713111b6545c",
+        "光电门",
+        91,
+        95,
+    ),
+    (
+        (32, 73, 74, 75),
+        "8a36449dc745429d48b4dcdca241ac748161f83cef70d5f611f8852a5594dcea",
+        "压力",
+        89,
+        97,
+    ),
+    ((27,), "89787c55435d85def3f6315a0f9e82b19276515aca9c3819179a996c751189f3", "相对湿度", 93, 93),
+    ((33,), "e99ad119c2d58a2c18e21c7bffafcd23009c62b7b4127170493f14b529ce3769", "热电偶", 98, 98),
+)
+
+
+def discover_sh3_sensor_labels(rom: bytes, entry: int) -> tuple[Sh3SensorLabel, ...]:
+    preview = discover_sh3_preview(rom, entry)
+    if preview is None:
+        return ()
+    start, old = preview
+    caller = BASE + start + (0xBE if old else 0xC8)
+    formatter = read_literal(rom, start + 0x9E) - BASE
+    if not OS_START <= formatter <= OS_END - 0x12E:
+        return ()
+    if sha256(
+        rom[formatter : formatter + 0x88]
+    ) != "32d64cf3b20839370a40bcb5f3fda5f2fab28a7959564f9f8fb5c3ef1dcdcfe1" or sha256(
+        rom[formatter + 0x9C : formatter + 0x12E]
+    ) != (
+        "a621e1f8cdf6e046d63d27717e31c4291e133d20ccd5098a4cd260bd8483e0a0"
+        if old
+        else "0c560071f17b4f66ab9d73263aa5ffbbf58be869a504c268866bbeedec52dad2"
+    ):
+        return ()
+    copy_formatter = 0 if old else read_literal(rom, start + 0xB2)
+    if copy_formatter and (
+        not BASE + OS_START <= copy_formatter <= BASE + OS_END - 0xB8
+        or sha256(rom[copy_formatter - BASE : copy_formatter - BASE + 0xB8])
+        != "e31a7d54054566f5064f4ae3dfbed864a9dffb0268f9921f2db0b224cc4bbc1e"
+    ):
+        return ()
+    base = read_literal(rom, formatter + 0x2C) - BASE
+    if not OS_START <= base <= OS_END - 74 * 48:
+        return ()
+    # Native first-match search; subtype 2 selects the preceding group row.
+    records = [base + index * 48 for index in range(74)]
+    identifiers = [int.from_bytes(rom[pos + 28 : pos + 30], "big") for pos in records]
+    types = [int.from_bytes(rom[pos + 26 : pos + 28], "big") for pos in records]
+    rows: list[Sh3SensorLabel] = []
+    for ids, digest, translation, column, padded_column in SH3_SENSOR_GROUPS:
+        for selector in ids:
+            if selector == 0:
+                source = read_literal(rom, start + 0xA8) - BASE
+            elif selector == 10:
+                source = read_literal(rom, formatter + 0x26) - BASE
+            elif selector in identifiers:
+                index = identifiers.index(selector)
+                if types[index] == 2:
+                    while index > 0 and types[index] not in (0, 3):
+                        index -= 1
+                source = records[index]
+            else:
+                continue
+            if not OS_START <= source <= OS_END - 16:
+                continue
+            end = rom.find(b"\0", source, source + 16)
+            if end < 0 or sha256(rom[source : end + 1]) != digest:
+                continue
+            rows.append(
+                Sh3SensorLabel(
+                    caller,
+                    source,
+                    selector,
+                    translation,
+                    column if old else padded_column,
+                    BASE + formatter,
+                    copy_formatter,
+                )
+            )
+    return tuple(sorted(rows, key=lambda row: row.selector))
+
+
 def discover_layout(rom: bytes) -> tuple[MiniLayout, dict[int, int]]:
     if startup_family(rom) == "observed-sh3":
-        return discover_sh3_viewer(rom)
+        layout, callers = discover_sh3_viewer(rom)
+        labels = discover_sh3_fixed_labels(rom, layout.entry)
+        callers.update({site[0]: target[0] for site, target in labels.items()})
+        sensors = discover_sh3_sensor_labels(rom, layout.entry)
+        if sensors:
+            callers[PREVIEW_SENSOR_CALLER] = sensors[0].caller
+            layout = replace(
+                layout,
+                sensor_caller=sensors[0].caller,
+                sensor_buffer_offset=28,
+                sensor_padded=bool(sensors[0].copy_formatter),
+            )
+        return layout, callers
     entry = locate(rom, WRAPPER)
     callers = bind_context(rom, load_anchors(SITES))
     if set(callers) != CALLERS:
@@ -217,7 +499,12 @@ def source_offsets(rom: bytes, digest: str, signature: dict[str, object]) -> lis
 
 
 def select_sources(
-    rom: bytes, callers: dict[int, int], locale: Path = LOCALE, *, legacy: bool = False
+    rom: bytes,
+    callers: dict[int, int],
+    locale: Path = LOCALE,
+    *,
+    legacy: bool = False,
+    sh3: bool = False,
 ) -> MiniSelection:
     signatures = load_object(SOURCES)
     catalog = load_object(locale / "help-text.json")
@@ -237,11 +524,17 @@ def select_sources(
             cache[digest] = source_offsets(rom, digest, object_dict(signatures[digest]))
         return cache[digest]
 
+    fixed = discover_sh3_fixed_labels(rom, discover_abi(rom).grid + 0x6DC) if sh3 else {}
     bound: dict[tuple[int, int], tuple[int, int]] = {}
     for item in labels:
         row = object_dict(item)
         caller = int(text_value(row["caller"]), 16)
         offset = int(text_value(row["offset"]), 16)
+        if sh3:
+            site = fixed.get((caller, offset))
+            if site is not None and callers.get(caller) == site[0] and site[1] in matches(row):
+                bound[(caller, offset)] = site
+            continue
         candidates = matches(row)
         if caller not in callers:
             continue
@@ -289,7 +582,16 @@ def select_sources(
             docs[offset] = candidates_with_rows[0]
     if len({p for p, _ in docs.values()}) != len(docs):
         raise ValueError("Ambiguous native help documents")
-    return MiniSelection(bound, docs)
+    sensors = (
+        tuple(
+            row
+            for row in discover_sh3_sensor_labels(rom, discover_abi(rom).grid + 0x6DC)
+            if callers.get(PREVIEW_SENSOR_CALLER) == row.caller
+        )
+        if sh3
+        else ()
+    )
+    return MiniSelection(bound, docs, sensors)
 
 
 @dataclass(frozen=True)
@@ -302,11 +604,13 @@ class MiniExperiment:
     legacy_documents: int
     pixel_labels: int = 0
     legacy_context_rules: int = 0
+    fixed_mini_labels: int = 0
+    preview_sensor_selectors: int = 0
 
 
 def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
     mini, callers = discover_layout(rom)
-    selection = select_sources(rom, callers, locale, legacy=mini.legacy_viewer)
+    selection = select_sources(rom, callers, locale, legacy=mini.legacy_viewer, sh3=mini.sh3)
     if not selection.documents:
         raise ValueError("No reviewed Mini documents matched")
     context = build_context_experiment(rom, locale)
@@ -394,11 +698,13 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
     legacy = sum(text_value(row["sha256"]) not in known for _, row in selection.documents.values())
     return MiniExperiment(
         replace(result, image=bytes(image), language=language, ranges=tuple(ranges)),
-        len(selection.labels),
+        len(selection.labels) + len(selection.sh3_sensors),
         docs,
         lines,
         glyphs,
         legacy,
         context.pixel_labels,
         context.legacy_rules,
+        len(selection.labels) if mini.sh3 else 0,
+        len(selection.sh3_sensors),
     )

@@ -23,6 +23,22 @@ MINI_LIMIT = 0x300
 MINI_MAGIC = b"ZHM5"
 MINI_TRAILER_LIMIT = 0x3000
 MINI_LABEL = struct.Struct(">IIBBBBH2x")
+# SH3 Mini returns the original next pixel column. These values are from
+# the stock font routine for the exact source/coordinate rows, independently
+# replayed on every SH3 sample. No unreviewed label may use this table.
+SH3_FIXED_RETURN = {
+    0x1F9ED8: 128,
+    0x1F3FD0: 113,
+    0x1F3E1C: 124,
+    0x1F3E98: 85,
+    0x1DD1F8: 108,
+    0x1DD210: 92,
+    0x1DD220: 34,
+    0x1DD22C: 40,
+    0x1DD23C: 48,
+    0x1DD248: 83,
+    0x1DD250: 42,
+}
 HELP_GROUP = struct.Struct(">IHH")
 HELP_LINE = struct.Struct(">HH")
 HELP_CALLERS = (0x801A6866, 0x801A68B0, 0x801A693E)
@@ -194,9 +210,21 @@ class MiniLayout:
     sensor_buffer_offset: int = 52
     code_limit: int = MINI_LIMIT
     sh3: bool = False
+    sensor_padded: bool = False
 
 
 DEFAULT_MINI_LAYOUT = MiniLayout()
+
+
+@dataclass(frozen=True)
+class Sh3SensorLabel:
+    caller: int
+    source: int
+    selector: int
+    translation: str
+    return_column: int
+    formatter: int
+    copy_formatter: int = 0
 
 
 @dataclass(frozen=True)
@@ -205,6 +233,7 @@ class MiniSelection:
 
     labels: dict[tuple[int, int], tuple[int, int]]
     documents: dict[int, tuple[int, dict[str, object]]]
+    sh3_sensors: tuple[Sh3SensorLabel, ...] = ()
 
 
 def preview_interval_translation(source: bytes) -> str | None:
@@ -255,8 +284,8 @@ def sh3_help_renderer(
 ) -> bytes:
     """Render the audited SH3 viewer's original source line and row state.
 
-    This is help-only: every other Mini call executes the displaced native
-    wrapper. The document and line index are at caller SP+28 and SP+8;
+    Fixed labels use exact caller/source/coordinate matching; every
+    unrelated Mini call executes the displaced native wrapper. The document and line index are at caller SP+28 and SP+8;
     the native scratch line buffer is at SP+56. The viewer's own parser,
     scroll state and keys are unchanged.
     """
@@ -282,6 +311,8 @@ def sh3_help_renderer(
         literal(0, caller)
         emit(0x3200)
         branch("bt", "help")
+    branch("bra", "fixed_labels")
+    emit(0x0009)
     label("fallback")
     # Restore native arguments, then reproduce the complete SH3 wrapper's
     # stack setup and call the original Mini core, not the overwritten entry.
@@ -372,6 +403,8 @@ def sh3_help_renderer(
     label("line_found")
     emit(0x8521)
     emit(0x600D)
+    emit(0x75FF)
+    label("draw")
     literal(2, table_len - text_base)
     emit(0x3022)
     branch("bt", "miss")
@@ -393,7 +426,6 @@ def sh3_help_renderer(
     emit(0x2008)
     branch("bf", "terminator")
     emit(0x6613)
-    emit(0x75FF)
     emit(0x7F0C)
     literal(0, native.print_entry)
     emit(0x402B)
@@ -413,6 +445,193 @@ def sh3_help_renderer(
     label("miss")
     branch("bra", "fallback")
     emit(0x0009)
+    label("fixed_labels")
+    # R1 still points at the validated trailer; R2 is native PR and R3
+    # the active resource. Static labels must retain the original ROM pointer.
+    emit(0x7108)
+    if layout.sensor_caller:
+        literal(0, layout.sensor_caller)
+        emit(0x3200)
+        branch("bf", "fixed_lookup")
+        branch("bra", "sensor_lookup")
+        emit(0x0009)
+    label("fixed_lookup")
+    emit(0x6763)
+    literal(0, group_base)
+    emit(0x330C)
+    label("label_record")
+    emit(0x3132)
+    branch("bt", "label_miss")
+    emit(0x6012)
+    emit(0x2008)
+    branch("bt", "label_miss")
+    emit(0x3200)
+    branch("bf", "label_next")
+    emit(0x5011)
+    emit(0x3070)
+    branch("bf", "label_next")
+    emit(0x8418)
+    emit(0x600C)
+    emit(0x3040)
+    branch("bf", "label_next")
+    emit(0x8419)
+    emit(0x600C)
+    emit(0x3050)
+    branch("bf", "label_next")
+    emit(0x841A)
+    emit(0x640C)
+    emit(0x841B)
+    emit(0x650C)
+    emit(0x841F)  # audited original Mini return column in the unused byte
+    emit(0x670C)
+    emit(0x8516)
+    emit(0x600D)
+    branch("bra", "fixed_draw")
+    emit(0x0009)
+    label("label_next")
+    emit(0x7110)
+    branch("bra", "label_record")
+    emit(0x0009)
+    label("label_miss")
+    branch("bra", "fallback")
+    emit(0x0009)
+    label("fixed_draw")
+    literal(2, table_len - text_base)
+    emit(0x3022)
+    branch("bt", "label_miss")
+    literal(1, native.active)
+    emit(0x6112)
+    literal(2, text_base)
+    emit(0x312C)
+    emit(0x301C)
+    emit(0x6103)
+    literal(2, native.active)
+    emit(0x6222)
+    literal(0, table_len)
+    emit(0x320C)
+    emit(0x6313)
+    label("fixed_terminator")
+    emit(0x3322)
+    branch("bt", "label_miss")
+    emit(0x6034)
+    emit(0x2008)
+    branch("bf", "fixed_terminator")
+    emit(0x6613)
+    emit(0x7F0C)
+    # Pixel Print and the original Mini have different advances. Keep the
+    # stock return in a private stack word and preserve the native PR.
+    emit(0x2F76)
+    emit(0x4F22)
+    literal(0, native.print_entry)
+    emit(0x400B)
+    emit(0xE700)
+    emit(0x4F26)
+    emit(0x60F6)
+    emit(0x000B)
+    emit(0x0009)
+    if layout.sensor_caller:
+        label("sensor_lookup")
+        # The native preview copies a maximum of ten bytes to SP+28 on
+        # both SH3 frames. Guard the original coordinates, buffer and ID.
+        emit(0xE037)
+        emit(0x3040)
+        branch("bf", "sensor_miss")
+        emit(0xE01A)
+        emit(0x3050)
+        branch("bf", "sensor_miss")
+        emit(0x60F3)
+        emit(0x7028)
+        emit(0x3060)
+        branch("bf", "sensor_miss")
+        emit(0x50F4)  # native SP+4 (enabled sensor flag)
+        emit(0x2008)
+        branch("bf", "sensor_enabled")
+        emit(0xE700)
+        branch("bra", "sensor_id_ready")
+        emit(0x0009)
+        label("sensor_enabled")
+        emit(0x57F3)  # native SP+0 (selected sensor ID)
+        emit(0x2778)
+        branch("bt", "sensor_miss")
+        label("sensor_id_ready")
+        literal(0, group_base)
+        emit(0x330C)
+        label("sensor_record")
+        emit(0x3132)
+        branch("bt", "sensor_miss")
+        emit(0x6012)
+        emit(0x2008)
+        branch("bt", "sensor_miss")
+        emit(0x3200)
+        branch("bf", "sensor_next")
+        emit(0x841E)
+        emit(0x600C)
+        emit(0x3070)
+        branch("bf", "sensor_next")
+        emit(0x5511)  # audited original ROM name, not the subtype label
+        literal(0, BASE + 0x10000)
+        emit(0x3502)
+        branch("bf", "sensor_miss")
+        literal(0, BASE + 0x250000 - 21)
+        emit(0x3506)
+        branch("bt", "sensor_miss")
+        emit(0x6363)
+        emit(0xE40A)
+        label("sensor_bytes")
+        emit(0x6054)
+        if layout.sensor_padded:
+            emit(0x2008)
+            branch("bt", "sensor_pad")
+        emit(0x6234)
+        emit(0x3020)
+        branch("bf", "sensor_miss")
+        emit(0x2008)
+        branch("bt", "sensor_match")
+        if layout.sensor_padded:
+            # The reviewed CO2/O2 token takes two bytes but one native
+            # character cell. The later formatter pads by character count.
+            emit(0x88E5)
+            branch("bf", "sensor_count")
+            emit(0x6054)
+            emit(0x6234)
+            emit(0x3020)
+            branch("bf", "sensor_miss")
+            emit(0x88CF)
+            branch("bf", "sensor_miss")
+            label("sensor_count")
+        emit(0x4410)
+        branch("bf", "sensor_bytes")
+        if layout.sensor_padded:
+            branch("bra", "sensor_end")
+            emit(0x0009)
+            label("sensor_pad")
+            emit(0x6034)
+            emit(0x8820)
+            branch("bf", "sensor_miss")
+            emit(0x4410)
+            branch("bf", "sensor_pad")
+        label("sensor_end")
+        emit(0x6030)
+        emit(0x2008)
+        branch("bf", "sensor_miss")
+        label("sensor_match")
+        emit(0x841A)
+        emit(0x640C)
+        emit(0x841B)
+        emit(0x650C)
+        emit(0x841F)
+        emit(0x670C)
+        emit(0x8516)
+        emit(0x600D)
+        branch("bra", "fixed_draw")
+        emit(0x0009)
+        label("sensor_next")
+        emit(0x7110)
+        branch("bra", "sensor_record")
+        emit(0x0009)
+        label("sensor_miss")
+        branch("bra", "fallback")
+        emit(0x0009)
     code = a.finish()
     if len(code) > layout.code_limit:
         raise ValueError("SH3 help renderer exceeds its code slot")
@@ -873,9 +1092,41 @@ def compile_mini(
         label_table.extend(
             MINI_LABEL.pack(target_caller, source_key, x, y, dx, dy, intern(translation))
         )
+        if layout.sh3:
+            if offset not in SH3_FIXED_RETURN:
+                raise ValueError("Unreviewed SH3 Mini return column")
+            struct.pack_into(
+                ">H", label_table, len(label_table) - 2, 0xFF00 | SH3_FIXED_RETURN[offset]
+            )
     expected_labels = MINI_LABEL_SITES if selection is None else selection.labels.keys()
     if seen_labels != expected_labels:
         raise ValueError("Incomplete mini label catalog")
+    if selection is not None and selection.sh3_sensors:
+        if not layout.sh3:
+            raise ValueError("SH3 sensor rows require the SH3 ABI")
+        seen_sensors: set[int] = set()
+        for sensor in selection.sh3_sensors:
+            if (
+                sensor.caller != layout.sensor_caller
+                or not 0 <= sensor.selector < 255
+                or sensor.selector in seen_sensors
+                or not 55 <= sensor.return_column <= 128
+                or not sensor.translation
+                or text_width(sensor.translation) > 60
+            ):
+                raise ValueError("Invalid SH3 preview sensor row")
+            seen_sensors.add(sensor.selector)
+            label_table.extend(
+                MINI_LABEL.pack(
+                    sensor.caller, BASE + sensor.source, 55, 26, 55, 25, intern(sensor.translation)
+                )
+            )
+            struct.pack_into(
+                ">H",
+                label_table,
+                len(label_table) - 2,
+                sensor.selector * 256 + sensor.return_column,
+            )
     label_table.extend(bytes(MINI_LABEL.size))
     seen_documents: set[int] = set()
     for item in documents:

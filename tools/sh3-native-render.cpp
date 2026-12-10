@@ -67,7 +67,7 @@ std::vector<u8> load(const char* name) {
 
 int main(int argc, char** argv) {
     try {
-        if (argc != 13)
+        if (argc != 13 && argc != 14 && argc != 15)
             throw Fault("usage: harness kind rom entry stop active table cursor vram source mode cells out");
         const std::string_view kind(argv[1]);
         const auto n = [&](int i) { return u32(std::stoul(argv[i], nullptr, 0)); };
@@ -77,8 +77,13 @@ int main(int argc, char** argv) {
                   vram = n(8), source = n(9), mode = n(10), cells = n(11);
         const bool site = kind == "context-site";
         const bool context = site || kind == "context-grid" || kind == "context-ram";
-        const bool mini = kind == "mini-grid" || kind == "mini-pixel";
+        const bool preview = kind == "mini-preview" || kind == "mini-preview-bad" ||
+                             kind == "mini-preview-ram";
+        const bool mini = kind == "mini-grid" || kind == "mini-pixel" ||
+                          kind == "mini-pixel-ram" || preview;
         const bool help = kind == "help-view";
+        const bool sensor_name = kind == "sensor-name" || kind == "sensor-copy";
+        constexpr u32 sensor_out = ram_end - 0x2000;
         const u32 column = context ? cells >> 8 : 0;
         const u32 bound = context ? cells & 255 : cells;
         if (context && (column > 20 || bound > 21 || cursor == 0))
@@ -131,11 +136,51 @@ int main(int argc, char** argv) {
             bus.write(stack + 28, 4, source);
             cpu.r[10] = 1;
             cpu.r[14] = 0;
+        } else if (sensor_name) {
+            cpu.r[4] = kind == "sensor-copy" ? source : sensor_out;
+            cpu.r[5] = kind == "sensor-copy" ? sensor_out : source;
+            cpu.r[6] = kind == "sensor-copy" ? 10 : 0;
+            cpu.r[7] = 1;
         } else if (mini) {
             cpu.r[4] = cells >> 8;
             cpu.r[5] = cells & 255;
             cpu.r[6] = source;
             cpu.r[7] = mode;
+            if (preview || kind == "mini-pixel-ram") {
+                const u32 buffer = preview ? stack + (kind == "mini-preview-ram" ? 40 : 28)
+                                           : sensor_out;
+                const unsigned limit = preview ? 10 : 32;
+                unsigned length = 0, cells_used = 0;
+                const bool padded = preview && argc == 15 && n(14);
+                while (cells_used < limit) {
+                    const u32 byte = bus.read(source + length, 1);
+                    if (byte == 0)
+                        break;
+                    bus.write(buffer + length++, 1, byte);
+                    if (padded && byte == 0xe5) {
+                        const u32 tail = bus.read(source + length, 1);
+                        if (!tail)
+                            throw Fault("truncated stock sensor token");
+                        bus.write(buffer + length++, 1, tail);
+                    }
+                    ++cells_used;
+                }
+                if (padded) {
+                    while (cells_used++ < limit)
+                        bus.write(buffer + length++, 1, ' ');
+                }
+                bus.write(buffer + length, 1, 0);
+                if (kind == "mini-preview-bad")
+                    bus.write(buffer, 1, 'X');
+                if (preview) {
+                    if (argc < 14)
+                        throw Fault("preview fixture needs a selector");
+                    const u32 selector = n(13);
+                    bus.write(stack, 4, selector);
+                    bus.write(stack + 4, 4, selector != 0 ? 1 : 0);
+                }
+                cpu.r[6] = buffer;
+            }
         } else if (kind == "grid") {
             cpu.r[4] = mode;
             cpu.r[5] = source;
@@ -165,13 +210,17 @@ int main(int argc, char** argv) {
             throw Fault("native call instruction not reached");
         if (cpu.pc != stop || cpu.exceptions || cpu.illegal || cpu.r[15] != stack)
             throw Fault("return or CPU state mismatch");
-        if (kind == "grid" || kind == "raw" || context || mini) {
+        if (kind == "grid" || kind == "raw" || context || mini || sensor_name) {
             for (int i = 8; i <= 14; ++i)
                 if (cpu.r[i] != saved[unsigned(i - 8)])
                     throw Fault("callee register clobbered");
         }
         std::ofstream out(argv[12], std::ios::binary);
-        if (kind == "icon") {
+        if (sensor_name) {
+            out.write(reinterpret_cast<const char*>(bus.ram.data() + sensor_out - ram_base), 64);
+            for (int shift = 24; shift >= 0; shift -= 8)
+                out.put(char(cpu.r[0] >> shift));
+        } else if (kind == "icon") {
             const auto ptr = bus.read(stack, 4);
             if (ptr < 0x80010000 || u64(ptr) + 68 > 0x80250000)
                 throw Fault("icon pointer outside OS");

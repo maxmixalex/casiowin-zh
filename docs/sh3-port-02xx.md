@@ -127,14 +127,53 @@ cases, 5,457,408 glyph pixel comparisons, 2,668,544 row-gap pixels, all
 English viewport comparisons and EOF flags equal to their expected values.
 48 negative cases (unknown document, damaged trailer marker/length and
 three unrelated Mini calls per build) preserve native rendering and returns.
-No SH3 preview sensor names, other Mini labels or whole-machine boot are
-claimed. No physical Flash qualification is implied.
+At that checkpoint no SH3 preview sensor names, other Mini labels or
+whole-machine boot were claimed. No physical Flash qualification is implied.
 
 Reproduce with the same unchanged Emu98 CPU executor:
 
     PYTHONPATH=python/src python tools/sh3-help-integration.py --harness /tmp/sh3-render local.bin
 
-`firmware_matrix --compile-mini` now reports `mini_labels_scope: help-only`
-for SH3 and retains a distinct catalog stage for SH4A. To run the opt-in
+At that checkpoint `firmware_matrix --compile-mini` reported `mini_labels_scope: help-only`
+for SH3 and retained a distinct catalog stage for SH4A. To run the opt-in
 SH3 layout and corruption checks, set `CASIOWIN_TEST_SH3_ROM` to a locally
 obtained archive or full ROM. None of these fixtures is a deployment image.
+
+## Fixed Mini labels and preview follow-up
+
+The SH3 Mini port now binds eleven fixed labels at ten native call sites,
+including the two setup titles, field names, connection checklist and expert
+mode. The early and later preview instruction layouts are verified separately;
+PC-relative literals are decoded and each source is checked against the existing
+catalog digest. No fixed row matches a RAM copy or a different caller/position.
+The original Mini return column is preserved after Chinese pixel rendering.
+
+The native preview's original sensor-name routine selects the first matching
+48-byte record and follows subtype-2 entries back to their parent. Use the
+actual group name, not a newer subtype translation: 59 selectors (58 native
+built-in IDs and the no-sensor state), 26 distinct translated names. The early
+preview truncates at ten bytes; the later preview formats ten native character
+cells, pads with spaces and recognizes the original two-byte CO2/O2 token.
+The hook requires the verified caller, coordinates, native SP+28 buffer,
+SP+0 selector/SP+4 enabled state and the exact original formatted bytes.
+Unrecognized IDs, custom names and changed buffers remain native.
+
+All eight acquired SH3 builds compose 11 fixed Mini labels, 59 preview
+selectors, 14 documents, 354 help lines and 101 auxiliary glyphs. The test
+harness executes the original name formatter and the later copy formatter,
+then seeds the audited Mini call frame: 560 positive cases, 7,510 CPU runs,
+464 original name checks, 118 native padded-copy checks, 107,520 Chinese
+glyph pixels, 4,404,168 outside-field pixel comparisons, and 2,624 negative
+cases. Stock English and original Mini returns match; all images reverse
+byte-for-byte. All 2,720 help viewports were independently rerun. Three
+acquired SH4A builds produce exactly the same image and language SHA-256
+as before this change. Dynamic interval units, other context labels, SH3
+integral bounds, whole-machine boot/import and Flash qualification remain
+open. The preview test seeds the call frame; it does not replay the entire
+E-CON UI or native key dispatcher. No firmware or simulator source is shipped.
+
+    PYTHONPATH=python/src python tools/sh3-preview-integration.py --harness /tmp/sh3-render local.bin
+
+`firmware_matrix --compile-mini` reports `fixed-and-preview` for the SH3
+label scope and separates fixed label and sensor selector counts. This is
+not a claim of full SH4A catalog parity or of physical installation support.

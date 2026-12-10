@@ -4,10 +4,9 @@
 import unittest
 from unittest.mock import patch
 
+from casiowin_zh.architecture import SH3_ENTRY, SH4_ENTRY
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START, ROM_SIZE
 from casiowin_zh.firmware_matrix import (
-    SH3_ENTRY,
-    SH4_ENTRY,
     inspect_firmware,
     os_window,
     source_coverage,
@@ -46,13 +45,18 @@ class FirmwareMatrixTest(unittest.TestCase):
 
     def test_architecture_and_release_scope(self) -> None:
         with patch("casiowin_zh.firmware_matrix.build_menu_only") as compiler:
-            for entry, family in ((SH3_ENTRY, "observed-sh3"), (bytes(32), "unknown")):
-                report = inspect_firmware(fixture(entry), compile_virtual=True)
-                self.assertEqual(report["startup_family"], family)
-                self.assertIn("blocker", report)
-                self.assertFalse(report["installable"])
-                self.assertNotIn("components", report)
+            report = inspect_firmware(fixture(bytes(32)), compile_virtual=True)
+            self.assertEqual(report["startup_family"], "unknown")
+            self.assertIn("blocker", report)
+            self.assertFalse(report["installable"])
+            self.assertNotIn("components", report)
             compiler.assert_not_called()
+        with patch("casiowin_zh.firmware_matrix.build_menu_only", side_effect=ValueError("G1N")):
+            report = inspect_firmware(fixture(SH3_ENTRY), compile_native=True)
+            self.assertEqual(report["startup_family"], "observed-sh3")
+            self.assertFalse(report["virtual_build_passed"])
+            self.assertFalse(report["installable"])
+            self.assertIn("components", report)
         with self.assertRaisesRegex(ValueError, "in-scope"):
             inspect_firmware(fixture(SH4_ENTRY, b"03.02.0000"))
 
@@ -82,10 +86,11 @@ class FirmwareMatrixTest(unittest.TestCase):
         }
         report = summarize([row, row.copy(), {**row, "startup_family": "observed-sh3"}])
         self.assertEqual(report["distinct_sh4a_os_windows"], 1)
+        self.assertEqual(report["distinct_sh3_os_windows"], 1)
         self.assertIsInstance(report["unobserved_headers"], list)
         self.assertEqual(
             report["unobserved_headers"],
-            ["02.03", "02.04", "02.05", "02.07", "02.09", "02.10", "02.11"],
+            ["02.00", "02.01", "02.03", "02.04", "02.05", "02.06", "02.07", "02.08", "02.09", "02.10", "02.11"],
         )
         self.assertEqual(report["menu_resource_profile_counts"], {"casio-menu-0205": 1})
         self.assertEqual(

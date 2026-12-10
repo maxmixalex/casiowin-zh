@@ -85,6 +85,7 @@ class MainMenuLayout:
     icon_code: int = MENU_ICON_CODE
     header: int = MENU_HDR
     table: int = MENU_TABLE
+    sh3: bool = False
 
 
 DEFAULT_MENU_LAYOUT = MainMenuLayout()
@@ -354,7 +355,7 @@ def grid_wrapper(table_len: int, count: int, *, layout: NativeLayout = DEFAULT_L
     label("fallback")
     for word in layout.grid_prefix:
         emit(word)
-    literal(0, BASE + layout.grid + 10)
+    literal(0, BASE + layout.grid + 2 * len(layout.grid_prefix))
     emit(0x402B)
     emit(0x9)
     label("save")
@@ -438,6 +439,35 @@ def grid_wrapper(table_len: int, count: int, *, layout: NativeLayout = DEFAULT_L
     return a.finish()
 
 
+def sh3_menu_code(table_len: int, kind: str, layout: NativeLayout, menu: MainMenuLayout) -> bytes:
+    """Use the audited SH3 copy loop and icon pointer selection path."""
+    a = Assembler(BASE + (menu.header_code if kind == "header" else menu.icon_code))
+    emit, literal, branch, label = a.op, a.lit, a.branch, a.label
+    guard(a, table_len, "english", layout)
+    register = 7 if kind == "header" else 0
+    literal(register, BASE + (menu.header if kind == "header" else menu.table))
+    branch("bra", "draw")
+    emit(0x0009)
+    label("english")
+    literal(register, BASE + (menu.stock_header if kind == "header" else menu.stock_table))
+    label("draw")
+    if kind == "header":
+        for word in (0xE900, 0xE670, 0x6593, 0xE400, 0x34EC):
+            emit(word)
+        label("copy")
+        for word in (0x7501, 0x6374, 0x3562, 0x2430, 0x7401):
+            emit(word)
+        branch("bf", "copy")
+        literal(0, BASE + menu.header_hook + 24)
+    else:
+        for word in (0x61E3, 0x4108, 0x4108, 0x031E, 0x2F32):
+            emit(word)
+        literal(0, BASE + menu.icon_hook + 0x22)
+    emit(0x402B)
+    emit(0x0009)
+    return a.finish()
+
+
 def menu_code(
     table_len: int,
     kind: str,
@@ -445,6 +475,8 @@ def menu_code(
     layout: NativeLayout = DEFAULT_LAYOUT,
     menu: MainMenuLayout = DEFAULT_MENU_LAYOUT,
 ) -> bytes:
+    if menu.sh3:
+        return sh3_menu_code(table_len, kind, layout, menu)
     a = Assembler(BASE + (menu.header_code if kind == "header" else menu.icon_code))
     emit = a.op
     literal = a.lit

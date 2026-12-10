@@ -9,6 +9,7 @@ import struct
 from dataclasses import dataclass
 from pathlib import Path
 
+from casiowin_zh.architecture import startup_family
 from casiowin_zh.assembler import Assembler
 from casiowin_zh.bitmap import main_menu
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START
@@ -50,6 +51,7 @@ class MainMenuABI:
     icon_hook: int
     header: int
     table: int
+    sh3: bool = False
 
 
 def locate_icon_hook(rom: bytes) -> int:
@@ -57,23 +59,47 @@ def locate_icon_hook(rom: bytes) -> int:
     return locate(rom, ICON_PREFIX) + len(ICON_PREFIX)
 
 
+SH3_HEADER_PREFIX = bytes.fromhex("6e03961fe500d212420b6403")
+SH3_HEADER_TAIL = bytes.fromhex("e6706593e40034ec75016374356224308ffa7401")
+SH3_ICON_PREFIX = bytes.fromhex("e500430b64c3e2103e238906")
+SH3_ICON_TAIL = bytes.fromhex("41084108031ea00a2f32")
+
+
 def discover_menu(rom: bytes) -> MainMenuABI:
-    # The surrounding instructions must be unique. Only PC-relative literal
-    # displacements vary between the two original implementation families.
-    h = locate(rom, HEADER_PREFIX[4:]) + len(HEADER_PREFIX) - 4
-    i = locate_icon_hook(rom)
-    if (
-        h % 2 != 0
-        or i % 4 != 2
-        or rom[h : h + 4] != bytes.fromhex("e170e600")
-        or rom[h + 4] != 0xD5
-        or rom[h + 6 : h + 18] != bytes.fromhex("76016254361224208ffa7401")
-        or rom[i] != 0xD6
-        or rom[i + 2 : i + 16] != bytes.fromhex("60e340084008026ee04ca00b0f26")
-    ):
-        raise ValueError("Native main menu ABI differs")
-    header = read_literal(rom, h + 4) - BASE
-    table = read_literal(rom, i) - BASE
+    sh3 = startup_family(rom) == "observed-sh3"
+    if sh3:
+        h = locate(rom, SH3_HEADER_PREFIX) + len(SH3_HEADER_PREFIX)
+        i = locate(rom, SH3_ICON_PREFIX) + len(SH3_ICON_PREFIX)
+        if (
+            h % 4 != 2
+            or i % 4 != 2
+            or rom[h : h + 2] != b"\xe9\x00"
+            or rom[h + 2] != 0xD7
+            or rom[h + 4 : h + 24] != SH3_HEADER_TAIL
+            or rom[i : i + 2] != b"\x61\xe3"
+            or rom[i + 2] != 0xD0
+            or rom[i + 4 : i + 14] != SH3_ICON_TAIL
+        ):
+            raise ValueError("SH3 native main menu ABI differs")
+        header = read_literal(rom, h + 2) - BASE
+        table = read_literal(rom, i + 2) - BASE
+    else:
+        # The surrounding instructions must be unique. Only PC-relative literal
+        # displacements vary between the two original implementation families.
+        h = locate(rom, HEADER_PREFIX[4:]) + len(HEADER_PREFIX) - 4
+        i = locate_icon_hook(rom)
+        if (
+            h % 2 != 0
+            or i % 4 != 2
+            or rom[h : h + 4] != bytes.fromhex("e170e600")
+            or rom[h + 4] != 0xD5
+            or rom[h + 6 : h + 18] != bytes.fromhex("76016254361224208ffa7401")
+            or rom[i] != 0xD6
+            or rom[i + 2 : i + 16] != bytes.fromhex("60e340084008026ee04ca00b0f26")
+        ):
+            raise ValueError("Native main menu ABI differs")
+        header = read_literal(rom, h + 4) - BASE
+        table = read_literal(rom, i) - BASE
     if not (OS_START <= header <= OS_END - 112 and OS_START <= table <= OS_END - 16 * 16):
         raise ValueError("Main menu source outside OS")
     if sha256(rom[header : header + 112]) != HEADER_DIGEST:
@@ -85,7 +111,7 @@ def discover_menu(rom: bytes) -> MainMenuABI:
         digest = sha256(rom[ptr : ptr + 68])
         if digest != expected and not (index == 12 and digest == OLD_ECON):
             raise ValueError("Full native main menu layout differs")
-    return MainMenuABI(h, i, header, table)
+    return MainMenuABI(h, i, header, table, sh3)
 
 
 def header_jump(hook: int, target: int) -> bytes:
@@ -124,6 +150,7 @@ def build_menu_experiment(rom: bytes, locale: Path = LOCALE) -> RenderExperiment
         icon_code=base + 0x100,
         header=base + 0x200,
         table=base + 0x300,
+        sh3=abi.sh3,
     )
     # The language guard needs only the relocated message-table body offset.
     count = struct.unpack_from(">H", result.language, HEADER_SIZE + 12)[0] + 1

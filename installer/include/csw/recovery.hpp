@@ -10,8 +10,8 @@ inline constexpr std::uint32_t recovery_header_size = 16;
 static_assert(!profile::install_order.empty() && profile::install_order.size() <= 36);
 static_assert(profile::install_order.size() == profile::uninstall_order.size());
 inline constexpr std::array<std::uint8_t, recovery_header_size> recovery_header{
-    'C', 'S', 'W', 'R', 'E', 'C', '0', '1', 0, 1, 0, 0, 0, 0, 0,
-    static_cast<std::uint8_t>(profile::install_order.size())};
+    'C', 'S', 'W', 'R', 'E', 'C', '0', '1',
+    0,   1,   0,   0,   0,   0,   0,   static_cast<std::uint8_t>(profile::install_order.size())};
 inline constexpr std::uint32_t recovery_size =
     recovery_header_size +
     2 * profile::sector_size * static_cast<std::uint32_t>(profile::install_order.size());

@@ -11,6 +11,8 @@ import struct
 from dataclasses import dataclass
 from pathlib import Path
 
+from casiowin_zh.architecture import startup_family
+from casiowin_zh.assembler import Assembler
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START, ROM_SIZE
 from casiowin_zh.catalog import LOCALE, compile_glyphs, load_glyphs
 from casiowin_zh.native import sha256
@@ -50,6 +52,7 @@ class NativeABI:
     vram: int
     cursor: int
     legacy: bool
+    architecture: str = "sh4a"
 
 
 def locate(rom: bytes, anchor: bytes) -> int:
@@ -76,9 +79,97 @@ def read_literal(rom: bytes, offset: int) -> int:
     return int.from_bytes(rom[address : address + 4], "big")
 
 
+# SH3 GII native Print uses R13 for the advanced string pointer. The
+# verified local code ranges exclude its relocated literal pools.
+SH3_GRID = bytes.fromhex(
+    "2fe66e432fd62ee82fc62fb62fa62f962f864f227fe08d036a5360e3880a8b00e615"
+)
+SH3_GRID_DIGEST = "d1a3a7f737637911a90d9d5caaaad18c553a1e924893dee7d75620f2121bd56c"
+SH3_PRINT_DIGEST = "623e826e8330ea42b2b20b97b835280b7c5bffd1bb93c9942183777be060b423"
+SH3_DRAW = bytes.fromhex("4f22e301be562f367f044f26000b0009")
+SH3_CURSOR = bytes.fromhex("d11dd01d6210d51e622c24226300633c1431d31a6231622d14226250622c14236050000b600c")
+SH3_LOCATE = bytes.fromhex("44118b0de2153423890a45118b08e30835338905d2382240d3382350000be001e000000b")
+
+
+def syscall_entry(rom: bytes, number: int) -> int:
+    """Decode the unchanged GII native dispatcher and a bounded table entry."""
+    if not 0 <= number < 0x400 or rom[0x10070:0x1007A] != bytes.fromhex("d2024008002e402b0009"):
+        raise ValueError("Unverified native syscall dispatcher")
+    table = read_literal(rom, 0x10070) - BASE
+    offset = table + 4 * number
+    if table % 4 or not OS_START <= table <= offset <= OS_END - 4:
+        raise ValueError("Native syscall table outside OS")
+    target = struct.unpack_from(">I", rom, offset)[0] - BASE
+    if target % 2 or not OS_START <= target < OS_END:
+        raise ValueError("Native syscall target outside OS")
+    return target
+
+
+def discover_sh3_abi(rom: bytes) -> NativeABI:
+    grid = locate(rom, SH3_GRID)
+    entry = grid + 0x14E
+    if (
+        grid % 4 != 0
+        or entry + 0x8E > OS_END
+        or sha256(rom[grid:entry]) != SH3_GRID_DIGEST
+        or sha256(rom[entry : entry + 0x30] + rom[entry + 0x42 : entry + 0x8E])
+        != SH3_PRINT_DIGEST
+    ):
+        raise ValueError("SH3 native grid/Print instruction sequence differs")
+    draw_literal = literal_address(rom, entry + 0x66)
+    draw = read_literal(rom, entry + 0x66)
+    if draw != BASE + syscall_entry(rom, 0x13E) or rom[draw - BASE : draw - BASE + 16] != SH3_DRAW:
+        raise ValueError("SH3 native pixel draw target differs")
+    get_vram = syscall_entry(rom, 0x135)
+    get_cursor = syscall_entry(rom, 0x13B)
+    set_cursor = syscall_entry(rom, 0x138)
+    set_language = syscall_entry(rom, 0x261)
+    if (
+        rom[get_vram : get_vram + 6] != bytes.fromhex("d03f000b0009")
+        or rom[get_cursor : get_cursor + len(SH3_CURSOR)] != SH3_CURSOR
+        or rom[set_cursor : set_cursor + len(SH3_LOCATE)] != SH3_LOCATE
+        or rom[set_language : set_language + 4] != bytes.fromhex("4f227ffc")
+        or rom[set_language + 4] >> 4 != 0xB
+        or rom[set_language + 6 : set_language + 0x10] != bytes.fromhex("2f4220088d0d640363f2")
+        or rom[set_language + 0x10] != 0xD2
+        or rom[set_language + 0x12 : set_language + 0x14] != b"\x22\x32"
+        or rom[set_language + 0x14] != 0xD1
+        or rom[set_language + 0x16 : set_language + 0x18] != b"\x21\x42"
+    ):
+        raise ValueError("SH3 native display or language syscall differs")
+    vram = read_literal(rom, get_vram)
+    cursor = read_literal(rom, get_cursor)
+    active = read_literal(rom, set_language + 0x14)
+    if (
+        read_literal(rom, get_cursor + 2) != cursor + 1
+        or read_literal(rom, set_cursor + 0x14) != cursor
+        or read_literal(rom, set_cursor + 0x18) != cursor + 1
+        or vram != cursor + 17
+        or not 0x88000000 <= cursor <= 0x8803FB00
+        or active != 0x88003EF8
+        or read_literal(rom, set_language + 0x10) != active + 4
+    ):
+        raise ValueError("SH3 native display or language RAM layout differs")
+    return NativeABI(grid, BASE + entry, draw_literal, draw, active, vram, cursor, True, "sh3")
+
+
+def grid_jump(abi: NativeABI, target: int) -> bytes:
+    """Use the correct halfword-aligned literal and displaced prefix length."""
+    a = Assembler(BASE + abi.grid)
+    a.lit(0, BASE + target)
+    a.op(0x402B)
+    a.op(0x0009)
+    code = a.finish()
+    if len(code) != (12 if abi.architecture == "sh3" else 10):
+        raise ValueError("Native grid hook alignment differs")
+    return code
+
+
 def discover_abi(rom: bytes) -> NativeABI:
     if len(rom) < OS_END:
         raise ValueError("Expected complete OS region")
+    if startup_family(rom) == "observed-sh3":
+        return discover_sh3_abi(rom)
     legacy = LEGACY_GRID_ANCHOR in rom[OS_START:OS_END]
     if legacy and GRID_ANCHOR in rom[OS_START:OS_END]:
         raise ValueError("Ambiguous native renderer ABI")
@@ -138,6 +229,8 @@ class RenderExperiment:
 
 def native_layout(rom: bytes, abi: NativeABI, body_offset: int, base: int) -> NativeLayout:
     """Shared placement and ABI for the portable renderer components."""
+    sh3 = abi.architecture == "sh3"
+    prefix_words = 6 if sh3 else 5
     return NativeLayout(
         print_entry=abi.print_entry,
         draw=abi.draw,
@@ -152,15 +245,15 @@ def native_layout(rom: bytes, abi: NativeABI, body_offset: int, base: int) -> Na
         space=base + 0x1D00,
         grid=abi.grid,
         body=body_offset,
-        return_pc=abi.print_entry + (0x5C if abi.legacy else 0x56),
-        source_register=11 if abi.legacy else 12,
-        grid_prefix=tuple(struct.unpack(">5H", rom[abi.grid : abi.grid + 10])),
+        return_pc=abi.print_entry + (0x70 if sh3 else 0x5C if abi.legacy else 0x56),
+        source_register=13 if sh3 else 11 if abi.legacy else 12,
+        grid_prefix=tuple(struct.unpack(f">{prefix_words}H", rom[abi.grid : abi.grid + 2 * prefix_words])),
     )
 
 
 def build_experiment(rom: bytes, locale: Path = LOCALE) -> RenderExperiment:
     if len(rom) != ROM_SIZE or rom[OS_START : OS_START + 8] != b"CASIOWIN":
-        raise ValueError("Expected local SH4A full image")
+        raise ValueError("Expected local GII full image")
     if sum(rom[OS_START:CHECKSUM]) & 0xFFFFFFFF != int.from_bytes(
         rom[CHECKSUM : CHECKSUM + 4], "big"
     ):
@@ -171,7 +264,7 @@ def build_experiment(rom: bytes, locale: Path = LOCALE) -> RenderExperiment:
     base = candidate_base(rom)
     layout = native_layout(rom, abi, msg.body_offset, base)
     patches = {
-        abi.grid: bytes.fromhex("d001402b0009") + struct.pack(">I", BASE + layout.wrapper),
+        abi.grid: grid_jump(abi, layout.wrapper),
         abi.draw_literal: struct.pack(">I", BASE + layout.code),
         layout.code: pixel_painter(msg.table_length, layout=layout),
         layout.glyph: primary,

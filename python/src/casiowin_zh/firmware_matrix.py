@@ -11,21 +11,20 @@ import re
 from collections import Counter
 from pathlib import Path
 
+from casiowin_zh.architecture import startup_family
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START, ROM_SIZE
 from casiowin_zh.catalog import TARGET, load_int_list, load_menus, load_object
 from casiowin_zh.native import Entries, Kind, sha256
 from casiowin_zh.portable_grid_mini import build_grid_mini_experiment
 from casiowin_zh.portable_messages import compile_messages
 from casiowin_zh.portable_mini import build_mini_experiment
-from casiowin_zh.portable_raw_menu import build_raw_menu_experiment
+from casiowin_zh.portable_raw_menu import build_native_experiment, build_raw_menu_experiment
 from casiowin_zh.portable_renderer import discover_abi
 from casiowin_zh.porting import build_menu_only, discover_tables, english_table
 
-FAMILIES = ("02.02", "02.03", "02.04", "02.05", "02.07", "02.09", "02.10", "02.11")
+FAMILIES = tuple(f"02.{i:02d}" for i in range(12))
 # Version-family inventory is not a device admission test.
-RELEASE_TARGET_FAMILIES = ("02.02", "02.03", "02.04", "02.05", "02.07", "02.09", "02.11")
-SH4_ENTRY = bytes.fromhex("df1ed41f440ed11fe500d41fe710d21f4718de1fe6ff21222452e5081474e7a0")
-SH3_ENTRY = bytes.fromhex("d042400ed0426100e27f21292010d041d1412012d1412012d041e1002010d041")
+RELEASE_TARGET_FAMILIES = tuple(v for v in FAMILIES if v != "02.10")
 
 
 def os_window(data: bytes) -> tuple[bytes, str]:
@@ -46,15 +45,6 @@ def os_window(data: bytes) -> tuple[bytes, str]:
     ):
         raise ValueError("Original OS checksum mismatch")
     return rom, representation
-
-
-def startup_family(rom: bytes) -> str:
-    entry = rom[OS_START + 0x80 : OS_START + 0xA0]
-    if entry == SH4_ENTRY:
-        return "observed-sh4a"
-    if entry == SH3_ENTRY:
-        return "observed-sh3"
-    return "unknown"
 
 
 def source_coverage(reference: Entries, target: Entries, ids: list[int]) -> dict[str, object]:
@@ -85,6 +75,7 @@ def inspect_firmware(
     *,
     compile_virtual: bool = False,
     compile_mini: bool = False,
+    compile_native: bool = False,
 ) -> dict[str, object]:
     rom, representation = os_window(data)
     header = rom[OS_START + 0x20 : OS_START + 0x2A]
@@ -127,8 +118,8 @@ def inspect_firmware(
         report["reference_comparison"] = comparisons
     # The same version/header and language resources can occur on SH3 and SH4A.
     # Report ambiguous/unrecognized startup as evidence, never as a build pass.
-    if family != "observed-sh4a":
-        report["blocker"] = "Not a recognized SH4A startup family; requires architecture audit"
+    if family not in ("observed-sh3", "observed-sh4a"):
+        report["blocker"] = "Unrecognized SuperH startup family; requires architecture audit"
         return report
     components: dict[str, object] = {}
     report["components"] = components
@@ -148,11 +139,11 @@ def inspect_firmware(
         resources_ok = False
     try:
         abi = discover_abi(rom)
-        components["native_abi"] = {"legacy": abi.legacy, "grid": abi.grid}
+        components["native_abi"] = {"legacy": abi.legacy, "grid": abi.grid, "architecture": abi.architecture}
     except ValueError as exc:
         components["native_abi"] = {"error": str(exc)}
         resources_ok = False
-    if not (compile_virtual or compile_mini):
+    if not (compile_virtual or compile_mini or compile_native):
         return report
     if not resources_ok:
         components["combined"] = {"error": "A prerequisite component failed"}
@@ -162,7 +153,11 @@ def inspect_firmware(
         return report
     try:
         details: dict[str, object]
-        if compile_mini:
+        if compile_native:
+            native = build_native_experiment(data)
+            result = native.render
+            details = {"stage": "native-body-menu-raw", "raw_menu": native.translated}
+        elif compile_mini:
             mini = build_mini_experiment(data)
             result = mini.render
             details = {
@@ -209,27 +204,37 @@ def inspect_firmware(
 def summarize(rows: list[dict[str, object]]) -> dict[str, object]:
     """Count OS builds independently of duplicate source files and boot/storage data."""
     builds: dict[str, set[str]] = {version: set() for version in FAMILIES}
-    observed: set[str] = set()
+    observed: dict[str, set[str]] = {"observed-sh3": set(), "observed-sh4a": set()}
+    arch_builds: dict[str, dict[str, set[str]]] = {
+        family: {v: set() for v in FAMILIES} for family in observed
+    }
     resources: dict[str, set[str]] = {}
     for row in rows:
-        if row.get("startup_family") != "observed-sh4a":
+        family = row.get("startup_family")
+        if not isinstance(family, str) or family not in observed:
             continue
         digest, header = row.get("os_sha256"), row.get("header_version")
         if not isinstance(digest, str) or not isinstance(header, str):
             continue
-        observed.add(digest)
+        observed[family].add(digest)
         profile = row.get("menu_resource_profile")
         if isinstance(profile, str):
             resources.setdefault(profile, set()).add(digest)
         if header[:5] in builds:
             builds[header[:5]].add(digest)
+            arch_builds[family][header[:5]].add(digest)
     # Do not infer the actual build version from an altered header or resource
     # version. In particular the owned 2.05-family sample has a 2.02 header.
     return {
         "schema": "casiowin-firmware-matrix/1",
         "known_families": FAMILIES,
         "release_target_families": RELEASE_TARGET_FAMILIES,
-        "distinct_sh4a_os_windows": len(observed),
+        "distinct_sh4a_os_windows": len(observed["observed-sh4a"]),
+        "distinct_sh3_os_windows": len(observed["observed-sh3"]),
+        "architecture_header_counts": {
+            family: {v: len(ids) for v, ids in versions.items()}
+            for family, versions in arch_builds.items()
+        },
         "header_family_counts": {key: len(value) for key, value in builds.items()},
         "unobserved_headers": [key for key, value in builds.items() if not value],
         "menu_resource_profile_counts": {
@@ -247,6 +252,7 @@ def main() -> int:
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--compile-virtual", action="store_true")
     modes.add_argument("--compile-mini", action="store_true")
+    modes.add_argument("--compile-native", action="store_true")
     args = parser.parse_args()
     reference = args.reference.read_bytes() if args.reference else None
     rows = []
@@ -257,6 +263,7 @@ def main() -> int:
                 reference,
                 compile_virtual=args.compile_virtual,
                 compile_mini=args.compile_mini,
+                compile_native=args.compile_native,
             )
         except (OSError, ValueError) as exc:
             row = {"error": str(exc)}
@@ -265,7 +272,7 @@ def main() -> int:
     return int(
         any("error" in row for row in rows)
         or (
-            (args.compile_virtual or args.compile_mini)
+            (args.compile_virtual or args.compile_mini or args.compile_native)
             and any(not row.get("virtual_build_passed") for row in rows)
         )
     )

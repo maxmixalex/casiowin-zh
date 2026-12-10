@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Portable special soft-key bitmaps on disposable virtual SH4A images.
+"""Portable special soft-key bitmaps on disposable virtual SuperH images.
 
 Audit each original bitmap and the local native copy-loop ABI independently.
 Neither whole-OS identity nor a separate reference ROM is required.
@@ -10,12 +10,14 @@ from dataclasses import dataclass, replace
 from itertools import pairwise
 from pathlib import Path
 
+from casiowin_zh.architecture import startup_family
 from casiowin_zh.assembler import Assembler
 from casiowin_zh.bitmap import menu_icon
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START
 from casiowin_zh.catalog import DATA, LOCALE, load_glyphs, load_raw_menus
 from casiowin_zh.native import HEADER_SIZE, sha256
 from casiowin_zh.portable_context import ContextExperiment, build_context_experiment
+from casiowin_zh.portable_menu import build_menu_experiment, menu_candidate_base
 from casiowin_zh.portable_renderer import RenderExperiment, locate, native_layout, read_literal
 from casiowin_zh.relocation import allocate_erased
 from casiowin_zh.renderer import BASE, NativeLayout, guard
@@ -25,6 +27,8 @@ MODERN_PREFIX = bytes.fromhex("6153e2183427890d66434600364c4608")
 MODERN_SUFFIX = bytes.fromhex("4600362c76e8e5186214451026208ffb7601000b0009")
 LEGACY_PREFIX = bytes.fromhex("7ffc44158f132f52e2183427890f6643")
 LEGACY_SUFFIX = bytes.fromhex("4600e518364c46084600362c76e864f245106244262076018ff92f42000b7f04")
+SH3_PREFIX = bytes.fromhex("44158b13e21834278910e700")
+SH3_SUFFIX = bytes.fromhex("e018664376ff63634600363c46084600362c63547701263037038ffa7601000b0009")
 TABLE_OFFSET = 0x100
 SPAN = 0x500
 
@@ -34,6 +38,7 @@ class RawMenuABI:
     hook: int
     ram: int
     legacy: bool
+    sh3: bool = False
 
     @property
     def size(self) -> int:
@@ -41,6 +46,16 @@ class RawMenuABI:
 
 
 def discover_raw_menu(rom: bytes) -> RawMenuABI:
+    if startup_family(rom) == "observed-sh3":
+        hook = locate(rom, SH3_PREFIX) + len(SH3_PREFIX) - 2
+        ram = read_literal(rom, hook + 2)
+        if (
+            hook % 4 != 2
+            or rom[hook + 4 : hook + 4 + len(SH3_SUFFIX)] != SH3_SUFFIX
+            or not 0x88000000 <= ram <= 0x8803FDC0
+        ):
+            raise ValueError("SH3 raw menu copy-loop ABI differs")
+        return RawMenuABI(hook, ram, False, True)
     legacy = LEGACY_PREFIX in rom[OS_START:OS_END]
     if legacy and MODERN_PREFIX in rom[OS_START:OS_END]:
         raise ValueError("Ambiguous raw menu ABI")
@@ -136,12 +151,14 @@ def raw_menu_payload(
     emit(0x7204)
     if abi.legacy:
         emit(0x1F23)  # mov.l r2,@(12,r15): replace native stack source
+    elif abi.sh3:
+        emit(0x6523)  # replace the native R5 source
     else:
         emit(0x6123)
     branch("bra", "resume")
     emit(0x0009)
     label("native")
-    if not abi.legacy:
+    if not abi.legacy and not abi.sh3:
         emit(0x6153)
     label("resume")
     if abi.legacy:
@@ -151,6 +168,8 @@ def raw_menu_payload(
     displaced = (
         (0x6643, 0x4600, 0xE518, 0x364C, 0x4608) if abi.legacy else (0x6643, 0x4600, 0x364C, 0x4608)
     )
+    if abi.sh3:
+        displaced = (0xE700, 0xE018, 0x6643, 0x76FF)
     for word in displaced:
         emit(word)
     literal(2, BASE + abi.hook + abi.size)
@@ -174,7 +193,13 @@ def build_raw_menu_experiment(
     rom: bytes, locale: Path = LOCALE, *, context: ContextExperiment | None = None
 ) -> RawMenuExperiment:
     context = build_context_experiment(rom, locale) if context is None else context
-    result = context.render
+    return add_raw_menu(rom, context.render, context.context_base + context.context_bytes, locale)
+
+
+def add_raw_menu(
+    rom: bytes, result: RenderExperiment, start: int, locale: Path = LOCALE
+) -> RawMenuExperiment:
+    """Compose special soft keys after existing virtual renderer ranges."""
     abi = discover_raw_menu(rom)
     entries = load_raw_menus(locale / "raw-menus.tsv")
     sources = load_sources()
@@ -188,9 +213,7 @@ def build_raw_menu_experiment(
         table.extend(struct.pack(">I", BASE + pos))
         table.extend(menu_icon(rom[pos : pos + 24], entry.translation, glyphs))
     table.extend(bytes(4))
-    base = allocate_erased(
-        result.image, SPAN, context.context_base + context.context_bytes, 0x240000
-    )
+    base = allocate_erased(result.image, SPAN, start, 0x240000)
     if base + SPAN > (base & ~0xFFFF) + 0x10000:
         base = allocate_erased(result.image, SPAN, (base + 0xFFFF) & ~0xFFFF, 0x240000)
     if base + SPAN > (base & ~0xFFFF) + 0x10000:
@@ -220,3 +243,9 @@ def build_raw_menu_experiment(
     return RawMenuExperiment(
         replace(result, image=bytes(image), ranges=tuple(ranges)), abi, base, len(entries)
     )
+
+
+def build_native_experiment(rom: bytes, locale: Path = LOCALE) -> RawMenuExperiment:
+    """Compose body, full GII menu and special soft keys, without context/Mini."""
+    result = build_menu_experiment(rom, locale)
+    return add_raw_menu(rom, result, menu_candidate_base(rom, result.base) + 0x1000, locale)

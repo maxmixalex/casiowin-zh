@@ -15,15 +15,15 @@ No input method, BASIC encoding extension or emulator is bundled.
 
 **SDK installer candidate, not a hardware release.** The optional `ZHINST.G1A` restores the Chinese install/removal workflow. The default `ZHCHK.G1A` remains read-only. Writing tests run only on disposable Emu98 flash images; emulator results do not establish physical-device safety. Never flash generated virtual images onto hardware.
 
-### Portable SH4A GII localization
+### Portable SuperH GII localization
 
-The target is a full fx-9860GII-class SH4A OS with native Add-in support.
-The seven currently evidenced target families are 02.02, 02.03, 02.04,
-02.05, 02.07, 02.09 and 02.11. Stock fx-9750GII and Graph 35+ firmware
-without Add-in support are out of scope; this includes the known 02.10
-Graph 35+E build. A machine already running a full compatible GII OS is
-judged by that OS, not its model label. SH3 (including 02.06 and 02.08)
-and 03.xx/GIII are excluded.
+The target is the full Add-in-capable fx-9860G series OS, including SH3 and
+SH4A 02.xx. Stock reduced fx-9750GII / Graph 35+ firmware without Add-in
+support and 03.xx/GIII are outside scope. Existing converted machines are
+judged by the actual OS. SH3 02.00, 02.01, 02.04 and 02.08 have native body,
+main-menu and special soft-key function-level evidence; 02.06 needs a sample.
+Slim has a distinct message resource layout and remains unported. Initial
+01.xx firmware has not been evaluated. See [SH3 evidence](docs/sh3-port-02xx.md).
 
 The portable virtual-image compiler uses verified local instructions,
 resource signatures and allocation checks rather than a complete OS

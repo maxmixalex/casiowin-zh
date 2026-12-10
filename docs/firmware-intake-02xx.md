@@ -2,16 +2,13 @@
 
 ## Current scope
 
-Full monochrome SH4A fx-9860GII-class OSes with native Add-in support are
-the target, irrespective of the original hardware model. Stock reduced
-fx-9750GII / Graph 35+ OS support and its dedicated menu mapping are removed.
-Existing converted devices running a compatible full GII OS remain in scope.
-Seven evidenced target version families: 02.02, 02.03, 02.04, 02.05, 02.07,
-02.09, 02.11. The historical SH4A inventory additionally includes 02.10,
-whose known stock Graph 35+E sample is outside the release scope. 02.06 and
-02.08 belong to the SH3 line; SH3 and 03.xx/GIII are excluded. Version
-labels are not an admission gate. A genuinely new Add-in-capable build
-requires its own instruction and resource checks.
+The current scope includes Add-in-capable SH3 and SH4A monochrome 02.xx
+fx-9860G series OSes. Reduced stock fx-9750GII / Graph 35+ and 03.xx/GIII
+remain excluded. The seven previously evidenced SH4A target families below
+remain unchanged; 02.00, 02.01, 02.04, 02.06, and 02.08 on SH3 are now
+in scope. The known 02.10 sample is reduced stock firmware. Version labels
+are not admission gates. See [SH3 evidence](sh3-port-02xx.md) for new
+function-level coverage and limitations. 01.xx is not yet evaluated.
 
 ## Evidence and regressions
 

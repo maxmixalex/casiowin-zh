@@ -33,7 +33,7 @@ from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_menu import build_menu_experiment, menu_candidate_base
 from casiowin_zh.portable_pixel import SITES as PIXEL_SITES
 from casiowin_zh.portable_pixel import select_pixel_labels
-from casiowin_zh.portable_renderer import RenderExperiment, native_layout
+from casiowin_zh.portable_renderer import RenderExperiment, grid_jump, native_layout
 from casiowin_zh.relocation import allocate_erased
 from casiowin_zh.renderer import BASE, context_code, date_code, pixel_label_code, pixel_painter
 
@@ -180,7 +180,7 @@ def build_context_experiment(
     if len(code) > 0x400 or len(date) > 0x200 or len(painter) > 0x400:
         raise ValueError("Portable renderer exceeds reserved code slots")
     patches = {
-        layout.grid: bytes.fromhex("d001402b0009") + struct.pack(">I", BASE + layout.context_code),
+        layout.grid: grid_jump(result.abi, layout.context_code),
         layout.code: painter,
         layout.context_code: code,
         layout.date_code: date,

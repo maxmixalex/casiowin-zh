@@ -6,7 +6,7 @@
 
 namespace csw {
 namespace {
-static_assert(profile::sector_size == 65536 && profile::install_order.size() == 5);
+static_assert(profile::sector_size == 65536);
 constexpr std::uint32_t chunk_size = 1024;
 
 std::uint32_t archive_offset(std::size_t index, Mode mode) {

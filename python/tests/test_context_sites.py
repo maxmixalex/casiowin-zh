@@ -3,9 +3,9 @@
 
 import unittest
 
-from casiowin_zh.catalog import CONTEXT_GROUP
+from casiowin_zh.catalog import CONTEXT_GROUP, DATA, LOCALE, ContextRule, load_context
 from casiowin_zh.context_sites import ContextAnchor, bind_index, load_anchors, masked
-from casiowin_zh.portable_context import remap_directory
+from casiowin_zh.portable_context import merge_legacy_rules, remap_directory
 
 
 class ContextSiteTests(unittest.TestCase):
@@ -42,3 +42,26 @@ class ContextSiteTests(unittest.TestCase):
         anchors = load_anchors()
         self.assertEqual(len(anchors), 372)
         self.assertEqual(len({a.caller for a in anchors}), 372)
+
+    def test_legacy_catalog(self) -> None:
+        rules = load_context(LOCALE / "context-legacy.tsv")
+        sites = load_anchors(DATA / "targets" / "legacy-context-sites.tsv")
+        self.assertEqual(len(rules), 106)
+        self.assertEqual(len(sites), 71)
+        self.assertEqual({r.caller for r in rules}, {a.caller for a in sites})
+        self.assertEqual(len({(r.caller, r.x, r.bound, r.pattern) for r in rules}), len(rules))
+        self.assertTrue(all(not r.date_layout and not r.duration_layout for r in rules))
+        self.assertTrue(all(not r.numeric_unit_gap for r in rules))
+
+    def test_legacy_conflicts_preserve_shared_groups(self) -> None:
+        def rule(caller: int) -> ContextRule:
+            return ContextRule(caller, 0, 21, 0, 4, b"Eq:\x02", "式:", 0, 0, "")
+
+        shared = [rule(1)]
+        legacy = [rule(c) for c in (1, 2, 3, 4, 5)]
+        rows, callers, count = merge_legacy_rules(
+            shared, {1: 10}, legacy, {1: 11, 2: 10, 3: 12, 4: 12, 5: 13}
+        )
+        self.assertEqual(rows, [rule(1), rule(5)])
+        self.assertEqual(callers, {1: 10, 5: 13})
+        self.assertEqual(count, 1)

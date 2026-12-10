@@ -5,6 +5,7 @@
 #include <string_view>
 
 namespace csw::profile {
+inline constexpr bool simulation_only = @SIMULATION_ONLY@;
 inline constexpr std::uint32_t rom_size = @rom_size@;
 inline constexpr std::uint32_t firmware_size = @firmware_size@;
 inline constexpr std::uint32_t sector_size = @sector_size@;

@@ -9,7 +9,7 @@ constexpr std::array<std::uint8_t, 8> magic{'C', 'S', 'W', 'P', 'A', 'G', 'E', '
 constexpr std::uint32_t map_offset = 16;
 constexpr std::uint32_t map_end = map_offset + 2 * logical_pages;
 constexpr std::uint32_t compare_chunk = 1024;
-static_assert(map_end < compact_header_size && logical_pages < 256);
+static_assert(map_end < compact_header_size && logical_pages <= 65535);
 static_assert(recovery_size == recovery_header_size + logical_pages * page_size);
 
 std::uint32_t be32(std::span<const std::uint8_t, 4> b) {

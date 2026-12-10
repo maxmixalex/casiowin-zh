@@ -7,6 +7,7 @@ This is a virtual experiment; erased bytes are not a hardware cave audit.
 """
 
 import struct
+from collections import Counter
 from dataclasses import dataclass, replace
 from itertools import pairwise
 from pathlib import Path
@@ -16,8 +17,10 @@ from casiowin_zh.build import CHECKSUM, OS_START
 from casiowin_zh.catalog import (
     CONTEXT_GROUP,
     CONTEXT_POOL_LIMIT,
+    DATA,
     DURATION_UNITS,
     LOCALE,
+    ContextRule,
     compile_context,
     compile_pixel_labels,
     encode_text,
@@ -25,7 +28,7 @@ from casiowin_zh.catalog import (
     load_glyphs,
     load_pixel_labels,
 )
-from casiowin_zh.context_sites import ContextAnchor, bind_context, load_anchors
+from casiowin_zh.context_sites import ContextAnchor, bind_index, index_windows, load_anchors
 from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_menu import build_menu_experiment, menu_candidate_base
 from casiowin_zh.portable_pixel import SITES as PIXEL_SITES
@@ -46,6 +49,7 @@ class ContextExperiment:
     context_bytes: int
     missing: tuple[int, ...]
     pixel_labels: int = 0
+    legacy_rules: int = 0
 
 
 def aligned(n: int) -> int:
@@ -67,6 +71,36 @@ def remap_directory(directory: bytes, callers: dict[int, int]) -> bytes:
     return b"".join(CONTEXT_GROUP.pack(*row) for row in sorted(rows)) + bytes(CONTEXT_GROUP.size)
 
 
+def merge_legacy_rules(
+    selected: list[ContextRule],
+    callers: dict[int, int],
+    legacy: list[ContextRule],
+    legacy_callers: dict[int, int],
+) -> tuple[list[ContextRule], dict[int, int], int]:
+    """Keep audited modern groups and bind old-only rows without ambiguous aliases.
+
+    Old source identifiers are a separate namespace. Refuse conflicting keys or
+    targets, rather than overriding an existing independently bound group.
+    """
+    combined = dict(callers)
+    occupied = set(callers.values())
+    target_counts = Counter(legacy_callers.values())
+    sources = {rule.caller for rule in legacy}
+    admitted: set[int] = set()
+    for source, target in legacy_callers.items():
+        if (
+            source in sources
+            and source not in combined
+            and target not in occupied
+            and target_counts[target] == 1
+        ):
+            combined[source] = target
+            occupied.add(target)
+            admitted.add(source)
+    rows = [rule for rule in legacy if rule.caller in admitted]
+    return [*selected, *rows], combined, len(rows)
+
+
 def build_context_experiment(
     rom: bytes, locale: Path = LOCALE, *, anchors: list[ContextAnchor] | None = None
 ) -> ContextExperiment:
@@ -74,12 +108,26 @@ def build_context_experiment(
     source = load_context(locale / "context.tsv")
     context_anchors = load_anchors() if anchors is None else anchors
     pixel_anchors = [] if result.abi.legacy else load_anchors(PIXEL_SITES)
-    callers = bind_context(rom, [*context_anchors, *pixel_anchors])
+    legacy_anchors = (
+        load_anchors(DATA / "targets" / "legacy-context-sites.tsv")
+        if result.abi.legacy and anchors is None
+        else []
+    )
+    all_anchors = [*context_anchors, *pixel_anchors, *legacy_anchors]
+    index = index_windows(rom, {a.window for a in all_anchors})
+    callers = bind_index(index, [*context_anchors, *pixel_anchors])
     pixel_rules = select_pixel_labels(
         rom, result.abi, load_pixel_labels(locale / "pixel-labels.tsv"), callers
     )
     selected = [rule for rule in source if rule.caller in callers]
     groups = {rule.caller for rule in source}
+    legacy_count = 0
+    if legacy_anchors:
+        legacy = load_context(locale / "context-legacy.tsv")
+        legacy_callers = bind_index(index, legacy_anchors)
+        selected, callers, legacy_count = merge_legacy_rules(
+            selected, callers, legacy, legacy_callers
+        )
     if not selected:
         raise ValueError("No uniquely matched context rules")
     glyphs = load_glyphs(locale / "glyphs.json")
@@ -193,15 +241,16 @@ def build_context_experiment(
     if any(a + len(x) > b for (a, _, x), (b, _, _) in pairwise(ranges)):
         raise ValueError("Overlapping final patch ranges")
     render = replace(result, image=bytes(image), ranges=tuple(ranges))
-    matched = {rule.caller for rule in selected}
+    matched = {rule.caller for rule in selected} & groups
     return ContextExperiment(
         render,
         len(matched),
-        len(selected),
+        len(selected) - legacy_count,
         len(groups),
         len(source),
         base,
         size,
         tuple(sorted(groups - matched)),
         len(pixel_rules),
+        legacy_count,
     )

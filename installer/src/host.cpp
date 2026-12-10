@@ -77,6 +77,9 @@ void save_new(const fs::path& directory, const char* name, std::span<const std::
 
 void package(const fs::path& output, const fs::path& addin_path, Buffer& rom, Buffer& language,
              Buffer& menu, Buffer& patch) {
+    if (csw::profile::simulation_only) {
+        throw std::runtime_error("Offline transaction profiles cannot package device Add-ins");
+    }
     const auto name = addin_path.filename().string();
     if (name != "ZHINST.G1A" && name != "ZHUI.G1A") {
         throw std::runtime_error("Package requires a locally built ZHINST.G1A or ZHUI.G1A");

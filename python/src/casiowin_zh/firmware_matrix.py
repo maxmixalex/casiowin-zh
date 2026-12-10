@@ -172,6 +172,7 @@ def inspect_firmware(
                 "auxiliary_glyphs": mini.glyphs,
                 "legacy_documents": mini.legacy_documents,
                 "pixel_labels": mini.pixel_labels,
+                "legacy_context_rules": mini.legacy_context_rules,
             }
         else:
             grid = build_grid_mini_experiment(data)
@@ -184,6 +185,7 @@ def inspect_firmware(
                 "grid_mini": grid.labels,
                 "integral_bounds": grid.bounds,
                 "pixel_labels": grid.context.pixel_labels,
+                "legacy_context_rules": grid.context.legacy_rules,
             }
         if result.image[:OS_START] != data[:OS_START] or result.image[OS_END:] != data[OS_END:]:
             raise ValueError("Virtual build modified data outside OS")

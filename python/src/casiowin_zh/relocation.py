@@ -186,13 +186,21 @@ def undo(image: bytes, report: dict[str, object]) -> bytes:
 
 
 def local_package(
-    target: bytes, image: bytes, language: bytes, menu: bytes, report: dict[str, object]
+    target: bytes,
+    image: bytes,
+    language: bytes,
+    menu: bytes,
+    report: dict[str, object],
+    *,
+    protected_start: int | None = None,
 ) -> dict[str, bytes]:
     """Produce the existing C++ host transaction format from local endpoints.
 
     The profile's hashes describe this transaction, not a known device.
     Profiles generated here are explicitly host-only.
     """
+    verify_image(target)
+    verify_image(image)
     if undo(image, report) != target:
         raise ValueError("Local endpoints do not round-trip")
     raw = report["ranges"]
@@ -200,17 +208,51 @@ def local_package(
         raise ValueError("Invalid transaction ranges")
     rows = sorted((object_dict(value) for value in raw), key=lambda row: integer(row["offset"]))
     profile = load_object(DATA / "targets" / "roadstar-installer.json")
-    order = profile["install_order"]
-    if not isinstance(order, list):
-        raise ValueError("Invalid reference sector order")
-    sectors = [integer(value) for value in order]
+    boundary = integer(profile["protected_start"]) if protected_start is None else protected_start
+    if not OS_START < boundary <= 0x240000:
+        raise ValueError("Invalid protected OS boundary")
+    sector_size = integer(profile["sector_size"])
+    checksum_sector = CHECKSUM // sector_size * sector_size
+    touched: set[int] = set()
+    payload: set[int] = set()
+    hooks: set[int] = set()
+    end = OS_START
+    checksum_seen = False
     packet = bytearray(b"CSWZH001" + struct.pack(">I", len(rows)))
     for row in rows:
         offset = integer(row["offset"])
         before, after = bytes.fromhex(str(row["before"])), bytes.fromhex(str(row["after"]))
-        packet.extend(struct.pack(">II", offset, len(before)))
+        size = len(before)
+        sector = offset // sector_size * sector_size
+        checksum = offset == CHECKSUM and size == 4
+        if (
+            not end <= offset < offset + size <= OS_END
+            or len(after) != size
+            or offset + size > sector + sector_size
+            or (offset + size > boundary and not checksum)
+            or target[offset : offset + size] != before
+            or image[offset : offset + size] != after
+        ):
+            raise ValueError("Invalid or protected local transaction range")
+        end = offset + size
+        touched.add(sector)
+        if checksum:
+            checksum_seen = True
+        elif all(value == 255 for value in before):
+            payload.add(sector)
+        else:
+            hooks.add(sector)
+        packet.extend(struct.pack(">II", offset, size))
         packet.extend(before)
         packet.extend(after)
+    if not checksum_seen or not touched or checksum_sector not in touched:
+        raise ValueError("Missing local checksum transaction")
+    # Host image composition only, not an approved physical write schedule.
+    # Mixed sectors are treated as hook sectors; the checksum is always last.
+    payload_only = sorted(payload - hooks - {checksum_sector})
+    hook_sectors = sorted(touched - set(payload_only) - {checksum_sector})
+    sectors = [*payload_only, *hook_sectors, checksum_sector]
+    reverse = [*hook_sectors, *payload_only, checksum_sector]
     pages: dict[bytes, int] = {}
     indices = bytearray()
     for offset in sectors:
@@ -223,6 +265,9 @@ def local_package(
     manifest = (json.dumps(report, indent=2) + "\n").encode()
     profile.update(
         simulation_only=True,
+        protected_start=boundary,
+        install_order=sectors,
+        uninstall_order=reverse,
         stock_firmware_sha256=sha256(target[OS_START:OS_END]),
         patched_firmware_sha256=sha256(image[OS_START:OS_END]),
         language_size=len(language),

@@ -117,3 +117,65 @@ Local generic unittest run: 124 tests, 106 passed, 18 opt-in tests
 skipped. Separately, 53 owned-ROM build, Mini and pixel tests all passed.
 These are static and virtual-machine qualifications only. No installer
 admission, emulator source, low-tier support or physical device changes.
+
+## Old GII context and host transaction follow-up (2026-12-10)
+
+Used unmodified Emu98 e255cc0 as a local library to observe native Grid/Print
+entries in 207 paired old/new application routes on two owned ROMs. Each
+route started from the same main-menu snapshot; all 414 runs completed with
+zero CPU exceptions and illegal instructions. Compared actual old and new
+caller, row, column, mode, bound and complete original resource text. Of 97
+additional exact stock rows, 96 received unique normalized local call-site
+anchors; one ambiguous caller was excluded. Added ten independently observed
+legacy solver rules, scoped to exact native caller, coordinate and fixed
+label (a prefix only for a label followed by variable formula/value data).
+No old solver Print entry hook is installed. The original shared catalog
+remains unchanged; the 106 additional old-only rows use 71 source anchors.
+Ambiguous keys, callers, or overlap with independently bound shared groups
+are rejected. Modern builds never load the legacy supplement.
+
+On the owned 02.02 ROM, the original 467 shared rules plus 106 supplemental
+rules were bound. The combined Mini build reversed byte-for-byte. The
+opt-in `portable_legacy_context_integration.py` replay passed all 22 original
+English frame comparisons, with 19 changed Chinese frames, zero CPU faults
+and no NOR program or erase activity during replay. Five solver routes
+(including both selected bounds) passed 1176 glyph-pixel comparisons and
+all pixels outside the translated label fields exactly matched stock. This
+also closes the observed Not Found, Math ERROR and Syntax ERROR dialogs.
+Three final comparison pages remained unchanged and other old context
+coverage is still incomplete. Trace data from the owner's ROM is not
+committed. No Emu98 source changes.
+
+The host-only `portable_package` command now composes the complete portable
+build and G1N into the existing reversible C++ packet and deduplicated
+recovery format. It independently validates both endpoint checksums, exact
+ranges, protected-region and erase-sector boundaries, and derives the
+sector inventory from the actual local transaction. The host C++ recovery
+header and page map no longer require exactly five sectors; the physical
+worker still does. Host-only profiles cannot cross-compile or execute the
+Add-in packaging command. The planned order is only for offline composition,
+not a qualified physical write/recovery sequence. Whole-OS digests here
+verify the local transaction endpoints, not a pre-registered firmware list.
+
+On owned 02.02 and 02.05, native C++ check/apply/undo/backup/compact/recover-stock
+matched the Python result and original 4 MiB image exactly. Both touched five
+sectors, but had 29 versus 32 patch ranges and 316 KiB versus 352 KiB compact
+archives. An independent synthetic 10-sector/320-page transaction also
+passed C++ check/apply/undo/backup/compact; this is a format-boundary test,
+not a firmware compatibility sample. The generic Python suite ran 129 tests
+(109 passed, 20 optional ROM tests skipped); owned full-suite runs hit a
+local execution time limit, so only completed cases are reported. No actual
+physical installation is admitted. The original audited writer remains
+unchanged and safe physical cave validation, on-device transaction creation,
+and crash/power-loss qualification remain required.
+
+Reproduce with a locally obtained full ROM, retaining all outputs privately:
+
+    PYTHONPATH=python/src python -m casiowin_zh.portable_package local.bin --out local-qa
+    cmake -S . -B host-qa -DPROFILE_FILE="$PWD/local-qa/host-profile.json" -DBUILD_TESTING=OFF
+    cmake --build host-qa
+    host-qa/casiowin-installer check local.bin local-qa
+    host-qa/casiowin-installer apply local.bin local-qa applied
+    host-qa/casiowin-installer undo applied/flash.bin local-qa undone
+
+    PYTHONPATH=python/src:python/tests python python/tests/portable_legacy_context_integration.py --emu98 /path/to/emu98-cli --rom local-202.bin

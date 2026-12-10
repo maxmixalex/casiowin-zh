@@ -13,8 +13,12 @@ set(PROFILE_FILE "${CMAKE_CURRENT_SOURCE_DIR}/python/src/casiowin_zh/data/target
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROFILE_FILE}")
 file(READ "${PROFILE_FILE}" PROFILE_JSON)
 string(JSON HOST_ONLY ERROR_VARIABLE HOST_ONLY_ERROR GET "${PROFILE_JSON}" simulation_only)
-if(CMAKE_CROSSCOMPILING AND NOT HOST_ONLY_ERROR AND HOST_ONLY)
-    message(FATAL_ERROR "Offline relocation transaction profiles are host-only")
+set(SIMULATION_ONLY false)
+if(NOT HOST_ONLY_ERROR AND HOST_ONLY)
+    set(SIMULATION_ONLY true)
+    if(CMAKE_CROSSCOMPILING OR FXSDK_PLATFORM STREQUAL "fx")
+        message(FATAL_ERROR "Offline relocation transaction profiles are host-only")
+    endif()
 endif()
 foreach(KEY rom_size firmware_size sector_size device_id_offset device_id_size language_size menu_size patch_size range_count
             protected_start checksum_offset stock_firmware_sha256 patched_firmware_sha256

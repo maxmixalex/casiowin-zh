@@ -2,6 +2,7 @@
 """Audited E-CON3 mini-print labels and native scrolling help translations."""
 
 import struct
+from dataclasses import dataclass
 from pathlib import Path
 
 from casiowin_zh.assembler import Assembler
@@ -14,7 +15,7 @@ from casiowin_zh.catalog import (
     text_width,
 )
 from casiowin_zh.native import sha256
-from casiowin_zh.renderer import ACTIVE, BASE, PRINT, guard
+from casiowin_zh.renderer import BASE, DEFAULT_LAYOUT, NativeLayout, guard
 
 MINI_PRINT = 0x14C438
 MINI_CODE = 0x224600
@@ -178,6 +179,30 @@ MINI_LABEL_SITES = frozenset(
 )
 
 
+@dataclass(frozen=True)
+class MiniLayout:
+    """Audited native wrapper and viewer call addresses."""
+
+    entry: int = MINI_PRINT
+    code: int = MINI_CODE
+    help_callers: tuple[int, int, int] = HELP_CALLERS
+    padding_caller: int = HELP_PADDING_CALLER
+    end_continuation: int = HELP_END_CONTINUATION
+    sensor_caller: int = PREVIEW_SENSOR_CALLER
+    interval_caller: int = PREVIEW_INTERVAL_CALLER
+
+
+DEFAULT_MINI_LAYOUT = MiniLayout()
+
+
+@dataclass(frozen=True)
+class MiniSelection:
+    """Verified target addresses and optional independently reviewed documents."""
+
+    labels: dict[tuple[int, int], tuple[int, int]]
+    documents: dict[int, tuple[int, dict[str, object]]]
+
+
 def preview_interval_translation(source: bytes) -> str | None:
     """Mirror the bounded numeric prefix and complete unit match in the native hook."""
     for suffix, translation in PREVIEW_INTERVAL_UNITS:
@@ -221,6 +246,9 @@ def mini_renderer(
     text_base: int,
     line_bytes: int,
     interval_offsets: tuple[int, int, int],
+    *,
+    layout: MiniLayout = DEFAULT_MINI_LAYOUT,
+    native: NativeLayout = DEFAULT_LAYOUT,
 ) -> bytes:
     """Exact native call sites only; leave all other mini-print calls untouched.
 
@@ -230,7 +258,7 @@ def mini_renderer(
     Only the visible row geometry and end-of-viewport transition change; the
     viewer retains its original one-line scrolling, key and return behavior.
     """
-    a = Assembler(BASE + MINI_CODE)
+    a = Assembler(BASE + layout.code)
     emit, literal, branch, label = a.op, a.lit, a.branch, a.label
     emit(0x2F46)  # preserve coordinates for every fallback path
     emit(0x2F56)
@@ -238,7 +266,7 @@ def mini_renderer(
     emit(0x6073)
     emit(0x8810)
     branch("bf", "fallback")
-    guard(a, table_len, "fallback")
+    guard(a, table_len, "fallback", native)
     # The stock loader maps G1L data directly. Require our aligned trailer
     # header before consulting any of the extra resources.
     emit(0x6133)
@@ -254,14 +282,14 @@ def mini_renderer(
     branch("bf", "fallback")
     emit(0x7108)
     emit(0x022A)  # sts pr,r2
-    for caller in (*HELP_CALLERS, HELP_PADDING_CALLER):
+    for caller in (*layout.help_callers, layout.padding_caller):
         literal(0, caller)
         emit(0x3200)
         branch("bt", "help")
     # The interval formatter writes to the caller's own stack buffer.
     # Never treat a title, a custom sensor name, or the static TRIGGER
     # label as a numeric unit. The latter still uses the pointer table.
-    literal(0, PREVIEW_INTERVAL_CALLER)
+    literal(0, layout.interval_caller)
     emit(0x3200)
     branch("bf", "interval_skip")
     emit(0x60F3)
@@ -274,7 +302,7 @@ def mini_renderer(
     # Default selector is the immutable stock string pointer. Only the
     # preview sensor caller may instead select by the native stack's ID.
     emit(0x6763)  # mov r6,r7; original mode is saved on the stack
-    literal(0, PREVIEW_SENSOR_CALLER)
+    literal(0, layout.sensor_caller)
     emit(0x3200)
     branch("bf", "label_start")
     emit(0x60F3)
@@ -330,7 +358,7 @@ def mini_renderer(
     emit(0x64F6)
     emit(0x4F22)
     emit(0x2F76)
-    literal(0, BASE + MINI_PRINT + 16)
+    literal(0, BASE + layout.entry + 16)
     emit(0x400B)
     emit(0xE7FF)
     emit(0x7F04)
@@ -341,7 +369,7 @@ def mini_renderer(
     # The native terminal-row call overwrites r14 with the padded width.
     # Distinguish that call by PR and match the document terminal record.
     emit(0x67E3)
-    literal(0, HELP_CALLERS[-1])
+    literal(0, layout.help_callers[-1])
     emit(0x3200)
     branch("bf", "help_index")
     emit(0xE7FF)
@@ -381,7 +409,7 @@ def mini_renderer(
     emit(0x4500)
     emit(0x75F9)  # y=8*r13-7, native mini coordinate convention
     emit(0x1F51)  # update saved y for deliberately native model-name rows
-    literal(0, HELP_PADDING_CALLER)
+    literal(0, layout.padding_caller)
     emit(0x3200)
     branch("bt", "fallback")
     emit(0x8512)
@@ -396,7 +424,7 @@ def mini_renderer(
     emit(0xC803)
     branch("bf", "fallback")
     # Reload the active resource base after r3 was reused for the end offset.
-    literal(1, ACTIVE)
+    literal(1, native.active)
     emit(0x6112)
     literal(0, line_base)
     emit(0x310C)
@@ -420,13 +448,13 @@ def mini_renderer(
     literal(2, table_len - text_base)
     emit(0x3022)
     branch("bt", "fallback")
-    literal(1, ACTIVE)
+    literal(1, native.active)
     emit(0x6112)
     literal(2, text_base)
     emit(0x312C)
     emit(0x301C)
     emit(0x6103)  # candidate text pointer, keep original r6 until validated
-    literal(2, ACTIVE)
+    literal(2, native.active)
     emit(0x6222)
     literal(0, table_len)
     emit(0x320C)
@@ -439,7 +467,7 @@ def mini_renderer(
     branch("bf", "terminator")
     emit(0x6613)
     emit(0x7F0C)  # discard saved arguments before tail-call
-    literal(0, PRINT)
+    literal(0, native.print_entry)
     emit(0x402B)
     emit(0xE700)  # normal pixel text; no change to input or document
     label("ninth_row")
@@ -447,10 +475,10 @@ def mini_renderer(
     # terminal row. This avoids the native nine-row end-of-document flag
     # preventing DOWN from revealing the last row. r8 is already zero.
     # Pure padding after EOF must keep the native end-of-document state.
-    literal(0, HELP_PADDING_CALLER)
+    literal(0, layout.padding_caller)
     emit(0x3200)
     branch("bt", "skip_row")
-    literal(0, HELP_END_CONTINUATION)
+    literal(0, layout.end_continuation)
     emit(0x402A)  # lds r0,pr
     label("skip_row")
     emit(0x7F0C)
@@ -546,7 +574,7 @@ def mini_renderer(
     emit(0x2100)
     emit(0x66F3)
     emit(0x2F76)
-    literal(0, BASE + MINI_PRINT + 16)
+    literal(0, BASE + layout.entry + 16)
     emit(0x400B)
     emit(0xE7FF)
     emit(0x6403)
@@ -571,6 +599,10 @@ def compile_mini(
     path: Path,
     glyphs: dict[str, Glyph],
     native_table_len: int,
+    *,
+    selection: MiniSelection | None = None,
+    layout: MiniLayout = DEFAULT_MINI_LAYOUT,
+    native_layout: NativeLayout = DEFAULT_LAYOUT,
 ) -> tuple[bytes, bytes, int, int, int, int, int]:
     """Compile pointer-bound labels and help line offsets from verified stock text."""
     catalog = load_object(path)
@@ -623,13 +655,16 @@ def compile_mini(
             or not translation
         ):
             raise ValueError("Invalid mini label")
-        source_at(offset, row["sha256"])
-        source_key = BASE + offset
+        if selection is not None and site not in selection.labels:
+            continue
+        target_caller, target_offset = (caller, offset) if selection is None else selection.labels[site]
+        source_at(target_offset, row["sha256"])
+        source_key = BASE + target_offset
         if caller == PREVIEW_SENSOR_CALLER:
             sensor_id = number(row["sensor_id"])
             if (
                 PREVIEW_SENSOR_OFFSETS.get(sensor_id) != offset
-                or (sensor_id != 0 and struct.unpack_from(">H", rom, offset + 28)[0] != sensor_id)
+                or (sensor_id != 0 and struct.unpack_from(">H", rom, target_offset + 28)[0] != sensor_id)
                 or (x, y, dx, dy) != (55, 26, 55, 25)
                 or text_width(translation) > 60
             ):
@@ -638,8 +673,9 @@ def compile_mini(
         elif "sensor_id" in row:
             raise ValueError("Unexpected dynamic mini selector")
         seen_labels.add(site)
-        label_table.extend(MINI_LABEL.pack(caller, source_key, x, y, dx, dy, intern(translation)))
-    if seen_labels != MINI_LABEL_SITES:
+        label_table.extend(MINI_LABEL.pack(target_caller, source_key, x, y, dx, dy, intern(translation)))
+    expected_labels = MINI_LABEL_SITES if selection is None else selection.labels.keys()
+    if seen_labels != expected_labels:
         raise ValueError("Incomplete mini label catalog")
     label_table.extend(bytes(MINI_LABEL.size))
     seen_documents: set[int] = set()
@@ -648,8 +684,11 @@ def compile_mini(
         offset = int(text_value(row["offset"]), 16)
         if offset not in HELP_OFFSETS or offset in seen_documents:
             raise ValueError("Unknown or duplicate help document")
+        if selection is not None and offset not in selection.documents:
+            continue
         seen_documents.add(offset)
-        source = source_at(offset, row["sha256"])
+        target_offset, row = (offset, row) if selection is None else selection.documents[offset]
+        source = source_at(target_offset, row["sha256"])
         lines = row["lines"]
         if not isinstance(lines, list) or len(lines) != len(source.split(b"|")):
             raise ValueError("Help line inventory mismatch")
@@ -667,8 +706,9 @@ def compile_mini(
                 line_table.extend(
                     HELP_LINE.pack(0xFFFF if end == len(source) else end, intern(translation))
                 )
-        group_table.extend(HELP_GROUP.pack(BASE + offset, begin, len(line_table)))
-    if seen_documents != HELP_OFFSETS:
+        group_table.extend(HELP_GROUP.pack(BASE + target_offset, begin, len(line_table)))
+    expected_documents = HELP_OFFSETS if selection is None else selection.documents.keys()
+    if seen_documents != expected_documents:
         raise ValueError("Incomplete help document catalog")
     group_table.extend(bytes(HELP_GROUP.size))
     interval_offsets = (
@@ -697,7 +737,8 @@ def compile_mini(
         raise ValueError("Mini text data exceeds its target allocation")
     table_len = trailer_base + len(trailer)
     code = mini_renderer(
-        table_len, trailer_base, group_base, line_base, text_base, len(line_table), interval_offsets
+        table_len, trailer_base, group_base, line_base, text_base, len(line_table), interval_offsets,
+        layout=layout, native=native_layout,
     )
     return (
         code,
@@ -705,6 +746,6 @@ def compile_mini(
         text_base,
         glyph_base,
         len(auxiliary_glyphs),
-        len(documents),
+        len(seen_documents),
         len(line_table) // HELP_LINE.size,
     )

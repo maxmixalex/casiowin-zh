@@ -56,12 +56,27 @@ def discover_raw_menu(rom: bytes) -> RawMenuABI:
         suffix = MODERN_SUFFIX
     ram = read_literal(rom, literal)
     if (
-        hook % 4 != (0 if legacy else 2)
+        hook % 2 != 0
+        or (not legacy and hook % 4 != 2)
         or rom[literal + 2 : literal + 2 + len(suffix)] != suffix
         or not 0x88000000 <= ram <= 0x8807FF70
     ):
         raise ValueError("Raw menu copy-loop ABI differs")
     return RawMenuABI(hook, ram, legacy)
+
+
+def raw_menu_jump(abi: RawMenuABI, target: int) -> bytes:
+    """Jump using an aligned literal without exceeding the displaced instructions."""
+    if abi.hook % 2 or target % 2 or not OS_START <= abi.hook <= OS_END - abi.size:
+        raise ValueError("Invalid raw menu jump")
+    a = Assembler(BASE + abi.hook)
+    a.lit(2, BASE + target)
+    a.op(0x422B)
+    a.op(0x0009)
+    data = a.finish()
+    if len(data) > abi.size:
+        raise ValueError("Raw menu jump exceeds displaced instructions")
+    return data
 
 
 def load_sources(path: Path = SOURCES) -> dict[int, str]:
@@ -182,9 +197,8 @@ def build_raw_menu_experiment(
         raise ValueError("No virtual raw menu sector candidate")
     count = struct.unpack_from(">H", result.language, HEADER_SIZE + 12)[0] + 1
     layout = native_layout(rom, result.abi, 14 + 2 * count, result.base)
-    jump = bytes.fromhex("d201422b00090009" if abi.legacy else "d201422b0009")
     patches = {
-        abi.hook: jump + struct.pack(">I", BASE + base),
+        abi.hook: raw_menu_jump(abi, base),
         base: raw_menu_payload(len(result.language) - HEADER_SIZE, layout, abi, base, bytes(table)),
     }
     image = bytearray(result.image)

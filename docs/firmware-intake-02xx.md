@@ -147,3 +147,46 @@ Remaining: missing later fx-9750GII 02.04 builds, additional model/region
 variants, the two low-tier ABI gaps, general Mini help rendering, runtime
 qualification of newly acquired samples, and a safe physical-device
 installer. Emu98 was not changed.
+
+
+## Reduced-model hook alignment follow-up (2026-12-10)
+
+The earlier reduced-model main-menu and raw-menu ABI blockers above are now
+resolved for the six acquired low-tier images. The native main-menu header
+copy loop has the same checked instructions at both SH halfword alignments.
+The legacy raw-menu copy loop likewise has two alignments, with the same
+displaced instructions and independently decoded RAM literal. Emit each
+absolute jump through the assembler so its PC-relative literal is correctly
+aligned; the native continuation remains determined by the original
+displaced instruction count, not the emitted jump length. The modern raw
+loop still requires its previously verified alignment.
+
+Research runs:
+[first diagnostic and header fix](https://github.com/maxmixalex/casiowin-zh/actions/runs/48506278777)
+and [combined nine-image verification](https://github.com/maxmixalex/casiowin-zh/actions/runs/48506669101).
+Only public archive sources were read in memory. Partial images were padded
+only for virtual composition. No ROM files were committed or emitted as
+artifacts. These tests are static build and exact inverse checks, not
+whole-machine runtime or physical NOR qualification.
+
+| Source model/version | Main menu labels | Context rules | Raw menu | Grid mini | Exact reverse |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Graph 35+E 02.02 | 14/14 | 451 | 34 | 18 | pass |
+| Graph 35+E 02.04 | 14/14 | 452 | 34 | 18 | pass |
+| Graph 35+E 02.05 | 14/14 | 452 | 34 | 18 | pass |
+| Graph 35+E 02.10 | 15/15 | 452 | 34 | 18 | pass |
+| fx-9750GII 02.02 | 14/14 | 451 | 34 | 18 | pass |
+| fx-9750GII 02.04 | 14/14 | 452 | 34 | 18 | pass |
+| Graph 75+E 02.05 (control) | 16/16 | 1695 | 34 | 19 | pass |
+| fx-9860GIIs 02.03 (control) | 16/16 | 1502 | 34 | 19 | pass |
+| fx-9860GII 02.07 (control) | 16/16 | 1675 | 34 | 19 | pass |
+
+All six low-tier icon inventories are recognized without unknown rasters.
+The native application counts and launch metadata are preserved. Their
+integral-bound pair is not bound; the original drawing path remains active.
+Context counts are static binding counts, not proof of displayed
+translations; a low-tier feature may not exist or may be unreachable, and
+missing rules require semantic review. Resource delivery on devices lacking
+native file or add-in services, complete context/mini/help coverage, other
+regional/build variants, runtime verification and a safe physical installer
+remain open. No Emu98 or physical installer source was modified.

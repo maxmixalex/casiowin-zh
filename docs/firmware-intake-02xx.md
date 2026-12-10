@@ -190,3 +190,49 @@ missing rules require semantic review. Resource delivery on devices lacking
 native file or add-in services, complete context/mini/help coverage, other
 regional/build variants, runtime verification and a safe physical installer
 remain open. No Emu98 or physical installer source was modified.
+
+
+## Release scope adjustment and portable Mini follow-up (2026-12-10)
+
+Stock fx-9750GII-specific firmware without native Add-in support is no longer
+a release target. Previously acquired stock low-tier research remains for
+comparison only. Machines already running compatible 9860GII firmware
+are evaluated by their actual OS capabilities, not by their original
+model label. No unlock or model conversion is part of localization.
+GIII/03.xx remains outside scope.
+
+The portable Mini extension independently resolves the native wrapper,
+15 call sites, exact help-source documents, and built-in sensor selectors.
+It reuses the audited renderer ABI, adds the language-resource trailer,
+and recompiles the pixel painter within the checked virtual allocation.
+Five older E-CON help variants were reviewed against the actual old
+source, including old soft-key assignments and EA-200 descriptions.
+Unknown source records retain the native rendering path. No full OS
+hash is an installation admission key for this virtual experiment.
+
+The owned 02.05 ROM completed a full local portable Mini build and exact
+inverse; all 118 labels, 14 help documents, 359 line records and 101
+auxiliary glyphs matched the expected inventory. Eleven reachable help
+documents passed 318 one-line scroll transitions and 592088 glyph-pixel
+checks in unmodified Emu98 e255cc0. Seven help/preview routes preserved
+the stock English LCD exactly, and virtual flash was unchanged during
+replay. All 122 local Python tests ran: 121 passed and one skipped.
+
+The four-sample archive build/reversal regression is recorded in
+https://github.com/maxmixalex/casiowin-zh/actions/runs/48510977959 .
+
+| Actual stock sample | Mini labels | Help documents | Line records | Older document variants | Exact inverse |
+| --- | ---: | ---: | ---: | ---: | --- |
+| fx-9860GIIs 02.03 | 55 | 14 | 354 | 5 | pass |
+| fx-9860GII 02.04 (2015-02-26) | 55 | 14 | 354 | 5 | pass |
+| Graph 75+E 02.05 | 118 | 14 | 359 | 0 | pass |
+| fx-9860GII 02.07 | 118 | 14 | 359 | 0 | pass |
+
+The archive tests use padded virtual copies and are not runtime tests.
+The older 02.02 source documents are all identifiable (nine original
+variants plus five reviewed older variants), but its general Mini
+caller ABI is not yet admitted. The new portable Mini layer still needs
+02.09/02.11 and other model/build regressions, independent runtime
+verification beyond the owned 02.05, remaining legacy and sensor
+translation coverage, portable pixel-label paths and physical installer
+qualification. No Emu98 or physical installer source was changed.

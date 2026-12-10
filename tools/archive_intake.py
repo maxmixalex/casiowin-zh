@@ -18,8 +18,8 @@ TOPICS = ("https://tiplanet.org/forum/viewtopic.php?p=159605", "https://tiplanet
 OLD_ROOT = "/casio/os_boot_setup/"
 INDEX_LIMIT = 512 * 1024
 ROM_LIMIT = 4 * 1024 * 1024
-MAX_DIRS = 18
-MAX_FILES = 32
+MAX_DIRS = 24
+MAX_FILES = 48
 VERSION = re.compile(r"(?<!\d)0?2[._-](0?[234579]|1[01])(?!\d)")
 
 
@@ -83,7 +83,15 @@ def links(url: str, data: bytes) -> list[str]:
 
 
 def candidate_directories(index: bytes) -> list[str]:
-    candidates = {urljoin(ROOT, "fx9860_g2/os/"), urljoin(ROOT, "fx9860_g2s/os/"), urljoin(ROOT, "fx9750_g2/os/")}
+    # Historical archive names predate the modern GIII product labels.
+    # Select only 02.xx filenames and verify the actual architecture/header.
+    candidates = {
+        urljoin(ROOT, name + "/os/")
+        for name in (
+            "fx9860_g2", "fx9860_g3", "fx9860_g3s", "fx9750", "fx9860_au",
+            "fx9860_g_sd",
+        )
+    }
     for child in links(ROOT, index):
         slug = unquote(child[len(ROOT) :]).strip("/")
         if not child.endswith("/") or "/" in slug:
@@ -173,6 +181,104 @@ def diagnose_menu(rom: bytes) -> dict:
         return {"error": str(exc)}
 
 
+def message_source_audit(data: bytes) -> dict:
+    import struct
+
+    from casiowin_zh.catalog import TARGET, load_int_list, load_object
+    from casiowin_zh.native import sha256
+    from casiowin_zh.porting import discover_tables, english_table
+
+    ids = sorted(load_int_list(load_object(TARGET)["active_ids"]))
+    table = english_table(discover_tables(data), "message")
+    packed = bytearray()
+    missing = []
+    for index in ids:
+        value = table.entries[index] if index < len(table.entries) else None
+        if value is None:
+            missing.append(index)
+        else:
+            packed.extend(struct.pack(">HH", index, len(value)))
+            packed.extend(value)
+    return {
+        "identity": table.identity[0].decode("ascii").rstrip("\0"),
+        "major": table.identity[1],
+        "minor": table.identity[2],
+        "count": len(table.entries),
+        "source_catalog_hash": sha256(bytes(packed)),
+        "missing_ids": missing,
+    }
+
+
+def low_tier_menu_references(data: bytes, reference: bytes) -> dict:
+    """Locate candidate raster/table references, not an admitted patch site."""
+    import struct
+
+    from casiowin_zh.build import OS_END, OS_START
+    from casiowin_zh.native import sha256
+    from casiowin_zh.portable_menu import discover_menu
+    from casiowin_zh.renderer import BASE
+
+    src = discover_menu(reference)
+    header = reference[src.header : src.header + 112]
+    rasters = [
+        reference[p : p + 68]
+        for p in (
+            struct.unpack_from(">I", reference, src.table + 16 * n)[0] - BASE for n in range(16)
+        )
+    ]
+    matches: dict[int, int] = {}
+    headers = []
+    for raster_id, raster in enumerate(rasters):
+        start = OS_START
+        while (pos := data.find(raster, start, OS_END)) >= 0:
+            matches[pos + BASE] = raster_id
+            start = pos + 1
+    start = OS_START
+    while (pos := data.find(header, start, OS_END)) >= 0:
+        headers.append(pos)
+        start = pos + 1
+    tables = []
+    for address, ident in matches.items():
+        if ident != 0:
+            continue
+        start = OS_START
+        pointer = struct.pack(">I", address)
+        while (pos := data.find(pointer, start, OS_END - 256)) >= 0:
+            start = pos + 1
+            if pos % 4:
+                continue
+            records = [
+                matches.get(struct.unpack_from(">I", data, pos + 16 * n)[0])
+                for n in range(16)
+            ]
+            if sum(n is not None for n in records) >= 5:
+                tables.append({"offset": pos, "known_icons": records})
+    def references(addresses):
+        result = []
+        for value in addresses:
+            pointer = struct.pack(">I", BASE + value)
+            start = OS_START
+            while (literal := data.find(pointer, start, OS_END)) >= 0:
+                start = literal + 1
+                if literal % 4:
+                    continue
+                for pc in range(max(OS_START, literal - 1024), literal, 2):
+                    word = int.from_bytes(data[pc:pc + 2], "big")
+                    if word >> 12 == 0xD and ((pc + 4) & ~3) + (word & 255) * 4 == literal:
+                        result.append({
+                            "target_offset": value, "literal_offset": literal, "instruction_offset": pc,
+                            "local_instruction_window": data[pc - 14:pc + 20].hex(),
+                        })
+        return result[:24]
+    return {
+        "header_offsets": headers,
+        "header_refs": references(headers),
+        "table_candidates": tables[:12],
+        "table_refs": references([x["offset"] for x in tables[:12]]),
+        "known_raster_count": len(set(matches.values())),
+    }
+
+
 def check_combined(data: bytes) -> dict:
     from casiowin_zh.build import OS_END, ROM_SIZE
     from casiowin_zh.firmware_matrix import inspect_firmware
@@ -209,6 +315,11 @@ def main() -> int:
         print(json.dumps({"index": ROOT, "error": str(exc)}))
         dirs = candidate_directories(b"")
     candidates = set(topic_candidates())
+    reference = None
+    try:
+        reference = fetch(urljoin(ROOT, "g75e/os/2.05.bin"), ROM_LIMIT)
+    except (OSError, ValueError, URLError) as exc:
+        print(json.dumps({"reference": "g75e/2.05", "error": str(exc)}))
     visited: set[str] = set()
     pending = list(dirs)
     while pending and len(visited) < MAX_DIRS:
@@ -243,13 +354,16 @@ def main() -> int:
                 and data[OS_START : OS_START + 8] == b"CASIOWIN"
             ):
                 normalized = data[OS_START:OS_END]
-            report = inspect_firmware(normalized)
+            report = inspect_firmware(normalized, reference)
             digest = report["os_sha256"]
             record = {"source": url, "source_bytes": len(data), **report}
             if digest not in seen and report["startup_family"] == "observed-sh4a":
                 seen.add(digest)
                 if candidate_version(url) in missing or "/g35" in url or "/fx9750" in url:
                     record["combined_research"] = check_combined(data)
+                    record["message_source_audit"] = message_source_audit(data)
+                    if reference is not None and "/g35" in url:
+                        record["low_tier_menu_references"] = low_tier_menu_references(data, reference)
             print(json.dumps(record, ensure_ascii=True))
             checked += 1
         except (OSError, ValueError, URLError) as exc:

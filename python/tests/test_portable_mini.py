@@ -66,6 +66,7 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(
             (result.labels, result.documents, result.lines, result.glyphs), (118, 14, 359, 101)
         )
+        self.assertEqual(result.pixel_labels, 10)
         self.assertEqual(result.render.language, build_localization(rom).language)
         self.assertEqual(result.render.image[:OS_START], rom[:OS_START])
         self.assertEqual(result.render.image[OS_END:], rom[OS_END:])
@@ -100,6 +101,7 @@ class PortableMiniTest(unittest.TestCase):
         result = build_mini_experiment(rom)
         self.assertEqual((result.labels, result.documents, result.lines), (51, 14, 354))
         self.assertEqual(result.legacy_documents, 5)
+        self.assertEqual(result.pixel_labels, 0)
         self.assertEqual(result.render.image[:OS_START], rom[:OS_START])
         self.assertEqual(result.render.image[OS_END:], rom[OS_END:])
         restored = bytearray(result.render.image)

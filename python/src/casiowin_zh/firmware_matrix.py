@@ -16,6 +16,7 @@ from casiowin_zh.catalog import TARGET, load_int_list, load_menus, load_object
 from casiowin_zh.native import Entries, Kind, sha256
 from casiowin_zh.portable_grid_mini import build_grid_mini_experiment
 from casiowin_zh.portable_messages import compile_messages
+from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.portable_raw_menu import build_raw_menu_experiment
 from casiowin_zh.portable_renderer import discover_abi
 from casiowin_zh.porting import build_menu_only, discover_tables, english_table
@@ -79,7 +80,11 @@ def source_coverage(reference: Entries, target: Entries, ids: list[int]) -> dict
 
 
 def inspect_firmware(
-    data: bytes, reference: bytes | None = None, *, compile_virtual: bool = False
+    data: bytes,
+    reference: bytes | None = None,
+    *,
+    compile_virtual: bool = False,
+    compile_mini: bool = False,
 ) -> dict[str, object]:
     rom, representation = os_window(data)
     header = rom[OS_START + 0x20 : OS_START + 0x2A]
@@ -147,7 +152,7 @@ def inspect_firmware(
     except ValueError as exc:
         components["native_abi"] = {"error": str(exc)}
         resources_ok = False
-    if not compile_virtual:
+    if not (compile_virtual or compile_mini):
         return report
     if not resources_ok:
         components["combined"] = {"error": "A prerequisite component failed"}
@@ -156,9 +161,30 @@ def inspect_firmware(
         components["combined"] = {"error": "Full local ROM required for virtual build"}
         return report
     try:
-        grid = build_grid_mini_experiment(data)
-        raw = build_raw_menu_experiment(data, context=grid.context)
-        result = raw.render
+        details: dict[str, object]
+        if compile_mini:
+            mini = build_mini_experiment(data)
+            result = mini.render
+            details = {
+                "mini_labels": mini.labels,
+                "help_documents": mini.documents,
+                "help_lines": mini.lines,
+                "auxiliary_glyphs": mini.glyphs,
+                "legacy_documents": mini.legacy_documents,
+                "pixel_labels": mini.pixel_labels,
+            }
+        else:
+            grid = build_grid_mini_experiment(data)
+            raw = build_raw_menu_experiment(data, context=grid.context)
+            result = raw.render
+            details = {
+                "context_rules": grid.context.mapped_rules,
+                "context_total": grid.context.total_rules,
+                "raw_menu": raw.translated,
+                "grid_mini": grid.labels,
+                "integral_bounds": grid.bounds,
+                "pixel_labels": grid.context.pixel_labels,
+            }
         if result.image[:OS_START] != data[:OS_START] or result.image[OS_END:] != data[OS_END:]:
             raise ValueError("Virtual build modified data outside OS")
         restored = bytearray(result.image)
@@ -171,11 +197,7 @@ def inspect_firmware(
         report["virtual_build_passed"] = True
         components["combined"] = {
             "reversible": True,
-            "context_rules": grid.context.mapped_rules,
-            "context_total": grid.context.total_rules,
-            "raw_menu": raw.translated,
-            "grid_mini": grid.labels,
-            "integral_bounds": grid.bounds,
+            **details,
         }
     except ValueError as exc:
         components["combined"] = {"error": str(exc)}
@@ -220,14 +242,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("images", type=Path, nargs="+")
     parser.add_argument("--reference", type=Path)
-    parser.add_argument("--compile-virtual", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--compile-virtual", action="store_true")
+    modes.add_argument("--compile-mini", action="store_true")
     args = parser.parse_args()
     reference = args.reference.read_bytes() if args.reference else None
     rows = []
     for path in args.images:
         try:
             row = inspect_firmware(
-                path.read_bytes(), reference, compile_virtual=args.compile_virtual
+                path.read_bytes(),
+                reference,
+                compile_virtual=args.compile_virtual,
+                compile_mini=args.compile_mini,
             )
         except (OSError, ValueError) as exc:
             row = {"error": str(exc)}
@@ -235,7 +262,10 @@ def main() -> int:
     print(json.dumps(summarize(rows), indent=2, ensure_ascii=False))
     return int(
         any("error" in row for row in rows)
-        or (args.compile_virtual and any(not row.get("virtual_build_passed") for row in rows))
+        or (
+            (args.compile_virtual or args.compile_mini)
+            and any(not row.get("virtual_build_passed") for row in rows)
+        )
     )
 
 

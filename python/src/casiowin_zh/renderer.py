@@ -911,7 +911,15 @@ def context_code(
     return result
 
 
-def pixel_label_code(table_len: int, callers: tuple[int, ...], table: bytes) -> bytes:
+def pixel_label_code(
+    table_len: int,
+    callers: tuple[int, ...],
+    table: bytes,
+    *,
+    layout: NativeLayout = DEFAULT_LAYOUT,
+    code_offset: int = PIXEL_LABEL_CODE,
+    table_offset: int = PIXEL_LABEL_TABLE,
+) -> bytes:
     """Substitute exact labels at audited pixel-print call sites, then use PRINT.
 
     The entry trampoline replaces six callee-save pushes, reproduced here.
@@ -919,7 +927,7 @@ def pixel_label_code(table_len: int, callers: tuple[int, ...], table: bytes) -> 
     The original source pointer is changed only for an exact caller, screen
     coordinate, mode, and complete NUL-terminated label in Chinese mode.
     """
-    a = Assembler(BASE + PIXEL_LABEL_CODE)
+    a = Assembler(BASE + code_offset)
     emit = a.op
     literal = a.lit
     branch = a.branch
@@ -936,8 +944,8 @@ def pixel_label_code(table_len: int, callers: tuple[int, ...], table: bytes) -> 
     branch("bra", "resume")
     emit(0x9)
     label("guard")
-    guard(a, table_len, "resume")
-    literal(9, BASE + PIXEL_LABEL_TABLE)
+    guard(a, table_len, "resume", layout)
+    literal(9, BASE + table_offset)
     label("row")
     emit(0x6092)  # caller
     emit(0x2008)
@@ -973,11 +981,11 @@ def pixel_label_code(table_len: int, callers: tuple[int, ...], table: bytes) -> 
     branch("bra", "row")
     emit(0x9)
     label("resume")
-    literal(0, PRINT + 12)
+    literal(0, layout.print_entry + 12)
     emit(0x402B)
     emit(0x9)
     code = a.finish()
-    offset = PIXEL_LABEL_TABLE - PIXEL_LABEL_CODE
+    offset = table_offset - code_offset
     if len(code) > offset or len(table) > 0x220:
         raise ValueError("Pixel label renderer exceeds its slot")
     return code.ljust(offset, b"\xff") + table

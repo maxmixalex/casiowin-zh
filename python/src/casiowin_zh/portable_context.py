@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from itertools import pairwise
 from pathlib import Path
 
+from casiowin_zh.assembler import Assembler
 from casiowin_zh.build import CHECKSUM, OS_START
 from casiowin_zh.catalog import (
     CONTEXT_GROUP,
@@ -18,16 +19,20 @@ from casiowin_zh.catalog import (
     DURATION_UNITS,
     LOCALE,
     compile_context,
+    compile_pixel_labels,
     encode_text,
     load_context,
     load_glyphs,
+    load_pixel_labels,
 )
 from casiowin_zh.context_sites import ContextAnchor, bind_context, load_anchors
 from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_menu import build_menu_experiment, menu_candidate_base
+from casiowin_zh.portable_pixel import SITES as PIXEL_SITES
+from casiowin_zh.portable_pixel import select_pixel_labels
 from casiowin_zh.portable_renderer import RenderExperiment, native_layout
 from casiowin_zh.relocation import allocate_erased
-from casiowin_zh.renderer import BASE, context_code, date_code, pixel_painter
+from casiowin_zh.renderer import BASE, context_code, date_code, pixel_label_code, pixel_painter
 
 
 @dataclass(frozen=True)
@@ -40,6 +45,7 @@ class ContextExperiment:
     context_base: int
     context_bytes: int
     missing: tuple[int, ...]
+    pixel_labels: int = 0
 
 
 def aligned(n: int) -> int:
@@ -66,7 +72,12 @@ def build_context_experiment(
 ) -> ContextExperiment:
     result = build_menu_experiment(rom, locale)
     source = load_context(locale / "context.tsv")
-    callers = bind_context(rom, load_anchors() if anchors is None else anchors)
+    context_anchors = load_anchors() if anchors is None else anchors
+    pixel_anchors = [] if result.abi.legacy else load_anchors(PIXEL_SITES)
+    callers = bind_context(rom, [*context_anchors, *pixel_anchors])
+    pixel_rules = select_pixel_labels(
+        rom, result.abi, load_pixel_labels(locale / "pixel-labels.tsv"), callers
+    )
     selected = [rule for rule in source if rule.caller in callers]
     groups = {rule.caller for rule in source}
     if not selected:
@@ -84,9 +95,13 @@ def build_context_experiment(
             offset = len(pool)
             pool += encoded
         labels.append(offset)
+    pixel_text_at = len(pool)
+    if pixel_rules:
+        _, pixel_pool = compile_pixel_labels(pixel_rules, glyphs, 0)
+        pool += pixel_pool
     if len(pool) > CONTEXT_POOL_LIMIT:
         raise ValueError("Portable context text exceeds audited pool bounds")
-    directory_at = 0x600
+    directory_at = 0xA20 if pixel_rules else 0x600
     records_at = aligned(directory_at + len(directory))
     text_at = aligned(records_at + len(records))
     size = aligned(text_at + len(pool))
@@ -125,6 +140,33 @@ def build_context_experiment(
         layout.context_records: records,
         layout.context_text: pool,
     }
+    if pixel_rules:
+        pixel_table, linked_pool = compile_pixel_labels(
+            pixel_rules, glyphs, BASE + layout.context_text + pixel_text_at
+        )
+        if linked_pool != pool[pixel_text_at:]:
+            raise ValueError("Pixel label text changed during relocation")
+        pixel_base = base + 0x600
+        print_offset = layout.print_entry - BASE
+        jump = Assembler(layout.print_entry)
+        jump.lit(0, BASE + pixel_base)
+        jump.op(0x402B)
+        jump.op(0x0009)
+        hook = jump.finish()
+        if len(hook) > 12:
+            raise ValueError("Pixel label jump exceeds audited Print prologue")
+        pixel_payload = pixel_label_code(
+            length,
+            tuple(sorted({rule.caller for rule in pixel_rules})),
+            pixel_table,
+            layout=layout,
+            code_offset=pixel_base,
+            table_offset=pixel_base + 0x200,
+        )
+        if len(pixel_payload) > 0x420:
+            raise ValueError("Pixel label payload exceeds its virtual reservation")
+        patches[print_offset] = hook
+        patches[pixel_base] = pixel_payload
     image = bytearray(result.image)
     ranges = []
     for offset, before, after in result.ranges:
@@ -161,4 +203,5 @@ def build_context_experiment(
         base,
         size,
         tuple(sorted(groups - matched)),
+        len(pixel_rules),
     )

@@ -250,6 +250,7 @@ class MiniExperiment:
     lines: int
     glyphs: int
     legacy_documents: int
+    pixel_labels: int = 0
 
 
 def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
@@ -347,4 +348,5 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
         lines,
         glyphs,
         legacy,
+        context.pixel_labels,
     )

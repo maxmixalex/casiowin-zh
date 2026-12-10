@@ -38,7 +38,8 @@ not actual-machine tests. No source ROM was uploaded.
 | fx-9860GII 02.04 (2015-02-26) | 55 | 14 | 354 | 5 | Archive build and inverse |
 | Owned 02.05 | 118 | 14 | 359 | 0 | Full composition and local viewport/preview tests |
 | fx-9860GII 02.07 | 118 | 14 | 359 | 0 | Archive build and inverse |
-| 02.09 / 02.11 | — | — | — | — | Portable Mini regression remains pending |
+| 02.09 (7 distinct OS builds) | 118 | 14 | 359 | 0 | Updater build and inverse |
+| 02.11 (2 distinct OS builds) | 118 | 14 | 359 | 0 | Updater build and inverse |
 
 ## Legacy Mini update
 
@@ -71,8 +72,48 @@ CASIOWIN_TEST_ROM=/path/to/205.bin CASIOWIN_TEST_PORT_ROM=/path/to/202.bin \
 via `verify_viewports(..., legacy=True)` on a native-language-selected,
 disposable virtual image and a matching main-menu snapshot.
 
-The remaining full-GII work is 02.09/02.11 Mini regression, additional
+The remaining full-GII work is runtime verification of additional models,
 legacy source/caller coverage and device-specific installer validation.
 The generic halfword-aligned SH jumps remain shared by the full-GII
 compiler; dedicated reduced-model logic is not maintained. No physical
 writer check was relaxed and no Emu98 source was changed.
+
+
+## Full Mini and portable solver-pixel follow-up
+
+Independently re-extracted the original 02.04, 02.09 and 02.11 updater
+RCDATA payloads. All six 02.04, seven 02.09 and two unique 02.11 OS
+windows passed full Mini composition, stock and new OS checksum checks,
+preservation of input Bootcode and storage, and exact reverse ranges.
+Five repeated 02.09 images in the 02.11 updater were not counted again.
+The six 02.04 builds have 55 Mini labels, 14 documents (five older
+variants), and 354 line records; the nine later builds have 118 labels,
+14 documents and 359 line records. All have 101 auxiliary glyphs.
+Partial updater images were padded with erased synthetic storage only
+for this static test, not used as physical images or runtime evidence.
+
+The existing ten exact solver pixel rules are now compiled into the
+portable context allocation for the modern native Print ABI. Independently
+verify normalized unique caller windows, exact argument/register
+instructions, decoded native Print target and its six displaced
+callee-save pushes. Only the original full string, caller, coordinates
+and normal mode match; the shared pointer-scoped painter handles the
+relocated text. Missing, ambiguous, or legacy call shapes remain native.
+All fifteen updater OS builds bound ten pixel rules. No change to the
+fixed 02.05 output. The owned 02.05 staged-ROM replay used unmodified
+Emu98 e255cc0: four solver routes (input, bounds, selected bound and
+solution), 896 glyph pixels, every nonlabel LCD pixel matched the
+stock frame, inactive English pixel-identical, no CPU exception or
+illegal instruction, no NOR writes and exact inverse. The old 02.02
+solver uses a different drawing route and is not claimed localized.
+
+Reproduce full composition/reversal on a locally obtained complete ROM:
+```sh
+PYTHONPATH=python/src python -m casiowin_zh.firmware_matrix --compile-mini local.bin
+PYTHONPATH=python/src:python/tests python python/tests/portable_pixel_integration.py --emu98 /path/to/emu98-cli --rom local-205.bin
+```
+
+Local generic unittest run: 124 tests, 106 passed, 18 opt-in tests
+skipped. Separately, 53 owned-ROM build, Mini and pixel tests all passed.
+These are static and virtual-machine qualifications only. No installer
+admission, emulator source, low-tier support or physical device changes.

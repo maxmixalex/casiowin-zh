@@ -23,9 +23,7 @@ class Sh3ContextTest(unittest.TestCase):
         struct.pack_into(">4H", image, 0x11000, 0xD307, 0xD408, 0x430B, 9)
         struct.pack_into(">2I", image, 0x11020, BASE + abi.grid + 0xD2, BASE + 0x12000)
         image[0x12000:0x1200A] = b"Progress:\0"
-        expected = FixedSite(
-            BASE + 0x11008, BASE + 0x11000, BASE + 0x12000, 0, 0, b"Progress:\0"
-        )
+        expected = FixedSite(BASE + 0x11008, BASE + 0x11000, BASE + 0x12000, 0, 0, b"Progress:\0")
         with patch("casiowin_zh.sh3_context.discover_abi", return_value=abi):
             self.assertEqual(discover_fixed_sites(bytes(image), abi), [expected])
             # Replacing the source register in the delay slot must invalidate it.

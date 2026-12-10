@@ -15,11 +15,13 @@ from casiowin_zh.catalog import (
     text_value,
     text_width,
 )
+from casiowin_zh.firmware_matrix import inspect_firmware
 from casiowin_zh.mini import MINI_LABEL_SITES
 from casiowin_zh.native import sha256
 from casiowin_zh.portable_mini import (
     build_mini_experiment,
     discover_layout,
+    discover_sh3_viewer,
     select_sources,
     source_offsets,
 )
@@ -123,3 +125,44 @@ class PortableMiniTest(unittest.TestCase):
         self.assertTrue(fallback.legacy_viewer)
         self.assertEqual(len(sites), 4)
         self.assertEqual((fallback.sensor_caller, fallback.interval_caller), (0, 0))
+
+    def test_sh3_help_port(self) -> None:
+        path = os.environ.get("CASIOWIN_TEST_SH3_ROM")
+        if not path:
+            self.skipTest("CASIOWIN_TEST_SH3_ROM not supplied")
+        data = Path(path).read_bytes()
+        self.assertIn(len(data), (OS_END, 0x270000, ROM_SIZE))
+        rom = data.ljust(ROM_SIZE, b"\xff")
+        layout, callers = discover_sh3_viewer(rom)
+        self.assertTrue(layout.sh3)
+        self.assertEqual(len(callers), 4)
+        result = build_mini_experiment(rom)
+        self.assertEqual(
+            (result.labels, result.documents, result.lines, result.glyphs), (0, 14, 354, 97)
+        )
+        self.assertEqual(result.legacy_documents, 5)
+        self.assertEqual(result.render.image[:OS_START], rom[:OS_START])
+        self.assertEqual(result.render.image[OS_END:], rom[OS_END:])
+        restored = bytearray(result.render.image)
+        for offset, before, after in result.render.ranges:
+            self.assertEqual(restored[offset : offset + len(after)], after)
+            restored[offset : offset + len(before)] = before
+        self.assertEqual(bytes(restored), rom)
+        report = inspect_firmware(rom, compile_mini=True)
+        self.assertTrue(report["virtual_build_passed"])
+        self.assertFalse(report["runtime_tested"])
+        self.assertFalse(report["installable"])
+        components = report["components"]
+        assert isinstance(components, dict)
+        combined = components["combined"]
+        self.assertEqual(combined["mini_labels_scope"], "help-only")
+        self.assertEqual(combined["help_documents"], 14)
+        damaged = bytearray(rom)
+        start = layout.help_callers[-1] - 0x80000000 - 0x14E
+        damaged[start + 0x120] ^= 1
+        with self.assertRaisesRegex(ValueError, "Unverified SH3 help viewer"):
+            discover_sh3_viewer(bytes(damaged))
+        damaged = bytearray(rom)
+        damaged[layout.entry + 4] ^= 1
+        with self.assertRaisesRegex(ValueError, "Unverified SH3 Mini wrapper"):
+            discover_sh3_viewer(bytes(damaged))

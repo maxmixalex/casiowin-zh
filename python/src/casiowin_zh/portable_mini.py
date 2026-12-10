@@ -10,6 +10,7 @@ from dataclasses import dataclass, replace
 from itertools import pairwise
 from pathlib import Path
 
+from casiowin_zh.architecture import startup_family
 from casiowin_zh.assembler import Assembler
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START
 from casiowin_zh.catalog import DATA, LOCALE, load_glyphs, load_object, object_dict, text_value
@@ -28,7 +29,13 @@ from casiowin_zh.native import HEADER_SIZE, NATIVE_HEADER, sha256, unpack_resour
 from casiowin_zh.portable_context import aligned, build_context_experiment
 from casiowin_zh.portable_grid_mini import build_grid_mini_experiment
 from casiowin_zh.portable_raw_menu import SPAN, build_raw_menu_experiment
-from casiowin_zh.portable_renderer import RenderExperiment, locate, native_layout, read_literal
+from casiowin_zh.portable_renderer import (
+    RenderExperiment,
+    discover_abi,
+    locate,
+    native_layout,
+    read_literal,
+)
 from casiowin_zh.relocation import allocate_erased
 from casiowin_zh.renderer import BASE, pixel_painter
 
@@ -124,7 +131,50 @@ def discover_legacy_viewer(rom: bytes, entry: int) -> tuple[MiniLayout, dict[int
     )
 
 
+SH3_VIEWER_PREFIX = bytes.fromhex("2fe62fd62fc62fb62fa62f96ea01d31a2f864f227f941f47430b2fa2")
+SH3_VIEWER_RANGES = (
+    (0, 0x6A, "6b608b30ff3c337f5eddb3eb1eda59f222ac102d35f4afe8732c8723f86b9111"),
+    (0x96, 0x192, "d9a19a444efa3b13704ec82631f2d0ec9401a1f20bb7f3c3cd5e4662a0e4efef"),
+    (0x1A2, 0x254, "3602efe5b660f2882af093a534b6658901a573b086505e7573ac9dadd4e822ba"),
+    (0x264, 0x2A0, "8b3d2a3f9ecc25207fcf11b3b74530cc63229e71187545660b56b13ef2127064"),
+)
+SH3_WRAPPER = bytes.fromhex("4f2263737ffc2f722f76b004e7ff7f084f26000b0009")
+SH3_HELP_CALLS = (0x1CA, 0x1F2, 0x14E, 0x17E)
+
+
+def discover_sh3_viewer(rom: bytes) -> tuple[MiniLayout, dict[int, int]]:
+    """Verify the original SH3 help viewer and its native Mini call ABI."""
+    abi = discover_abi(rom)
+    entry = abi.grid + 0x6DC
+    if abi.architecture != "sh3" or rom[entry : entry + len(SH3_WRAPPER)] != SH3_WRAPPER:
+        raise ValueError("Unverified SH3 Mini wrapper")
+    start = locate(rom, SH3_VIEWER_PREFIX)
+    for lo, hi, digest in SH3_VIEWER_RANGES:
+        if sha256(rom[start + lo : start + hi]) != digest:
+            raise ValueError("Unverified SH3 help viewer instructions")
+    if read_literal(rom, start + 0xD2) != BASE + entry or any(
+        rom[start + pos - 4 : start + pos - 2] != b"\x48\x0b" for pos in SH3_HELP_CALLS
+    ):
+        raise ValueError("SH3 viewer does not reach native Mini wrapper")
+    a, b, c, padding = (BASE + start + pos for pos in SH3_HELP_CALLS)
+    return (
+        MiniLayout(
+            entry=entry,
+            help_callers=(a, b, c),
+            padding_caller=padding,
+            end_continuation=BASE + start + 0x188,
+            sensor_caller=0,
+            interval_caller=0,
+            code_limit=0x400,
+            sh3=True,
+        ),
+        dict(zip((*HELP_CALLERS, HELP_PADDING_CALLER), (a, b, c, padding), strict=True)),
+    )
+
+
 def discover_layout(rom: bytes) -> tuple[MiniLayout, dict[int, int]]:
+    if startup_family(rom) == "observed-sh3":
+        return discover_sh3_viewer(rom)
     entry = locate(rom, WRAPPER)
     callers = bind_context(rom, load_anchors(SITES))
     if set(callers) != CALLERS:

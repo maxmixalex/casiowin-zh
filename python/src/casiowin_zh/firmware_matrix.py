@@ -180,6 +180,12 @@ def inspect_firmware(
             mini = build_mini_experiment(data)
             result = mini.render
             details = {
+                "stage": (
+                    "native-body-menu-raw-context-grid-mini-help"
+                    if result.abi.architecture == "sh3"
+                    else "native-body-menu-raw-context-grid-mini-full-mini"
+                ),
+                "mini_labels_scope": "help-only" if result.abi.architecture == "sh3" else "catalog",
                 "mini_labels": mini.labels,
                 "help_documents": mini.documents,
                 "help_lines": mini.lines,
@@ -307,7 +313,12 @@ def main() -> int:
     return int(
         any("error" in row for row in rows)
         or (
-            (args.compile_virtual or args.compile_mini or args.compile_native or args.compile_context)
+            (
+                args.compile_virtual
+                or args.compile_mini
+                or args.compile_native
+                or args.compile_context
+            )
             and any(not row.get("virtual_build_passed") for row in rows)
         )
     )

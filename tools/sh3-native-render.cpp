@@ -77,7 +77,8 @@ int main(int argc, char** argv) {
                   vram = n(8), source = n(9), mode = n(10), cells = n(11);
         const bool site = kind == "context-site";
         const bool context = site || kind == "context-grid" || kind == "context-ram";
-        const bool mini = kind == "mini-grid";
+        const bool mini = kind == "mini-grid" || kind == "mini-pixel";
+        const bool help = kind == "help-view";
         const u32 column = context ? cells >> 8 : 0;
         const u32 bound = context ? cells & 255 : cells;
         if (context && (column > 20 || bound > 21 || cursor == 0))
@@ -91,7 +92,7 @@ int main(int argc, char** argv) {
         }
         if (vram < ram_base || u64(vram) + 1024 > ram_end)
             throw Fault("output out of RAM");
-        std::fill_n(bus.ram.begin() + vram - ram_base, 1024, 0x55);
+        std::fill_n(bus.ram.begin() + vram - ram_base, 1024, help ? 0x00 : 0x55);
         CpuState cpu;
         CpuPipeline pipeline;
         cpu.sr = MD;
@@ -121,6 +122,15 @@ int main(int argc, char** argv) {
                 if (!terminated)
                     throw Fault("unterminated fixture source");
             }
+        } else if (help) {
+            // Enter the real viewer's post-clear render loop, not its UI setup
+            // or key dispatcher. Seed only the live native frame inputs.
+            if (cells == 0 || cells > 1000 || source < 0x80010000 || source >= 0x80250000)
+                throw Fault("invalid help fixture arguments");
+            bus.write(stack, 4, 2u - cells); // row index: 1, 0, -1, ...
+            bus.write(stack + 28, 4, source);
+            cpu.r[10] = 1;
+            cpu.r[14] = 0;
         } else if (mini) {
             cpu.r[4] = cells >> 8;
             cpu.r[5] = cells & 255;
@@ -175,6 +185,13 @@ int main(int argc, char** argv) {
                 out.put(char(cpu.r[0] >> shift));
             if (context)
                 out.write(reinterpret_cast<const char*>(bus.ram.data() + cursor - ram_base), 5);
+        }
+        if (help) {
+            const auto eof = bus.read(stack + 32, 4);
+            const auto index = bus.read(stack + 8, 4);
+            for (const auto word : {eof, index, cpu.r[13]})
+                for (int shift = 24; shift >= 0; shift -= 8)
+                    out.put(char(word >> shift));
         }
         if (!out)
             throw Fault("output write failed");

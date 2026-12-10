@@ -173,12 +173,12 @@ def bind_fixed_context(
             # Bounded rows can use their original whole-row allocation at x=0.
             # For unbounded text, never extend beyond the original label cells.
             if site.bound == 21:
-                rows = [
-                    ContextRule(site.caller, 0, 21, 0, 21, site.pattern, translation, 0, 0, "")
-                ]
+                rows = [ContextRule(site.caller, 0, 21, 0, 21, site.pattern, translation, 0, 0, "")]
             elif site.bound == 0 and text_width(translation) <= width * 6:
                 rows = [
-                    ContextRule(site.caller, x, 0, x, x + width, site.pattern, translation, 0, 0, "")
+                    ContextRule(
+                        site.caller, x, 0, x, x + width, site.pattern, translation, 0, 0, ""
+                    )
                     for x in range(22 - width)
                 ]
             else:

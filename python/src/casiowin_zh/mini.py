@@ -193,6 +193,7 @@ class MiniLayout:
     legacy_viewer: bool = False
     sensor_buffer_offset: int = 52
     code_limit: int = MINI_LIMIT
+    sh3: bool = False
 
 
 DEFAULT_MINI_LAYOUT = MiniLayout()
@@ -239,6 +240,183 @@ def native_help_lines(source: bytes) -> list[tuple[int, int, bytes]]:
             begin = index + 1
     result.append((logical, len(source), source[begin:]))
     return result
+
+
+def sh3_help_renderer(
+    table_len: int,
+    trailer_base: int,
+    group_base: int,
+    line_base: int,
+    text_base: int,
+    line_bytes: int,
+    *,
+    layout: MiniLayout,
+    native: NativeLayout,
+) -> bytes:
+    """Render the audited SH3 viewer's original source line and row state.
+
+    This is help-only: every other Mini call executes the displaced native
+    wrapper. The document and line index are at caller SP+28 and SP+8;
+    the native scratch line buffer is at SP+56. The viewer's own parser,
+    scroll state and keys are unchanged.
+    """
+    a = Assembler(BASE + layout.code)
+    emit, literal, branch, label = a.op, a.lit, a.branch, a.label
+    for word in (0x2F46, 0x2F56, 0x2F76, 0x6073, 0x8810):
+        emit(word)
+    branch("bf", "fallback")
+    guard(a, table_len, "fallback", native)
+    emit(0x6133)
+    literal(0, trailer_base)
+    emit(0x310C)
+    emit(0x6012)
+    literal(2, int.from_bytes(MINI_MAGIC, "big"))
+    emit(0x3020)
+    branch("bf", "fallback")
+    emit(0x5011)
+    literal(2, table_len - trailer_base)
+    emit(0x3020)
+    branch("bf", "fallback")
+    emit(0x022A)  # native PR
+    for caller in (*layout.help_callers, layout.padding_caller):
+        literal(0, caller)
+        emit(0x3200)
+        branch("bt", "help")
+    label("fallback")
+    # Restore native arguments, then reproduce the complete SH3 wrapper's
+    # stack setup and call the original Mini core, not the overwritten entry.
+    for word in (0x67F6, 0x65F6, 0x64F6, 0x4F22, 0x6373, 0x7FFC, 0x2F72, 0x2F76):
+        emit(word)
+    literal(0, BASE + layout.entry + 22)
+    for word in (0x400B, 0xE7FF, 0x7F08, 0x4F26, 0x000B, 0x0009):
+        emit(word)
+    label("help")
+    emit(0x2448)  # native x=0
+    branch("bf", "fallback")
+    emit(0x4D15)
+    branch("bf", "fallback")
+    emit(0xE009)
+    emit(0x3D06)
+    branch("bt", "fallback")
+    emit(0x60F3)
+    emit(0x7044)  # original SP+56 after three saved arguments
+    emit(0x3600)
+    branch("bf", "fallback")
+    emit(0x54FA)  # immutable document pointer at original SP+28
+    emit(0x6133)
+    literal(0, group_base)
+    emit(0x310C)
+    literal(0, line_base)
+    emit(0x330C)
+    label("group")
+    emit(0x3132)
+    branch("bt", "fallback")
+    emit(0x6012)
+    emit(0x2008)
+    branch("bt", "fallback")
+    emit(0x3040)
+    branch("bt", "found")
+    emit(0x7108)
+    branch("bra", "group")
+    emit(0x0009)
+    label("found")
+    emit(0xE400)
+    emit(0xE009)
+    emit(0x3D00)
+    branch("bt", "ninth")
+    # Native fallback rows also use the eight-pixel spacing.
+    emit(0x65D3)
+    emit(0x4508)
+    emit(0x4500)
+    emit(0x75F9)
+    emit(0x1F51)
+    literal(0, layout.padding_caller)
+    emit(0x3200)
+    branch("bt", "fallback")
+    emit(0x57F5)  # source line end index at original SP+8
+    literal(0, layout.help_callers[-1])
+    emit(0x3200)
+    branch("bf", "index")
+    emit(0xE7FF)
+    emit(0x677D)
+    label("index")
+    emit(0x8512)
+    emit(0x620D)
+    emit(0x8513)
+    emit(0x630D)
+    literal(0, line_bytes)
+    emit(0x3306)
+    branch("bt", "miss")
+    emit(0x3322)  # end >= begin; reject malformed group bounds
+    branch("bf", "miss")
+    emit(0x6023)
+    emit(0x203B)
+    emit(0xC803)
+    branch("bf", "miss")
+    literal(1, native.active)
+    emit(0x6112)
+    literal(0, line_base)
+    emit(0x310C)
+    emit(0x321C)
+    emit(0x331C)
+    label("line")
+    emit(0x3232)
+    branch("bt", "miss")
+    emit(0x6021)
+    emit(0x600D)
+    emit(0x3070)
+    branch("bt", "line_found")
+    emit(0x7204)
+    branch("bra", "line")
+    emit(0x0009)
+    label("line_found")
+    emit(0x8521)
+    emit(0x600D)
+    literal(2, table_len - text_base)
+    emit(0x3022)
+    branch("bt", "miss")
+    literal(1, native.active)
+    emit(0x6112)
+    literal(2, text_base)
+    emit(0x312C)
+    emit(0x301C)
+    emit(0x6103)
+    literal(2, native.active)
+    emit(0x6222)
+    literal(0, table_len)
+    emit(0x320C)
+    emit(0x6313)
+    label("terminator")
+    emit(0x3322)
+    branch("bt", "miss")
+    emit(0x6034)
+    emit(0x2008)
+    branch("bf", "terminator")
+    emit(0x6613)
+    emit(0x75FF)
+    emit(0x7F0C)
+    literal(0, native.print_entry)
+    emit(0x402B)
+    emit(0xE700)
+    label("ninth")
+    # On a hidden content row, return after the original EOF assignment;
+    # this lets DOWN expose the row. Padding follows the original EOF path.
+    literal(0, layout.padding_caller)
+    emit(0x3200)
+    branch("bt", "skip")
+    literal(0, layout.end_continuation)
+    emit(0x402A)
+    label("skip")
+    emit(0x7F0C)
+    emit(0x000B)
+    emit(0x0009)
+    label("miss")
+    branch("bra", "fallback")
+    emit(0x0009)
+    code = a.finish()
+    if len(code) > layout.code_limit:
+        raise ValueError("SH3 help renderer exceeds its code slot")
+    return code
 
 
 def mini_renderer(
@@ -757,17 +935,29 @@ def compile_mini(
     if len(trailer) > MINI_TRAILER_LIMIT:
         raise ValueError("Mini text data exceeds its target allocation")
     table_len = trailer_base + len(trailer)
-    code = mini_renderer(
-        table_len,
-        trailer_base,
-        group_base,
-        line_base,
-        text_base,
-        len(line_table),
-        interval_offsets,
-        layout=layout,
-        native=native_layout,
-    )
+    if layout.sh3:
+        code = sh3_help_renderer(
+            table_len,
+            trailer_base,
+            group_base,
+            line_base,
+            text_base,
+            len(line_table),
+            layout=layout,
+            native=native_layout,
+        )
+    else:
+        code = mini_renderer(
+            table_len,
+            trailer_base,
+            group_base,
+            line_base,
+            text_base,
+            len(line_table),
+            interval_offsets,
+            layout=layout,
+            native=native_layout,
+        )
     return (
         code,
         padding + trailer,

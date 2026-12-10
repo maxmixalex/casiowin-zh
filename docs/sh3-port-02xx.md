@@ -92,7 +92,7 @@ outside-field pixel comparisons, unchanged English frames and exact native
 returns. The wrong-caller checks and complete image inverse also passed.
 The GridMini fixture seeds native call arguments; it does not execute the
 whole graph application or verify graph-screen transitions. SH3 integral
-bounds, dynamic context, full PrintMini/help rendering, native resource
+bounds, dynamic context, non-help PrintMini labels, native resource
 loading, boot and physical Flash qualification remain incomplete.
 
 Reproduce with the existing CPU harness and locally obtained archives:
@@ -103,3 +103,38 @@ Reproduce with the existing CPU harness and locally obtained archives:
 For complete local ROMs, `firmware_matrix --compile-context` reports the
 fixed context stage separately; `--compile-virtual` adds grid-mini. Neither
 stage implies full `--compile-mini` or physical device support.
+
+
+## Native scrolling help follow-up
+
+All eight SH3 samples share the original Mini wrapper and audited E-CON
+viewer instruction sequences. The immutable document pointer is at native
+SP+28, source line end at SP+8, scratch line at SP+56, row in R13, and EOF
+at SP+32. The hook verifies the native caller, buffer, document and active
+language trailer. It calls the original Mini core with the original SH3
+stack convention for nonmatching requests. Translated lines use the shared
+7x7 font and eight-row viewport; the hidden ninth content row does not set
+EOF prematurely. Native source parsing and key logic remain intact.
+
+All eight builds compiled the same fourteen source-verified help documents
+(five legacy variants), 354 line records and 97 auxiliary glyphs each.
+The combined body/menu/raw/context/grid-mini/help image is exactly reversible.
+The native CPU harness enters the actual post-clear viewer render loop,
+seeding its frame and selected scroll offset; it stops before the key
+handler. Across eight builds: 112 document instances, 2,720 viewports,
+2,608 exact one-line frame shifts, 8,256 CPU executions including negative
+cases, 5,457,408 glyph pixel comparisons, 2,668,544 row-gap pixels, all
+English viewport comparisons and EOF flags equal to their expected values.
+48 negative cases (unknown document, damaged trailer marker/length and
+three unrelated Mini calls per build) preserve native rendering and returns.
+No SH3 preview sensor names, other Mini labels or whole-machine boot are
+claimed. No physical Flash qualification is implied.
+
+Reproduce with the same unchanged Emu98 CPU executor:
+
+    PYTHONPATH=python/src python tools/sh3-help-integration.py --harness /tmp/sh3-render local.bin
+
+`firmware_matrix --compile-mini` now reports `mini_labels_scope: help-only`
+for SH3 and retains a distinct catalog stage for SH4A. To run the opt-in
+SH3 layout and corruption checks, set `CASIOWIN_TEST_SH3_ROM` to a locally
+obtained archive or full ROM. None of these fixtures is a deployment image.

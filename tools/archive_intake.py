@@ -304,72 +304,51 @@ def check_combined(data: bytes) -> dict:
 
 
 def main() -> int:
-    from casiowin_zh.build import OS_END, OS_START, ROM_SIZE
+    from casiowin_zh.build import OS_END, ROM_SIZE
     from casiowin_zh.firmware_matrix import inspect_firmware
+    from casiowin_zh.portable_menu import discover_menu
+    from casiowin_zh.portable_renderer import build_experiment
 
-    try:
-        root = fetch(ROOT, INDEX_LIMIT)
-        print(json.dumps({"root_directories": [u for u in links(ROOT, root) if u.endswith("/")]}))
-        dirs = candidate_directories(root)
-    except (OSError, ValueError, URLError) as exc:
-        print(json.dumps({"index": ROOT, "error": str(exc)}))
-        dirs = candidate_directories(b"")
-    candidates = set(topic_candidates())
-    reference = None
-    try:
-        reference = fetch(urljoin(ROOT, "g75e/os/2.05.bin"), ROM_LIMIT)
-    except (OSError, ValueError, URLError) as exc:
-        print(json.dumps({"reference": "g75e/2.05", "error": str(exc)}))
-    visited: set[str] = set()
-    pending = list(dirs)
-    while pending and len(visited) < MAX_DIRS:
-        url = pending.pop(0)
-        if url in visited:
-            continue
-        visited.add(url)
-        try:
-            children = links(url, fetch(url, INDEX_LIMIT))
-            files = [entry for entry in children if candidate_version(entry)]
-            print(json.dumps({"directory": url, "links": children[:100], "candidates": files[:80]}))
-            candidates.update(files)
-            for child in children:
-                if child.endswith("/") and child not in visited and child.count("/") <= url.count("/") + 1:
-                    pending.append(child)
-        except (OSError, ValueError, URLError) as exc:
-            print(json.dumps({"directory": url, "error": str(exc)}))
-    missing = {"02.03", "02.07", "02.10"}
-    ordered = sorted(candidates, key=lambda url: (candidate_version(url) not in missing, url))
+    paths = (
+        "fx9860_g3s/os/2.03.bin",
+        "fx9860_g3/os/2.07%5B2015.0929.1110%5D%2Bboot%5B2011.0525.1010%5D.bin",
+        "g35e/os/2.02.bin", "g35e/os/2.04.bin", "g35e/os/2.05.bin", "g35e/os/2.10.bin",
+        "fx9750/os/2.02.bin", "fx9750/os/2.04.bin",
+        "fx9860_g3/os/2.04%5B2015.0226.1149%5D%2Bboot%5B2011.0525.1010%5D.bin",
+        "g75e/os/2.05.bin",
+    )
     checked = 0
-    seen: set[str] = set()
-    for url in ordered[:MAX_FILES]:
-        data = b""
+    for path in paths:
+        url = urljoin(ROOT, path)
         try:
             data = fetch(url, ROM_LIMIT)
-            # Some historical archives omit backup or storage tails. Retain
-            # the original size in the report; the OS-only audit is exact.
-            normalized = data
-            if (
-                OS_END <= len(data) < ROM_SIZE
-                and len(data) != 0x270000
-                and data[OS_START : OS_START + 8] == b"CASIOWIN"
-            ):
-                normalized = data[OS_START:OS_END]
-            report = inspect_firmware(normalized, reference)
-            digest = report["os_sha256"]
+            report = inspect_firmware(data)
+            full = data.ljust(ROM_SIZE, b"\xff")
+            if len(data) < OS_END:
+                raise ValueError("Incomplete native OS prefix")
             record = {"source": url, "source_bytes": len(data), **report}
-            if digest not in seen and report["startup_family"] == "observed-sh4a":
-                seen.add(digest)
-                if candidate_version(url) in missing or "/g35" in url or "/fx9750" in url:
-                    record["combined_research"] = check_combined(data)
-                    record["message_source_audit"] = message_source_audit(data)
-                    if reference is not None and "/g35" in url:
-                        record["low_tier_menu_references"] = low_tier_menu_references(data, reference)
+            try:
+                rendered = build_experiment(full)
+                restored = bytearray(rendered.image)
+                for offset, before, after in rendered.ranges:
+                    if restored[offset:offset + len(after)] != after:
+                        raise ValueError("Reverse source differs")
+                    restored[offset:offset + len(before)] = before
+                record["base_renderer_reverse"] = bytes(restored) == full
+            except ValueError as exc:
+                record["base_renderer_error"] = str(exc)
+            try:
+                menu = discover_menu(full)
+                record["native_main_menu_indices"] = menu.icon_indices
+            except ValueError as exc:
+                record["main_menu_error"] = str(exc)
+            record["combined_research"] = check_combined(data)
             print(json.dumps(record, ensure_ascii=True))
             checked += 1
         except (OSError, ValueError, URLError) as exc:
-            print(json.dumps({"source": url, "source_bytes": len(data), "error": str(exc)}))
-    print(json.dumps({"candidates": len(ordered), "validated_images": checked, "runtime_tested": False}))
-    return int(checked == 0)
+            print(json.dumps({"source": url, "error": str(exc)}))
+    print(json.dumps({"validated_images": checked, "runtime_tested": False}))
+    return int(checked != len(paths))
 
 
 if __name__ == "__main__":

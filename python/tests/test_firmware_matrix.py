@@ -21,9 +21,7 @@ def fixture(entry: bytes, version: bytes = b"02.04.0000") -> bytes:
     image[OS_START + 0x20 : OS_START + 0x2A] = version
     image[OS_START + 0x80 : OS_START + 0xA0] = entry
     image[0x24FFE0:0x24FFEE] = b"2014.0121.1646"
-    image[CHECKSUM : CHECKSUM + 4] = (sum(image[OS_START:CHECKSUM]) & 0xFFFFFFFF).to_bytes(
-        4, "big"
-    )
+    image[CHECKSUM : CHECKSUM + 4] = (sum(image[OS_START:CHECKSUM]) & 0xFFFFFFFF).to_bytes(4, "big")
     return bytes(image)
 
 
@@ -33,6 +31,7 @@ class FirmwareMatrixTest(unittest.TestCase):
         for candidate, label in (
             (data, "full-rom"),
             (data[:0x270000], "updater-payload"),
+            (data[:OS_END], "boot-os-prefix"),
             (data[OS_START:OS_END], "os-only"),
         ):
             rom, representation = os_window(candidate)

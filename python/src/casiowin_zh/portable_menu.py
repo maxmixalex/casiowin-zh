@@ -49,13 +49,26 @@ class MainMenuABI:
     icon_hook: int
     header: int
     table: int
+    icon_indices: tuple[int | None, ...] = tuple(range(16))
+
+
+def locate_icon_hook(rom: bytes) -> tuple[int, int]:
+    """Read the original MOV #count,R12 immediately before its bounds check."""
+    matches: list[tuple[int, int]] = []
+    for count in range(8, 17):
+        prefix = ICON_PREFIX[:9] + bytes((count,)) + ICON_PREFIX[10:]
+        if prefix in rom[OS_START:OS_END]:
+            matches.append((locate(rom, prefix) + len(prefix), count))
+    if len(matches) != 1:
+        raise ValueError("Missing or ambiguous bounded native main menu loop")
+    return matches[0]
 
 
 def discover_menu(rom: bytes) -> MainMenuABI:
     # The surrounding instructions must be unique. Only PC-relative literal
     # displacements vary between the two original implementation families.
-    h = locate(rom, HEADER_PREFIX) + len(HEADER_PREFIX)
-    i = locate(rom, ICON_PREFIX) + len(ICON_PREFIX)
+    h = locate(rom, HEADER_PREFIX[4:]) + len(HEADER_PREFIX) - 4
+    i, count = locate_icon_hook(rom)
     if (
         h % 4 != 0
         or i % 4 != 2
@@ -68,18 +81,36 @@ def discover_menu(rom: bytes) -> MainMenuABI:
         raise ValueError("Native main menu ABI differs")
     header = read_literal(rom, h + 4) - BASE
     table = read_literal(rom, i) - BASE
-    if not (OS_START <= header <= OS_END - 112 and OS_START <= table <= OS_END - 256):
+    if not (OS_START <= header <= OS_END - 112 and OS_START <= table <= OS_END - 16 * count):
         raise ValueError("Main menu source outside OS")
     if sha256(rom[header : header + 112]) != HEADER_DIGEST:
         raise ValueError("Unknown main menu header raster")
-    for index, expected in enumerate(ICON_DIGESTS):
+    indices: list[int | None] = []
+    for index in range(count):
         ptr = struct.unpack_from(">I", rom, table + index * 16)[0] - BASE
         if not OS_START <= ptr <= OS_END - 68:
             raise ValueError("Main menu icon outside OS")
         digest = sha256(rom[ptr : ptr + 68])
-        if digest != expected and not (index == 12 and digest == OLD_ECON):
-            raise ValueError(f"Unknown main menu icon at position {index}")
-    return MainMenuABI(h, i, header, table)
+        if digest in ICON_DIGESTS:
+            indices.append(ICON_DIGESTS.index(digest))
+        elif digest == OLD_ECON:
+            indices.append(12)
+        else:
+            indices.append(None)
+    known = [index for index in indices if index is not None]
+    if count == 16:
+        if indices != list(range(16)):
+            raise ValueError("Full native main menu layout differs")
+    elif (
+        known != sorted(set(known))
+        or known[:2] != [0, 1]
+        or known[-1:] != [15]
+        or indices.count(None) > 1
+    ):
+        raise ValueError("Unknown reduced native main menu layout")
+    # Unknown reduced-model icons are not guessed: retain their original
+    # raster pointers. Runtime qualification remains separate.
+    return MainMenuABI(h, i, header, table, tuple(indices))
 
 
 def menu_candidate_base(rom: bytes, message_base: int) -> int:
@@ -115,6 +146,7 @@ def build_menu_experiment(rom: bytes, locale: Path = LOCALE) -> RenderExperiment
         header_offset=abi.header,
         table_offset=abi.table,
         bitmap_address=BASE + base + 0x400,
+        icon_indices=abi.icon_indices,
     )
     length = len(result.language) - HEADER_SIZE
     patches = {
@@ -131,8 +163,8 @@ def build_menu_experiment(rom: bytes, locale: Path = LOCALE) -> RenderExperiment
         len(patches[menu.header_code]) > 0x100
         or len(patches[menu.icon_code]) > 0x100
         or len(header) != 112
-        or len(table) != 256
-        or len(icons) != 16 * 68
+        or len(table) != len(abi.icon_indices) * 16
+        or len(icons) != sum(index is not None for index in abi.icon_indices) * 68
     ):
         raise ValueError("Invalid main menu payload layout")
     image = bytearray(result.image)

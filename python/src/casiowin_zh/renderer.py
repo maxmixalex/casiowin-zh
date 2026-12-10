@@ -65,9 +65,29 @@ class NativeLayout:
     return_pc: int = 0x8014BF86
     source_register: int = 12
     grid_prefix: tuple[int, ...] = (0x2F86, 0x2F96, 0x2FA6, 0x2FB6, 0x2FC6)
+    context_text: int = CONTEXT_TEXT
+    context_directory: int = CONTEXT_DIRECTORY
+    context_records: int = CONTEXT_RECORDS
+    context_code: int = CONTEXT_CODE
+    date_code: int = DATE_CODE
 
 
 DEFAULT_LAYOUT = NativeLayout()
+
+
+@dataclass(frozen=True)
+class MainMenuLayout:
+    header_hook: int = MENU_HDR_HOOK
+    icon_hook: int = MENU_ICON_HOOK
+    stock_header: int = 0x1D46F8
+    stock_table: int = 0x1D4000
+    header_code: int = MENU_HDR_CODE
+    icon_code: int = MENU_ICON_CODE
+    header: int = MENU_HDR
+    table: int = MENU_TABLE
+
+
+DEFAULT_MENU_LAYOUT = MainMenuLayout()
 
 
 def guard(
@@ -114,10 +134,10 @@ def pixel_painter(
     branch("bf", "fallback")
     guard(a, table_len, "fallback", layout)
     if dynamic_text_len:
-        literal(0, BASE + CONTEXT_TEXT + 2)
+        literal(0, BASE + layout.context_text + 2)
         emit(0x3002 | layout.source_register << 8)
         branch("bf", "resource")
-        literal(0, BASE + CONTEXT_TEXT + dynamic_text_len)
+        literal(0, BASE + layout.context_text + dynamic_text_len)
         emit(0x3002 | layout.source_register << 8)
         branch("bf", "decode")
         label("resource")
@@ -204,10 +224,10 @@ def pixel_painter(
     emit(0x8419)  # scope stored in the otherwise blank eighth row
     emit(0x2008)
     branch("bt", "draw")
-    literal(0, BASE + CONTEXT_TEXT + 2)
+    literal(0, BASE + layout.context_text + 2)
     emit(0x3002 | layout.source_register << 8)
     branch("bf", "fallback")
-    literal(0, BASE + CONTEXT_TEXT + dynamic_text_len)
+    literal(0, BASE + layout.context_text + dynamic_text_len)
     emit(0x3002 | layout.source_register << 8)
     branch("bf", "draw")
     if mini_text_start:
@@ -418,24 +438,30 @@ def grid_wrapper(table_len: int, count: int, *, layout: NativeLayout = DEFAULT_L
     return a.finish()
 
 
-def menu_code(table_len: int, kind: str) -> bytes:
-    a = Assembler(BASE + (MENU_HDR_CODE if kind == "header" else MENU_ICON_CODE))
+def menu_code(
+    table_len: int,
+    kind: str,
+    *,
+    layout: NativeLayout = DEFAULT_LAYOUT,
+    menu: MainMenuLayout = DEFAULT_MENU_LAYOUT,
+) -> bytes:
+    a = Assembler(BASE + (menu.header_code if kind == "header" else menu.icon_code))
     emit = a.op
     literal = a.lit
     branch = a.branch
     label = a.label
-    guard(a, table_len, "english")
+    guard(a, table_len, "english", layout)
     if kind == "header":
-        literal(5, BASE + MENU_HDR)
+        literal(5, BASE + menu.header)
     else:
-        literal(6, BASE + MENU_TABLE)
+        literal(6, BASE + menu.table)
     branch("bra", "draw")
     emit(0x9)
     label("english")
     if kind == "header":
-        literal(5, 0x801D46F8)
+        literal(5, BASE + menu.stock_header)
     else:
-        literal(6, 0x801D4000)
+        literal(6, BASE + menu.stock_table)
     label("draw")
     if kind == "header":
         emit(0xE170)
@@ -444,13 +470,13 @@ def menu_code(table_len: int, kind: str) -> bytes:
         for x in (0x7601, 0x6254, 0x3612, 0x2420, 0x7401):
             emit(x)
         branch("bf", "copy")
-        literal(0, 0x8006BD76)
+        literal(0, BASE + menu.header_hook + 18)
         emit(0x402B)
         emit(0x9)
     else:
         for x in (0x60E3, 0x4008, 0x4008, 0x26E):
             emit(x)
-        literal(1, BASE + MENU_ICON_HOOK + 10)
+        literal(1, BASE + menu.icon_hook + 10)
         emit(0x412B)
         emit(0x9)
     return a.finish()
@@ -513,8 +539,13 @@ def sell_menu_code() -> bytes:
     return a.finish()
 
 
-def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> bytes:
-    a = Assembler(BASE + CONTEXT_CODE)
+def context_code(
+    table_len: int,
+    duration_labels: tuple[int, int, int, int],
+    *,
+    layout: NativeLayout = DEFAULT_LAYOUT,
+) -> bytes:
+    a = Assembler(BASE + layout.context_code)
     emit = a.op
     literal = a.lit
     branch = a.branch
@@ -531,11 +562,11 @@ def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> 
     label("modeok")
     emit(0x2558)
     branch("bt", "fallback")
-    guard(a, table_len, "fallback")
+    guard(a, table_len, "fallback", layout)
     branch("bra", "save")
     emit(0x9)
     label("fallback")
-    literal(0, BASE + WRAPPER)
+    literal(0, BASE + layout.wrapper)
     emit(0x402B)
     emit(0x9)
     label("save")
@@ -546,7 +577,7 @@ def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> 
     emit(0x6953)
     emit(0x6A63)
     emit(0xB2A)
-    literal(12, BASE + CONTEXT_DIRECTORY)
+    literal(12, BASE + layout.context_directory)
     label("group")
     emit(0x60C2)  # caller address
     emit(0x2008)
@@ -561,7 +592,7 @@ def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> 
     emit(0x610D)
     emit(0x85C3)  # exclusive end byte offset
     emit(0x6B0D)
-    literal(12, BASE + CONTEXT_RECORDS)
+    literal(12, BASE + layout.context_records)
     emit(0x3BCC)  # r11 = exclusive end pointer
     emit(0x3C1C)  # r12 = first record
     label("record")
@@ -569,7 +600,7 @@ def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> 
     branch("bt", "notfound")
     emit(0x84C4)  # x
     emit(0x600C)
-    literal(1, CURSOR)
+    literal(1, layout.cursor)
     emit(0x6210)
     emit(0x622C)
     emit(0x3020)
@@ -580,7 +611,7 @@ def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> 
     branch("bf", "next")
     emit(0x85C0)  # pattern offset at +0, unsigned halfword
     emit(0x610D)
-    literal(0, BASE + CONTEXT_TEXT)
+    literal(0, BASE + layout.context_text)
     emit(0x310C)
     emit(0x6293)
     label("compare")
@@ -672,7 +703,7 @@ def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> 
     emit(0x6314)  # mov.b @r1+,r3
     emit(0x633C)  # extu.b r3,r3
     emit(0x203B)  # or r3,r0
-    literal(1, BASE + CONTEXT_TEXT)
+    literal(1, BASE + layout.context_text)
     emit(0x310C)  # add r0,r1
     branch("bra", "compare")
     emit(0x9)
@@ -690,17 +721,17 @@ def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> 
     emit(0x6483)
     emit(0x6593)
     emit(0x66A3)
-    literal(0, BASE + WRAPPER)
+    literal(0, BASE + layout.wrapper)
     emit(0x400B)
     emit(0x9)
     emit(0x6E03)
-    literal(1, CURSOR)
+    literal(1, layout.cursor)
     emit(0x6D11)
     emit(0x6DDD)
     emit(0x84C6)  # bit 7 marks a complete, audited date row
     emit(0xC880)
     branch("bt", "fields")
-    literal(0, BASE + DATE_CODE)
+    literal(0, BASE + layout.date_code)
     emit(0x400B)
     emit(0x9)
     branch("bra", "done")
@@ -716,7 +747,7 @@ def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> 
     def draw_field(first: bool = True) -> None:
         st, en = (0x84C6, 0x84C7) if first else (0x84CA, 0x84CB)
         tag = "normal1" if first else "normal2"
-        literal(1, CURSOR)
+        literal(1, layout.cursor)
         emit(st)
         if not first:
             emit(0xC97F)  # strip the secondary-field gap flag
@@ -724,13 +755,13 @@ def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> 
         emit(0x6083)
         emit(0xCB01)
         emit(0x6403)
-        literal(5, BASE + SPACE + 1)
+        literal(5, BASE + layout.space + 1)
         emit(en)
         emit(0x660C)
-        literal(0, BASE + WRAPPER)
+        literal(0, BASE + layout.wrapper)
         emit(0x400B)
         emit(0x9)
-        literal(1, CURSOR)
+        literal(1, layout.cursor)
         emit(0x21D1)
         emit(st)
         if not first:
@@ -746,14 +777,14 @@ def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> 
             branch("bt", "secondary_position")
             emit(0x7402)  # independent two-pixel gap, including inverse rows
             label("secondary_position")
-        literal(1, CURSOR + 1)
+        literal(1, layout.cursor + 1)
         emit(0x6510)
         emit(0x655C)
         emit(0x4508)
         emit(0x4500)
         emit(0x85C1 if first else 0x85C4)  # translated string offset
         emit(0x660D)
-        literal(0, BASE + CONTEXT_TEXT)
+        literal(0, BASE + layout.context_text)
         emit(0x360C)
         emit(0xE700)
         emit(0x6083)
@@ -761,7 +792,7 @@ def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> 
         branch("bt", tag)
         emit(0xE701)
         label(tag)
-        literal(0, PRINT)
+        literal(0, layout.print_entry)
         emit(0x400B)
         emit(0x9)
 
@@ -829,16 +860,16 @@ def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> 
     label("duration_compact")
     emit(0xEC01)
     label("duration_position")
-    literal(1, CURSOR)
+    literal(1, layout.cursor)
     emit(0xE000)
     emit(0x2100)  # clear from the beginning of the duration row
     emit(0xE401)
-    literal(5, BASE + SPACE + 1)
+    literal(5, BASE + layout.space + 1)
     emit(0xE615)
-    literal(0, BASE + WRAPPER)
+    literal(0, BASE + layout.wrapper)
     emit(0x400B)
     emit(0x9)
-    literal(1, CURSOR)
+    literal(1, layout.cursor)
     emit(0x21D1)
     emit(0x7FFC)  # private NUL-terminated native character buffer
     emit(0xE000)
@@ -864,7 +895,7 @@ def context_code(table_len: int, duration_labels: tuple[int, int, int, int]) -> 
     label("duration_print")
     emit(0x64B3)
     emit(0xE520)
-    literal(0, PRINT)
+    literal(0, layout.print_entry)
     emit(0x400B)
     emit(0xE700)
     emit(0x3B9C)
@@ -952,7 +983,9 @@ def pixel_label_code(table_len: int, callers: tuple[int, ...], table: bytes) -> 
     return code.ljust(offset, b"\xff") + table
 
 
-def date_code(labels: tuple[int, int, int, int]) -> bytes:
+def date_code(
+    labels: tuple[int, int, int, int], *, layout: NativeLayout = DEFAULT_LAYOUT
+) -> bytes:
     """Reorder a matched date row without modifying the original text buffer.
 
     The context dispatcher owns the saved registers. r8 is native mode, r9
@@ -960,7 +993,7 @@ def date_code(labels: tuple[int, int, int, int]) -> bytes:
     ASCII digit segments live on the stack; Chinese labels are immutable pool
     strings, so the scoped glyph renderer does not accept RAM Chinese tokens.
     """
-    a = Assembler(BASE + DATE_CODE)
+    a = Assembler(BASE + layout.date_code)
     emit, literal, branch, label = a.op, a.lit, a.branch, a.label
     # Do not reformat partially entered or space-padded dates.
     emit(0xE130)
@@ -980,20 +1013,20 @@ def date_code(labels: tuple[int, int, int, int]) -> bytes:
     label("valid")
     emit(0x4F22)
     emit(0x7FF8)  # eight-byte temporary digit string
-    literal(1, CURSOR)
+    literal(1, layout.cursor)
     emit(0xE004)
     emit(0x2100)
     emit(0x6083)
     emit(0xCB01)
     emit(0x6403)
-    literal(5, BASE + SPACE + 1)
+    literal(5, BASE + layout.space + 1)
     emit(0xE615)
-    literal(0, BASE + WRAPPER)
+    literal(0, BASE + layout.wrapper)
     emit(0x400B)
     emit(0x9)
-    literal(1, CURSOR)
+    literal(1, layout.cursor)
     emit(0x21D1)
-    literal(1, CURSOR + 1)
+    literal(1, layout.cursor + 1)
     emit(0x6A10)
     emit(0x6AAC)
     emit(0x4A08)
@@ -1009,7 +1042,7 @@ def date_code(labels: tuple[int, int, int, int]) -> bytes:
         emit(0xE400 | x)
         emit(0x65A3)
         emit(0x67B3)
-        literal(0, PRINT)
+        literal(0, layout.print_entry)
         emit(0x400B)
         emit(0x9)
 
@@ -1025,7 +1058,7 @@ def date_code(labels: tuple[int, int, int, int]) -> bytes:
         print_at(x + count * 6)
     emit(0x85C1)
     emit(0x660D)
-    literal(0, BASE + CONTEXT_TEXT)
+    literal(0, BASE + layout.context_text)
     emit(0x360C)
     print_at(102)
     literal(6, labels[3])

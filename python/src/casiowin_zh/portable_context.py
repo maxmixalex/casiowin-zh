@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Compose the main-menu and context port in a disposable SH4A ROM copy.
+
+Unmatched or ambiguous caller groups remain native. No OS fingerprint or
+reference ROM is required when a source-catalog anchor file is available.
+This is a virtual experiment; erased bytes are not a hardware cave audit.
+"""
+
+import struct
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from casiowin_zh.build import CHECKSUM, OS_START
+from casiowin_zh.catalog import (
+    CONTEXT_GROUP,
+    CONTEXT_POOL_LIMIT,
+    DURATION_UNITS,
+    LOCALE,
+    compile_context,
+    encode_text,
+    load_context,
+    load_glyphs,
+)
+from casiowin_zh.context_sites import ContextAnchor, bind_context, load_anchors
+from casiowin_zh.native import HEADER_SIZE
+from casiowin_zh.portable_menu import build_menu_experiment, menu_candidate_base
+from casiowin_zh.portable_renderer import RenderExperiment, native_layout
+from casiowin_zh.relocation import allocate_erased
+from casiowin_zh.renderer import BASE, context_code, date_code, pixel_painter
+
+
+@dataclass(frozen=True)
+class ContextExperiment:
+    render: RenderExperiment
+    mapped_groups: int
+    mapped_rules: int
+    total_groups: int
+    total_rules: int
+    context_base: int
+    context_bytes: int
+    missing: tuple[int, ...]
+
+
+def aligned(n: int) -> int:
+    return (n + 3) & ~3
+
+
+def remap_directory(directory: bytes, callers: dict[int, int]) -> bytes:
+    """Remap only caller keys; preserve audited rule order and special flags."""
+    if len(set(callers.values())) != len(callers):
+        raise ValueError("Conflicting destination callers")
+    rows = []
+    for caller, begin, end in CONTEXT_GROUP.iter_unpack(directory):
+        if caller:
+            if caller not in callers or begin >= end:
+                raise ValueError("Unmapped or invalid context group")
+            rows.append((callers[caller], begin, end))
+        elif begin or end:
+            raise ValueError("Malformed context terminator")
+    return b"".join(CONTEXT_GROUP.pack(*row) for row in sorted(rows)) + bytes(CONTEXT_GROUP.size)
+
+
+def build_context_experiment(
+    rom: bytes, locale: Path = LOCALE, *, anchors: list[ContextAnchor] | None = None
+) -> ContextExperiment:
+    result = build_menu_experiment(rom, locale)
+    source = load_context(locale / "context.tsv")
+    callers = bind_context(rom, load_anchors() if anchors is None else anchors)
+    selected = [rule for rule in source if rule.caller in callers]
+    groups = {rule.caller for rule in source}
+    if not selected:
+        raise ValueError("No uniquely matched context rules")
+    glyphs = load_glyphs(locale / "glyphs.json")
+    records, pool, directory = compile_context(selected, glyphs)
+    directory = remap_directory(directory, callers)
+    # Preserve the exact 2.05 date/duration rendering logic. Text is still
+    # pointer-scoped and no number or original buffer is modified.
+    labels: list[int] = []
+    for text in ("年", "月", "日(", ")", *DURATION_UNITS):
+        encoded = encode_text(text, glyphs, context=True)
+        offset = pool.find(encoded, 1)
+        if offset < 0:
+            offset = len(pool)
+            pool += encoded
+        labels.append(offset)
+    if len(pool) > CONTEXT_POOL_LIMIT:
+        raise ValueError("Portable context text exceeds audited pool bounds")
+    directory_at = 0x600
+    records_at = aligned(directory_at + len(directory))
+    text_at = aligned(records_at + len(records))
+    size = aligned(text_at + len(pool))
+    if size > 0x10000:
+        raise ValueError("Portable context payload exceeds one virtual sector")
+    start = menu_candidate_base(rom, result.base) + 0x1000
+    base = allocate_erased(rom, size, start, 0x240000)
+    if base + size > (base & ~0xFFFF) + 0x10000:
+        base = allocate_erased(rom, size, (base + 0xFFFF) & ~0xFFFF, 0x240000)
+    if base + size > (base & ~0xFFFF) + 0x10000:
+        raise ValueError("No contiguous virtual context sector candidate")
+    length = len(result.language) - HEADER_SIZE
+    count = struct.unpack_from(">H", result.language, HEADER_SIZE + 12)[0] + 1
+    layout = replace(
+        native_layout(rom, result.abi, 14 + 2 * count, result.base),
+        context_code=base,
+        date_code=base + 0x400,
+        context_directory=base + directory_at,
+        context_records=base + records_at,
+        context_text=base + text_at,
+    )
+    addresses = [BASE + layout.context_text + i for i in labels]
+    code = context_code(length, (addresses[4], addresses[5], addresses[6], addresses[7]), layout=layout)
+    date = date_code((addresses[0], addresses[1], addresses[2], addresses[3]), layout=layout)
+    painter = pixel_painter(length, len(pool), layout=layout)
+    if len(code) > 0x400 or len(date) > 0x200 or len(painter) > 0x400:
+        raise ValueError("Portable renderer exceeds reserved code slots")
+    patches = {
+        layout.grid: bytes.fromhex("d001402b0009") + struct.pack(">I", BASE + layout.context_code),
+        layout.code: painter,
+        layout.context_code: code,
+        layout.date_code: date,
+        layout.context_directory: directory,
+        layout.context_records: records,
+        layout.context_text: pool,
+    }
+    image = bytearray(result.image)
+    ranges = []
+    for offset, before, after in result.ranges:
+        if offset in (layout.grid, layout.code, CHECKSUM):
+            if image[offset : offset + len(after)] != after:
+                raise ValueError("Original virtual component changed")
+            image[offset : offset + len(before)] = before
+        else:
+            ranges.append((offset, before, after))
+    for offset, after in sorted(patches.items()):
+        if offset >= base and offset + len(after) > base + size:
+            raise ValueError("Context payload exceeds virtual reservation")
+        before = rom[offset : offset + len(after)]
+        if image[offset : offset + len(after)] != before or (
+            offset >= base and any(b != 255 for b in before)
+        ):
+            raise ValueError("Context overlaps existing patch or data")
+        image[offset : offset + len(after)] = after
+        ranges.append((offset, before, after))
+    checksum = struct.pack(">I", sum(image[OS_START:CHECKSUM]) & 0xFFFFFFFF)
+    image[CHECKSUM : CHECKSUM + 4] = checksum
+    ranges.append((CHECKSUM, rom[CHECKSUM : CHECKSUM + 4], checksum))
+    ranges.sort()
+    if any(a + len(x) > b for (a, _, x), (b, _, _) in zip(ranges[:-1], ranges[1:], strict=True)):
+        raise ValueError("Overlapping final patch ranges")
+    render = replace(result, image=bytes(image), ranges=tuple(ranges))
+    matched = {rule.caller for rule in selected}
+    return ContextExperiment(
+        render, len(matched), len(selected), len(groups), len(source), base, size,
+        tuple(sorted(groups - matched)),
+    )

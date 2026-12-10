@@ -154,3 +154,63 @@ menu hooks; validate allocation using actual references and reserved-region
 ownership, not just FF runs; integrate a per-device transaction and recovery
 path with safe power-cut qualification. The virtual experiment must not be
 converted directly to a hardware installer. No 03.xx work.
+
+## Main-menu and contextual renderer port (2026-12-10)
+
+The optional host-only `portable_menu.build_menu_experiment` and
+`portable_context.build_context_experiment` compose the previously tested
+message renderer with the stock main-menu drawing paths and context-scoped
+translations. Neither changes the production installer nor Emu98.
+
+The main menu resolves the two native draw sites, checks their instruction
+shape, resolves their PC-relative pointers, and validates the original 68-byte
+icon rasters individually (including the E-CON2/E-CON3 distinction). Only the
+language-guarded display uses a new copy of the native table; application entry
+and launch metadata remain unchanged. The original 02.05 full-build output
+remains byte-identical.
+
+The context catalog has 373 caller groups and 1,696 rules. A packaged catalog
+of 372 normalized local instruction-window anchors is derived from the source
+02.05 context catalog and tested on the available SH4A firmware families.
+Anchors retain stable instructions, registers, immediate values and selected
+PC-relative literal content, while accounting for relocated branches and ROM
+and RAM pointers. The target is not selected using a complete OS digest.
+Ambiguous or conflicting matches are omitted. The original context matcher
+still checks source text, display position and bounds. These are **candidate
+bindings**, not exhaustive proof of UI semantics.
+
+| OS | Unique samples | Bound groups | Bound rules | Unbound rules |
+| --- | ---: | ---: | ---: | ---: |
+| 02.02 | 1 | 65 | 467 | 1229 |
+| 02.04 | 6 | 342 | 1526 | 170 |
+| 02.05 | 1 | 372 | 1695 | 1 |
+| 02.09 | 7 | 357–358 | 1674–1675 | 21–22 |
+| 02.11 | 2 | 357 | 1670 | 26 |
+
+Whole-machine verification used all 17 unique local OS samples with the
+existing Emu98 research build, unchanged during this work. Main-menu top and
+bottom screens display Chinese on all samples; English before and after
+switching is pixel-identical to stock, and launching RUN-MAT produces the
+same calculation screen. Context regression covers 13 routes per sample
+(221 stock-vs-ported English comparisons), including six common settings
+routes with actual changed Chinese frames on every sample: dynamic graph,
+TABLE, spreadsheet, STAT, finance and RUN-MAT. No CPU exceptions or illegal
+instructions were observed; NOR program/erase counts did not change during
+context navigation; all virtual ROM patches reverse byte-for-byte. The
+02.02/02.04 exception strings, solver pages, Mini font/help and other special
+bitmap paths are not fully ported. Changed screens are not synonymous with
+fully translated screens. The context experiment does not select a translated
+G1N when testing the context renderer alone. Its F-key labels remain native.
+
+Opt-in QA (locally obtained ROM only; never distribute ROMs or patched images):
+
+```sh
+PYTHONPATH=python/src python python/tests/portable_menu_integration.py --emu98 /path/to/emu98-cli --stage /path/to/stage-research --rom /path/to/local.bin
+PYTHONPATH=python/src python python/tests/portable_context_integration.py --emu98 /path/to/emu98-cli --stage /path/to/stage-research --rom /path/to/local.bin
+```
+
+Add `--factory-exit` for the previously verified factory-test-menu cases.
+The additional context reservation varies from 10,520 to 36,364 bytes in this
+matrix, on top of the 8 KiB message and 4 KiB menu reservations. These are
+virtual erased-span candidates, not a physical flash allocation safety audit.
+No new physical installer or release package is authorized by these tests.

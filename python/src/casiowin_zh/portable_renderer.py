@@ -136,18 +136,9 @@ class RenderExperiment:
     ranges: tuple[tuple[int, bytes, bytes], ...]
 
 
-def build_experiment(rom: bytes, locale: Path = LOCALE) -> RenderExperiment:
-    if len(rom) != ROM_SIZE or rom[OS_START : OS_START + 8] != b"CASIOWIN":
-        raise ValueError("Expected local SH4A full image")
-    if sum(rom[OS_START:CHECKSUM]) & 0xFFFFFFFF != int.from_bytes(
-        rom[CHECKSUM : CHECKSUM + 4], "big"
-    ):
-        raise ValueError("Original OS checksum mismatch")
-    abi = discover_abi(rom)
-    msg = compile_messages(rom, locale)
-    primary, extension = compile_glyphs(load_glyphs(locale / "glyphs.json"))
-    base = candidate_base(rom)
-    layout = NativeLayout(
+def native_layout(rom: bytes, abi: NativeABI, body_offset: int, base: int) -> NativeLayout:
+    """Shared placement and ABI for the portable renderer components."""
+    return NativeLayout(
         print_entry=abi.print_entry,
         draw=abi.draw,
         vram=abi.vram,
@@ -160,11 +151,25 @@ def build_experiment(rom: bytes, locale: Path = LOCALE) -> RenderExperiment:
         matches=base + 0x1D04,
         space=base + 0x1D00,
         grid=abi.grid,
-        body=msg.body_offset,
+        body=body_offset,
         return_pc=abi.print_entry + (0x5C if abi.legacy else 0x56),
         source_register=11 if abi.legacy else 12,
         grid_prefix=tuple(struct.unpack(">5H", rom[abi.grid : abi.grid + 10])),
     )
+
+
+def build_experiment(rom: bytes, locale: Path = LOCALE) -> RenderExperiment:
+    if len(rom) != ROM_SIZE or rom[OS_START : OS_START + 8] != b"CASIOWIN":
+        raise ValueError("Expected local SH4A full image")
+    if sum(rom[OS_START:CHECKSUM]) & 0xFFFFFFFF != int.from_bytes(
+        rom[CHECKSUM : CHECKSUM + 4], "big"
+    ):
+        raise ValueError("Original OS checksum mismatch")
+    abi = discover_abi(rom)
+    msg = compile_messages(rom, locale)
+    primary, extension = compile_glyphs(load_glyphs(locale / "glyphs.json"))
+    base = candidate_base(rom)
+    layout = native_layout(rom, abi, msg.body_offset, base)
     patches = {
         abi.grid: bytes.fromhex("d001402b0009") + struct.pack(">I", BASE + layout.wrapper),
         abi.draw_literal: struct.pack(">I", BASE + layout.code),
@@ -182,7 +187,9 @@ def build_experiment(rom: bytes, locale: Path = LOCALE) -> RenderExperiment:
         if offset < end or offset + len(after) > CHECKSUM:
             raise ValueError("Overlapping or out-of-range experimental patch")
         before = rom[offset : offset + len(after)]
-        if offset >= base and (offset + len(after) > base + 0x2000 or any(b != 255 for b in before)):
+        if offset >= base and (
+            offset + len(after) > base + 0x2000 or any(b != 255 for b in before)
+        ):
             raise ValueError("Experimental allocation exceeds erased span")
         image[offset : offset + len(after)] = after
         ranges.append((offset, before, after))

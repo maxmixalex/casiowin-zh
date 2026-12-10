@@ -129,10 +129,18 @@ def menu_icon(original: bytes, label: str, glyphs: dict[str, Glyph]) -> bytes:
     return result
 
 
-def main_menu(rom: bytes, locale: MainMenu, glyphs: dict[str, Glyph]) -> tuple[bytes, bytes, bytes]:
+def main_menu(
+    rom: bytes,
+    locale: MainMenu,
+    glyphs: dict[str, Glyph],
+    *,
+    header_offset: int = 0x1D46F8,
+    table_offset: int = 0x1D4000,
+    bitmap_address: int = 0x80225400,
+) -> tuple[bytes, bytes, bytes]:
     if not 1 <= len(locale.header) <= 7 or any(not 1 <= len(label) <= 2 for label in locale.labels):
         raise ValueError("Main menu label exceeds its allocation")
-    header = Bitmap(128, 7, rom[0x1D46F8:0x1D4768])
+    header = Bitmap(128, 7, rom[header_offset : header_offset + 112])
     header.fill(35, 0, 92, 7, False)
     header.paint(
         locale.header,
@@ -142,7 +150,7 @@ def main_menu(rom: bytes, locale: MainMenu, glyphs: dict[str, Glyph]) -> tuple[b
         False,
     )
     bitmap = bytearray()
-    table = bytearray(rom[0x1D4000:0x1D4100])
+    table = bytearray(rom[table_offset : table_offset + 256])
     for i, label in enumerate(locale.labels):
         ptr = struct.unpack_from(">I", table, 16 * i)[0] - 0x80000000
         original = rom[ptr : ptr + 68]
@@ -156,6 +164,6 @@ def main_menu(rom: bytes, locale: MainMenu, glyphs: dict[str, Glyph]) -> tuple[b
             for x in range(22):
                 image.put(x, y, any(src.get(x, v) for v in range(lo, hi)))
         image.paint(label, 7, 0, glyphs, False)
-        struct.pack_into(">I", table, 16 * i, 0x80225400 + len(bitmap))
+        struct.pack_into(">I", table, 16 * i, bitmap_address + len(bitmap))
         bitmap.extend(image.data)
     return bytes(header.data), bytes(table), bytes(bitmap)

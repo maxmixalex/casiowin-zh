@@ -31,6 +31,7 @@ class FirmwareMatrixTest(unittest.TestCase):
         for candidate, label in (
             (data, "full-rom"),
             (data[:0x270000], "updater-payload"),
+            (data[:OS_END], "boot-os-prefix"),
             (data[OS_START:OS_END], "os-only"),
         ):
             rom, representation = os_window(candidate)

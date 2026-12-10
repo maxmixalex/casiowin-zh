@@ -29,6 +29,8 @@ def os_window(data: bytes) -> tuple[bytes, str]:
     """Accept only known 4 MiB-layout representations; never invent storage."""
     if len(data) == OS_END - OS_START:
         rom, representation = bytes(OS_START) + data, "os-only"
+    elif len(data) == OS_END:
+        rom, representation = data, "boot-os-prefix"
     elif len(data) in (ROM_SIZE, 0x270000):
         rom = data[:OS_END]
         representation = "full-rom" if len(data) == ROM_SIZE else "updater-payload"

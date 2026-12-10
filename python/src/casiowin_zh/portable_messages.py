@@ -24,6 +24,8 @@ SOURCE_IDS = {
     (b"GY363\0\0\0", 2, 1, 900): "3977404d23af8e3b40bb211fe1b24da68d3a1ae88d832fd16c1b69bed3432bc5",
     (b"PowerUSB", 2, 4, 922): "c2baa1de82255bb885fc2e65248bc3d888ff8c203d4139159f32e1101fcaee02",
     (b"PowerUSB", 2, 5, 1050): "c2baa1de82255bb885fc2e65248bc3d888ff8c203d4139159f32e1101fcaee02",
+    # OS 2.07 uses the same audited 41 source IDs, with a 2.7 resource header.
+    (b"PowerUSB", 2, 7, 1150): "c2baa1de82255bb885fc2e65248bc3d888ff8c203d4139159f32e1101fcaee02",
     (b"PowerUSB", 2, 9, 1150): "c2baa1de82255bb885fc2e65248bc3d888ff8c203d4139159f32e1101fcaee02",
     (b"PowerUSB", 2, 17, 1195): "c2baa1de82255bb885fc2e65248bc3d888ff8c203d4139159f32e1101fcaee02",
 }

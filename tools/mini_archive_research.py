@@ -14,6 +14,7 @@ from casiowin_zh.mini import (
     MINI_LABEL_SITES, MINI_PRINT,
 )
 from casiowin_zh.native import sha256
+from casiowin_zh.portable_mini import build_mini_experiment
 
 ROOT = "https://bible.planet-casio.com/common/casio/os_boot_setup/"
 PATHS = (
@@ -69,6 +70,21 @@ def main():
                                          "offset":hex(offsets[0]) if len(offsets)==1 else None})
             result["docs_exact"]=sum(x["matches"]==1 for x in result["documents"])
             result["labels_exact"]=sum(x["matches"]==1 for x in result["labels"])
+            full=rom.ljust(ROM_SIZE,b"\xff")
+            try:
+                built=build_mini_experiment(full)
+                restored=bytearray(built.render.image)
+                assert built.render.image[:OS_START]==full[:OS_START]
+                assert built.render.image[OS_END:]==full[OS_END:]
+                for off,before,after in built.render.ranges:
+                    assert restored[off:off+len(after)]==after
+                    restored[off:off+len(before)]=before
+                assert restored==full
+                result["combined"]={"labels":built.labels,"documents":built.documents,
+                    "lines":built.lines,"glyphs":built.glyphs,"legacy_documents":built.legacy_documents,
+                    "reverse":True,"runtime_tested":False}
+            except ValueError as error:
+                result["combined"]={"error":str(error)}
             return result
         except (OSError, ValueError) as e:
             return {"path":path,"error":str(e)}

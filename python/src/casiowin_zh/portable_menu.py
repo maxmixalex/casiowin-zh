@@ -9,6 +9,7 @@ import struct
 from dataclasses import dataclass
 from pathlib import Path
 
+from casiowin_zh.assembler import Assembler
 from casiowin_zh.bitmap import main_menu
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START
 from casiowin_zh.catalog import LOCALE, load_glyphs, load_main_menu
@@ -70,7 +71,7 @@ def discover_menu(rom: bytes) -> MainMenuABI:
     h = locate(rom, HEADER_PREFIX[4:]) + len(HEADER_PREFIX) - 4
     i, count = locate_icon_hook(rom)
     if (
-        h % 4 != 0
+        h % 2 != 0
         or i % 4 != 2
         or rom[h : h + 4] != bytes.fromhex("e170e600")
         or rom[h + 4] != 0xD5
@@ -113,6 +114,20 @@ def discover_menu(rom: bytes) -> MainMenuABI:
     return MainMenuABI(h, i, header, table, tuple(indices))
 
 
+def header_jump(hook: int, target: int) -> bytes:
+    """Emit an aligned SH absolute jump inside the validated 18-byte copy loop."""
+    if hook % 2 or target % 2 or not OS_START <= hook <= OS_END - 18:
+        raise ValueError("Invalid native main menu jump")
+    a = Assembler(BASE + hook)
+    a.lit(0, BASE + target)
+    a.op(0x402B)
+    a.op(0x0009)
+    data = a.finish()
+    if len(data) > 18:
+        raise ValueError("Main menu jump exceeds displaced loop")
+    return data
+
+
 def menu_candidate_base(rom: bytes, message_base: int) -> int:
     # Keep the 8 KiB message-renderer reservation intact. The new 4 KiB
     # candidate can sit in a separate virtual sector. Not a hardware cave audit.
@@ -150,8 +165,7 @@ def build_menu_experiment(rom: bytes, locale: Path = LOCALE) -> RenderExperiment
     )
     length = len(result.language) - HEADER_SIZE
     patches = {
-        abi.header_hook: bytes.fromhex("d001402b00090009")
-        + struct.pack(">I", BASE + menu.header_code),
+        abi.header_hook: header_jump(abi.header_hook, menu.header_code),
         abi.icon_hook: bytes.fromhex("d001402b0009") + struct.pack(">I", BASE + menu.icon_code),
         menu.header_code: menu_code(length, "header", layout=native, menu=menu),
         menu.icon_code: menu_code(length, "icon", layout=native, menu=menu),

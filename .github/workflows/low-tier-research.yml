@@ -1,0 +1,21 @@
+name: Low-tier ABI research
+on:
+  push:
+    branches: [research/02xx-low-tier]
+permissions:
+  contents: read
+jobs:
+  abi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Inspect and build archive samples in memory
+        env:
+          PYTHONPATH: python/src
+        run: python -u tools/low_tier_research.py

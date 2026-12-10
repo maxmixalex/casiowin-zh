@@ -7,22 +7,33 @@ from pathlib import Path
 
 from casiowin_zh.build import OS_END, ROM_SIZE
 from casiowin_zh.porting import build_menu_only
-from emu98_integration import keys, replay, require
+from emu98_integration import execute, keys, replay, require
 
 
-def test_menus(emu: Path, rom: Path, work: Path) -> None:
+def test_menus(
+    emu: Path, rom: Path, work: Path, stage: Path | None = None, factory: bool = False
+) -> None:
     original = rom.read_bytes()
     require(len(original) == ROM_SIZE, "QA requires a full local ROM")
     payload, profile, count = build_menu_only(original)
-    require((profile, count) == ("casio-menu-0202", 625), "Expected audited 2.02 menu table")
-    (work / "ZH_MENU.G1N").write_bytes(payload)
-    replay(
-        emu,
-        rom,
-        work,
-        ["wait 25000000", "status", "flash-save staged.bin"],
-        ["--import", "ZH_MENU.G1N"],
-    )
+    resource = work / "ZH_MENU.G1N"
+    resource.write_bytes(payload)
+    model = ["--model", "gii-sh4a-q0-research"] if stage is not None else []
+    if stage is None:
+        require((profile, count) == ("casio-menu-0202", 625), "Expected audited 2.02 menu table")
+        require(not factory, "Factory exit requires explicit research stage adapter")
+        replay(
+            emu,
+            rom,
+            work,
+            ["wait 25000000", "status", "flash-save staged.bin"],
+            ["--import", "ZH_MENU.G1N"],
+        )
+    else:
+        execute(
+            [str(stage), str(rom), str(resource), str(work / "staged.bin"), str(int(factory))],
+            work,
+        )
     staged = work / "staged.bin"
     image = staged.read_bytes()
     require(image[:OS_END] == original[:OS_END], "Import modified firmware")
@@ -40,6 +51,8 @@ def test_menus(emu: Path, rom: Path, work: Path) -> None:
         "recur": ("8",),
         "recur-type": ("8", "F3"),
     }
+    if stage is not None:
+        scenarios = {name: scenarios[name] for name in ("stat", "graph", "table")}
     for name, route in scenarios.items():
         setups: tuple[tuple[str, list[str]], ...] = (
             ("en", []),
@@ -53,13 +66,15 @@ def test_menus(emu: Path, rom: Path, work: Path) -> None:
                 staged,
                 work,
                 [
-                    "wait 25000000",
+                    "wait 30000000" if stage is not None else "wait 25000000",
+                    *(keys("EXIT") if factory else []),
                     *setup,
                     *keys(*route),
                     f"shot {prefix}.pbm",
                     "status",
                     f"flash-save {prefix}.bin",
                 ],
+                model,
             )
             require(all(s["exceptions"] == 0 for s in statuses), "Unexpected CPU exception")
             require(
@@ -80,14 +95,21 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emu98", type=Path, required=True)
     parser.add_argument("--rom", type=Path, required=True)
+    parser.add_argument("--stage", type=Path)
+    parser.add_argument("--factory-exit", action="store_true")
     parser.add_argument("--out", type=Path, help="Optional new directory for local QA frames")
     args = parser.parse_args()
+    stage = args.stage.resolve() if args.stage is not None else None
     if args.out is not None:
         args.out.mkdir()
-        test_menus(args.emu98.resolve(), args.rom.resolve(), args.out.resolve())
+        test_menus(
+            args.emu98.resolve(), args.rom.resolve(), args.out.resolve(), stage, args.factory_exit
+        )
     else:
         with tempfile.TemporaryDirectory(prefix="csw-port-menu-") as directory:
-            test_menus(args.emu98.resolve(), args.rom.resolve(), Path(directory))
+            test_menus(
+                args.emu98.resolve(), args.rom.resolve(), Path(directory), stage, args.factory_exit
+            )
 
 
 if __name__ == "__main__":

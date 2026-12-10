@@ -170,9 +170,7 @@ def inventory(data: bytes, reference: bytes | None = None) -> dict[str, object]:
         "os_bytes": len(rom) - OS_START,
         "os_sha256": sha256(rom[OS_START:]),
         "tables": [table.report() for table in tables],
-        "menu_profiles": [
-            name for t in tables if (name := menu_profile_name(t)) is not None
-        ],
+        "menu_profiles": [name for t in tables if (name := menu_profile_name(t)) is not None],
     }
     if len(data) == 0x400000:
         try:

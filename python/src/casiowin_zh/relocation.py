@@ -161,9 +161,8 @@ def relocate(reference: bytes, target: bytes) -> tuple[bytes, bytes, bytes, dict
 
 def undo(image: bytes, report: dict[str, object]) -> bytes:
     """Restore exactly the target's original bytes, never reference sectors."""
-    if (
-        report.get("schema") != "casiowin-offline-relocation/1"
-        or sha256(image) != report.get("result_sha256")
+    if report.get("schema") != "casiowin-offline-relocation/1" or sha256(image) != report.get(
+        "result_sha256"
     ):
         raise ValueError("Not the exact local simulation transaction result")
     raw = report.get("ranges")

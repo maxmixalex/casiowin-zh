@@ -6,6 +6,8 @@ instructions are emitted using the checked assembler; the table length and
 context text bounds are rebuilt from the supplied locale at every build.
 """
 
+from dataclasses import dataclass
+
 from casiowin_zh.assembler import Assembler
 
 BASE = 0x80000000
@@ -43,12 +45,39 @@ PIXEL_LABEL_CODE = 0x225B00
 PIXEL_LABEL_TABLE = 0x225D00
 
 
-def guard(a: Assembler, table_len: int, fallback: str) -> None:
+@dataclass(frozen=True)
+class NativeLayout:
+    """Addresses for one audited native message renderer ABI and placement."""
+
+    print_entry: int = PRINT
+    draw: int = DRAW
+    vram: int = VRAM
+    active: int = ACTIVE
+    cursor: int = CURSOR
+    code: int = CODE
+    glyph: int = GLYPH
+    wrapper: int = WRAPPER
+    matches: int = MATCHES
+    space: int = SPACE
+    extension: int = GLYPH_EXTENSION
+    grid: int = PRINT_GRID
+    body: int = BODY
+    return_pc: int = 0x8014BF86
+    source_register: int = 12
+    grid_prefix: tuple[int, ...] = (0x2F86, 0x2F96, 0x2FA6, 0x2FB6, 0x2FC6)
+
+
+DEFAULT_LAYOUT = NativeLayout()
+
+
+def guard(
+    a: Assembler, table_len: int, fallback: str, layout: NativeLayout = DEFAULT_LAYOUT
+) -> None:
     """r3=active table; r1 is scratch. Read only mapped Flash; exact language marker."""
     emit = a.op
     literal = a.lit
     branch = a.branch
-    literal(0, ACTIVE)
+    literal(0, layout.active)
     emit(0x6302)
     literal(0, 0xA0270000)
     emit(0x3302)
@@ -57,7 +86,7 @@ def guard(a: Assembler, table_len: int, fallback: str) -> None:
     emit(0x3306)
     branch("bt", fallback)
     emit(0x6133)
-    literal(0, BODY)
+    literal(0, layout.body)
     emit(0x310C)
     for c in NAME:
         emit(0x6014)
@@ -71,34 +100,36 @@ def pixel_painter(
     mini_text_start: int = 0,
     mini_trailer_start: int = 0,
     mini_glyph_start: int = 0,
+    *,
+    layout: NativeLayout = DEFAULT_LAYOUT,
 ) -> bytes:
-    a = Assembler(BASE + CODE)
+    a = Assembler(BASE + layout.code)
     emit = a.op
     branch = a.branch
     literal = a.lit
     label = a.label
     emit(0x2A)
-    literal(1, 0x8014BF86)
+    literal(1, layout.return_pc)
     emit(0x3010)
     branch("bf", "fallback")
-    guard(a, table_len, "fallback")
+    guard(a, table_len, "fallback", layout)
     if dynamic_text_len:
         literal(0, BASE + CONTEXT_TEXT + 2)
-        emit(0x3C02)
+        emit(0x3002 | layout.source_register << 8)
         branch("bf", "resource")
         literal(0, BASE + CONTEXT_TEXT + dynamic_text_len)
-        emit(0x3C02)
+        emit(0x3002 | layout.source_register << 8)
         branch("bf", "decode")
         label("resource")
     emit(0x6133)
-    literal(0, BODY + 2)
+    literal(0, layout.body + 2)
     emit(0x310C)
-    emit(0x3C12)
+    emit(0x3012 | layout.source_register << 8)
     branch("bf", "fallback")
     emit(0x6133)
     literal(0, table_len)
     emit(0x310C)
-    emit(0x3C12)
+    emit(0x3012 | layout.source_register << 8)
     branch("bt", "fallback")
     label("decode")
     emit(0x6260)
@@ -113,11 +144,11 @@ def pixel_painter(
         # searches the two shared firmware banks.
         literal(0, mini_text_start)
         emit(0x303C)
-        emit(0x3C02)
+        emit(0x3002 | layout.source_register << 8)
         branch("bf", "normal_bank")
         literal(0, table_len)
         emit(0x303C)
-        emit(0x3C02)
+        emit(0x3002 | layout.source_register << 8)
         branch("bt", "fallback")
         literal(0, mini_trailer_start)
         emit(0x303C)
@@ -142,16 +173,16 @@ def pixel_painter(
         branch("bra", "mini_lookup")
         emit(0x9)
         label("fallback")
-        literal(0, DRAW)
+        literal(0, layout.draw)
         emit(0x402B)
         emit(0x9)
         label("normal_bank")
         literal(0, mini_trailer_start)
         emit(0x303C)
-        emit(0x3C02)
+        emit(0x3002 | layout.source_register << 8)
         branch("bt", "fallback")
     label("shared_lookup")
-    literal(1, BASE + GLYPH)
+    literal(1, BASE + layout.glyph)
     label("lookup")
     emit(0x6311)
     emit(0x633D)
@@ -163,7 +194,7 @@ def pixel_painter(
     branch("bra", "lookup")
     emit(0x9)
     label("next_bank")
-    literal(0, BASE + GLYPH_EXTENSION)
+    literal(0, BASE + layout.extension)
     emit(0x3102)  # cmp/hs r0,r1: second-bank terminator means no glyph
     branch("bt", "fallback")
     emit(0x6103)
@@ -174,25 +205,25 @@ def pixel_painter(
     emit(0x2008)
     branch("bt", "draw")
     literal(0, BASE + CONTEXT_TEXT + 2)
-    emit(0x3C02)
+    emit(0x3002 | layout.source_register << 8)
     branch("bf", "fallback")
     literal(0, BASE + CONTEXT_TEXT + dynamic_text_len)
-    emit(0x3C02)
+    emit(0x3002 | layout.source_register << 8)
     branch("bf", "draw")
     if mini_text_start:
         # The decode path already checked the exact trailer marker and upper
         # bound; ordinary native resource pointers are below mini_text_start.
-        literal(0, ACTIVE)
+        literal(0, layout.active)
         emit(0x6002)
         literal(3, mini_text_start)
         emit(0x303C)
-        emit(0x3C02)
+        emit(0x3002 | layout.source_register << 8)
         branch("bt", "draw")
         branch("bra", "fallback")
         emit(0x9)
     else:
         label("fallback")
-        literal(0, DRAW)
+        literal(0, layout.draw)
         emit(0x402B)
         emit(0x9)
     label("draw")
@@ -226,7 +257,7 @@ def pixel_painter(
     emit(0x6293)
     emit(0x4208)
     emit(0x4208)
-    literal(3, VRAM)
+    literal(3, layout.vram)
     emit(0x332C)
     emit(0x6D83)
     emit(0xE708)
@@ -275,8 +306,8 @@ def pixel_painter(
     return a.finish()
 
 
-def grid_wrapper(table_len: int, count: int) -> bytes:
-    a = Assembler(BASE + WRAPPER)
+def grid_wrapper(table_len: int, count: int, *, layout: NativeLayout = DEFAULT_LAYOUT) -> bytes:
+    a = Assembler(BASE + layout.wrapper)
     emit = a.op
     literal = a.lit
     branch = a.branch
@@ -293,17 +324,17 @@ def grid_wrapper(table_len: int, count: int) -> bytes:
     label("modeok")
     emit(0x2558)
     branch("bt", "fallback")
-    guard(a, table_len, "fallback")
-    literal(1, CURSOR)
+    guard(a, table_len, "fallback", layout)
+    literal(1, layout.cursor)
     emit(0x6010)
     emit(0x2008)
     branch("bf", "fallback")
     branch("bra", "save")
     emit(0x9)
     label("fallback")
-    for n in range(8, 13):
-        emit(0x2F06 | n << 4)
-    literal(0, BASE + PRINT_GRID + 10)
+    for word in layout.grid_prefix:
+        emit(word)
+    literal(0, BASE + layout.grid + 10)
     emit(0x402B)
     emit(0x9)
     label("save")
@@ -313,10 +344,10 @@ def grid_wrapper(table_len: int, count: int) -> bytes:
     emit(0x6863)
     emit(0x6953)
     emit(0x6C33)
-    literal(0, BODY)
+    literal(0, layout.body)
     emit(0x3C0C)
     emit(0x6D43)
-    literal(10, BASE + MATCHES)
+    literal(10, BASE + layout.matches)
     emit(0xEB00 | count)
     label("candidate")
     emit(0x60A1)
@@ -353,7 +384,7 @@ def grid_wrapper(table_len: int, count: int) -> bytes:
     emit(0x38B0)
     branch("bf", "restorefallback")
     label("widthok")
-    literal(1, CURSOR + 1)
+    literal(1, layout.cursor + 1)
     emit(0x6910)
     emit(0x699C)
     emit(0x4908)
@@ -363,8 +394,8 @@ def grid_wrapper(table_len: int, count: int) -> bytes:
     emit(0xCB01)
     emit(0x6403)
     emit(0x66B3)
-    literal(5, BASE + SPACE + 1)
-    literal(0, BASE + PRINT_GRID)
+    literal(5, BASE + layout.space + 1)
+    literal(0, BASE + layout.grid)
     emit(0x400B)
     emit(0x9)
     emit(0xE400)
@@ -376,7 +407,7 @@ def grid_wrapper(table_len: int, count: int) -> bytes:
     branch("bt", "normal")
     emit(0xE701)
     label("normal")
-    literal(0, PRINT)
+    literal(0, layout.print_entry)
     emit(0x400B)
     emit(0x9)
     emit(0x4F26)

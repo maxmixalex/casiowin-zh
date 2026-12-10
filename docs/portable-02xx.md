@@ -79,3 +79,78 @@ site ports, normal boot of updater samples, code-family matching without
 a full reference image, safe allocation across independently audited
 sectors, on-device dynamic transactions, and physical-device qualification.
 Do not distribute generated reference or local firmware data.
+
+
+## 2026-12-10: native boot, menu and minimal message-renderer runtime matrix
+
+The earlier OSUpdate diagnosis is superseded. Stock 02.04/02.09/02.11 boot
+checks read SH7305 PQDR at 0xa405013a; Q0 must be high in the researched
+virtual board configuration. No stock boot instruction or integrity check is
+bypassed. tools/emu98-port-q-research.patch applies to the locally tested
+Emu98 source snapshot e255cc0 (not the latest Emu98 main). It adds explicit
+Q0/Q1/Q2 research profiles and a test-only native Bfile staging adapter;
+normal firmware admission is unchanged. Physical strap levels have not been
+measured. Donor OSes whose 64-byte board descriptor differs from the owned
+02.05 image use the matching updater's original boot block in the emulator;
+the owned storage tail is preserved. Eight of fifteen distinct newer images
+boot directly to the main menu; seven first show the factory-test menu and
+require a native EXIT key action. Factory-state persistence is not qualified.
+All fifteen then execute 2+3=5 and return to the main menu, with zero illegal
+instructions/exceptions and byte-identical complete virtual flash after replay.
+
+portable_renderer.py locates two original rendering ABIs using unique
+instruction anchors, exact local instruction sequence digests, decoded
+PC-relative literals, corroborating VRAM/cursor addresses and native resource
+entries. It does not require an OS digest allowlist, an owned reference ROM
+in addition to the input, or Roadstar's modified boot checks. The 02.02 ABI
+uses R11 for the string cursor and a distinct grid prologue; later tested
+versions use R12. Both reuse the original grid/pixel renderer outside the
+localized message path. The default 02.05 full build is unchanged.
+
+The minimal experiment selects a 4-byte-aligned 8 KiB erased span in one
+virtual sector, recompiles absolute addresses and the resource body offset,
+and replaces only the grid entry, one native draw literal, the generated
+payload ranges and OS checksum. All seventeen independent tested OSes build,
+reverse exactly to the original 4 MiB input and render the same three Chinese
+LCD goldens (System Manager, RESET view, Message Language). No reset action
+is confirmed. With English selected, stock and ported LCDs match exactly;
+selecting English again restores the same frames, and the full flash image
+is unchanged throughout each UI replay. The native resources were imported
+through real guest Bfile syscalls, with cold independent Protocol 7 catalog
+and content readback. No generated images or proprietary ROMs are distributed.
+
+| OS family | Distinct OS samples | Menu entries built | Native messages built | Three-page Chinese rendering |
+| --- | ---: | ---: | ---: | --- |
+| 02.02 | 1 | 625 | 41 | Pass |
+| 02.04 | 6 | 633 | 41 | Pass |
+| 02.05 | 1 | 638 | 41 | Pass |
+| 02.09 | 7 | 638 | 41 | Pass |
+| 02.11 | 2 | 638 | 41 | Pass |
+
+Native G1N integration on all fifteen new donor OSes verified STAT, GRAPH,
+and TABLE soft keys: Chinese differs only in the Fn area, English restores
+exactly, and the full staged flash is unchanged. 02.02 retains its existing
+native menu regression. These tests do not prove every compiled translation
+has been displayed, or that the full 02.05 context/mini/home-menu localization
+has been ported. 02.03 remains missing a verified SH4A sample.
+
+Reproduction on a disposable compatible full ROM with the pinned emulator:
+
+    cd /path/to/emu98-e255cc0
+    git apply /path/to/casiowin-zh/tools/emu98-port-q-research.patch
+    cmake -S . -B build -DEMU98_QT=OFF -DCMAKE_BUILD_TYPE=Release
+    cmake --build build
+    c++ -std=c++20 -Iinclude /path/to/casiowin-zh/tools/emu98-stage-research.cpp build/libemu98_core.a -o build/stage-research
+    cd /path/to/casiowin-zh
+    PYTHONPATH=python/src python python/tests/portable_renderer_integration.py --emu98 /path/to/emu98/build/emu98-cli --stage /path/to/emu98/build/stage-research --rom local.bin
+    PYTHONPATH=python/src python python/tests/port_menu_integration.py --emu98 /path/to/emu98/build/emu98-cli --stage /path/to/emu98/build/stage-research --rom local.bin
+
+Add --factory-exit only after observing the original factory-test screen.
+Both tests default to temporary workspaces; --out creates a new local
+evidence directory. No real-device transport is involved.
+
+Remaining qualification: port additional context, mini, raw-menu and main
+menu hooks; validate allocation using actual references and reserved-region
+ownership, not just FF runs; integrate a per-device transaction and recovery
+path with safe power-cut qualification. The virtual experiment must not be
+converted directly to a hardware installer. No 03.xx work.

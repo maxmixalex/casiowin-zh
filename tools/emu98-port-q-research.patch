@@ -1,0 +1,159 @@
+--- a/core/machine.cpp
++++ b/core/machine.cpp
+@@ -400,6 +400,17 @@
+     if (usb_ && a >= UsbController::base && a < UsbController::base + 0x1000)
+         return usb_->read(a - UsbController::base, n);
+     const u32 b = a & ~0xfffu, o = a & 0xfff;
++    // SH7305 PQDR: external board straps are visible only on GPIO inputs.
++    // Output pins retain their software-written latch. No OS identity check.
++    if (a == 0xa405013a && n == 1) {
++        u32 input_mask = 0;
++        const auto control = reg(0xa405011a);
++        for (unsigned pin = 0; pin < 8; ++pin) {
++            if ((control >> (2 * pin)) & 2u)
++                input_mask |= 1u << pin;
++        }
++        return ((reg(a) & ~input_mask) | (profile.port_q_inputs & input_mask)) & 255u;
++    }
+     if (usb_ && a == 0xa4050162 && n == 1)
+         return (reg(a) & ~2u) | (usb_->attached() ? 2 : 0);
+     if (gpio_keys_ && a == 0xa405016c && n == 1 && !(key_ctrl_ & 0x8000) &&
+--- a/include/emu98/profile.hpp
++++ b/include/emu98/profile.hpp
+@@ -14,10 +14,21 @@
+     CpuArchitecture architecture;
+     std::string_view soc;
+     std::uint32_t boot_bytes, signature_offset, ilram_bytes, ocram_bytes, xyram_bytes;
++    // External board strap levels for Port Q input pins (research profiles).
++    std::uint8_t port_q_inputs = 0;
+ };
+ inline constexpr MachineProfile gii_sh4a{
+     "gii-sh4a-experimental", 0x400000, 0x08000000, 0x80000, 0x10000, 0xa0000000, 30'000'000,
+     CpuArchitecture::sh4a,   "SH7305", 0x10000,    0x10000, 0x4000,  0x200000,   0x210000};
++constexpr MachineProfile with_port_q(std::string_view id, std::uint8_t pins) {
++    auto profile = gii_sh4a;
++    profile.id = id;
++    profile.port_q_inputs = pins;
++    return profile;
++}
++inline constexpr auto gii_q0 = with_port_q("gii-sh4a-q0-research", 1);
++inline constexpr auto gii_q1 = with_port_q("gii-sh4a-q1-research", 2);
++inline constexpr auto gii_q2 = with_port_q("gii-sh4a-q2-research", 4);
+ std::span<const MachineProfile> machine_profiles() noexcept;
+ const MachineProfile& find_profile(std::string_view id);
+ bool matches_profile(std::span<const std::uint8_t> image, const MachineProfile& profile);
+--- a/core/profile.cpp
++++ b/core/profile.cpp
+@@ -5,7 +5,7 @@
+ 
+ namespace emu98 {
+ namespace {
+-constexpr std::array profiles{gii_sh4a};
++constexpr std::array profiles{gii_sh4a, gii_q0, gii_q1, gii_q2};
+ constexpr std::string_view reference_digest =
+     "d1b3380c6b6df5952646df3e96861dd76f361e8eea36a16d5c2a0c5465cdd9ac";
+ constexpr std::string_view boot_digest =
+--- a/core/keymap.cpp
++++ b/core/keymap.cpp
+@@ -16,7 +16,7 @@
+     {"NEG", 0x14},   {"+", 0x24},      {"-", 0x25},     {"*", 0x34},     {"/", 0x35}};
+ } // namespace
+ std::span<const KeyBinding> key_bindings(std::string_view profile_id) {
+-    if (profile_id != gii_sh4a.id)
++    if (find_profile(profile_id).architecture != CpuArchitecture::sh4a)
+         throw Fault("Unsupported keyboard profile");
+     return bindings;
+ }
+--- a/core/bfile.cpp
++++ b/core/bfile.cpp
+@@ -107,12 +107,15 @@
+ }
+ std::vector<u8> Machine::stage_files_bfile(std::span<const u8> image,
+                                            std::span<const StorageFile> files,
+-                                           const NorProfile& nor, std::size_t max_g1a_size) {
++                                           const NorProfile& nor, std::size_t max_g1a_size,
++                                           std::string_view research_model, bool factory_exit) {
+     detail::validate_storage_import(files, {}, max_g1a_size);
+     const auto abi = inspect_bfile_abi(image);
+-    if (!abi.verified_firmware)
++    if (!research_model.empty() && research_model != gii_q0.id)
++        throw Fault("Expected explicit Q0 research profile");
++    if (research_model.empty() && !abi.verified_firmware)
+         throw Fault("Bfile execution requires a verified firmware ABI; use Protocol 7");
+-    auto reader = detail::open_native_storage(image, nor);
++    auto reader = detail::open_native_storage(image, nor, research_model, factory_exit);
+     auto host = reader.copy->usb_host();
+     auto expected = catalog(host.list());
+     const auto free = host.free_bytes();
+@@ -129,8 +132,12 @@
+     }
+     detail::close_native_storage(reader, true);
+     reader.copy.reset();
+-    Machine m(image, false, nor);
++    Machine m(image, false, nor, research_model.empty() ? gii_sh4a.id : research_model);
+     m.run(25'000'000);
++    if (factory_exit) {
++        m.key("EXIT");
++        m.run(30'000'000);
++    }
+     if (!m.pending_.empty() || !m.storage_transfer_idle() || m.cpu.exceptions || m.cpu.illegal)
+         throw Fault("native staging did not reach a quiescent main menu");
+     auto call = [&](u32 n, std::initializer_list<u32> a) {
+@@ -204,7 +211,7 @@
+         throw Fault("native staging modified boot/OS or left busy NOR");
+     // Independently verify the catalog and file bytes through native Protocol 7.
+     const auto staged = m.flash_image();
+-    reader = detail::open_native_storage(staged, nor);
++    reader = detail::open_native_storage(staged, nor, research_model, factory_exit);
+     auto verifier = reader.copy->usb_host();
+     if (catalog(verifier.list()) != expected)
+         throw Fault("Bfile staging changed unexpected catalog entries");
+--- a/include/emu98/machine.hpp
++++ b/include/emu98/machine.hpp
+@@ -47,7 +47,8 @@
+     static std::vector<u8> stage_files_bfile(std::span<const u8> image,
+                                              std::span<const StorageFile> files,
+                                              const NorProfile& nor = {},
+-                                             std::size_t max_g1a_size = 128 * 1024);
++                                             std::size_t max_g1a_size = 128 * 1024,
++                                             std::string_view research_model = {}, bool factory_exit = false);
+     const SdController* sd() const {
+         return sd_.get();
+     }
+--- a/core/storage.cpp
++++ b/core/storage.cpp
+@@ -28,13 +28,19 @@
+ } // namespace
+ 
+ namespace detail {
+-NativeStorageTransaction open_native_storage(std::span<const u8> image, NorProfile nor) {
++NativeStorageTransaction open_native_storage(std::span<const u8> image, NorProfile nor,
++                                               std::string_view research_model, bool factory_exit) {
+     const auto identity = identify_rom(image);
+-    if (!identity.known_firmware())
++    if (research_model.empty() && !identity.known_firmware())
+         throw Fault("Native storage requires validated CASIOWIN 2.02 or 2.05 firmware");
+-    auto copy = std::make_unique<Machine>(image, false, std::move(nor));
++    auto copy = std::make_unique<Machine>(image, false, std::move(nor),
++                                          research_model.empty() ? gii_sh4a.id : research_model);
+     copy->enable_usb();
+     copy->run(25'000'000);
++    if (factory_exit) {
++        copy->key("EXIT");
++        copy->run(30'000'000);
++    }
+     check_storage_machine(*copy);
+     const auto booted = copy->flash_image();
+     // Both verified versions may normalize storage metadata at cold boot. On 2.05
+--- a/core/native_storage.hpp
++++ b/core/native_storage.hpp
+@@ -34,7 +34,8 @@
+     std::vector<u8> post_boot;
+     bool live = false;
+ };
+-NativeStorageTransaction open_native_storage(std::span<const u8> image, NorProfile nor = {});
++NativeStorageTransaction open_native_storage(std::span<const u8> image, NorProfile nor = {},
++                                             std::string_view research_model = {}, bool factory_exit = false);
+ NativeStorageTransaction open_live_storage(std::unique_ptr<Machine> copy);
+ void close_native_storage(NativeStorageTransaction& transaction, bool read_only);
+ void validate_storage_import(std::span<const StorageFile> files, std::string_view directory,

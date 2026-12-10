@@ -41,7 +41,9 @@ class PortableResourcesTest(unittest.TestCase):
         variant[pos] ^= 1
         payload, _, count = build_menu_only(bytes(variant))
         self.assertEqual(count, 638)
-        entries = unpack_resource(payload, "menu", count=len(table.entries), identity=table.identity)
+        entries = unpack_resource(
+            payload, "menu", count=len(table.entries), identity=table.identity
+        )
         self.assertEqual(entries[index], bytes(variant[pos : pos + 24]))
         # A changed translated entry must not silently receive a stale translation.
         index = min(menu_ids)

@@ -21,6 +21,9 @@ from casiowin_zh.mini import (
     MINI_LABEL_SITES,
     PREVIEW_INTERVAL_CALLER,
     PREVIEW_SENSOR_CALLER,
+    SH3_INTERVAL_CODE,
+    SH3_INTERVAL_LIMIT,
+    SH3_INTERVAL_UNITS,
     MiniLayout,
     MiniSelection,
     Sh3SensorLabel,
@@ -215,6 +218,31 @@ def discover_sh3_preview(rom: bytes, entry: int) -> tuple[int, bool] | None:
             ):
                 matches.append((pos, flag == 0xBC))
     return matches[0] if len(matches) == 1 else None
+
+
+def discover_sh3_interval(rom: bytes, entry: int) -> tuple[int, int, int] | None:
+    """Verify the preview's buffer and original time-unit selector routine."""
+    preview = discover_sh3_preview(rom, entry)
+    if preview is None:
+        return None
+    start, old = preview
+    caller = start + (0x168 if old else 0x174)
+    formatter = read_literal(rom, start + (0x156 if old else 0x162)) - BASE
+    if (
+        not OS_START <= formatter <= OS_END - 0x70
+        or sha256(rom[formatter : formatter + 0x70])
+        != "140790b09a674083d44247a0eedc482f0ca1812135d78c708377c62ff87e9987"
+        or rom[caller - 10 : caller] != bytes.fromhex("e71066d3e5224e0be437")
+    ):
+        return None
+    for index, (suffix, _, _) in enumerate(SH3_INTERVAL_UNITS):
+        source = read_literal(rom, formatter + 0x2C + 6 * index) - BASE
+        if (
+            not OS_START <= source <= OS_END - len(suffix)
+            or rom[source : source + len(suffix)] != suffix
+        ):
+            return None
+    return BASE + caller, 28 if old else 52, BASE + formatter
 
 
 def discover_sh3_fixed_labels(rom: bytes, entry: int) -> dict[tuple[int, int], tuple[int, int]]:
@@ -456,6 +484,16 @@ def discover_layout(rom: bytes) -> tuple[MiniLayout, dict[int, int]]:
                 sensor_buffer_offset=28,
                 sensor_padded=bool(sensors[0].copy_formatter),
             )
+        interval = discover_sh3_interval(rom, layout.entry)
+        if interval is not None:
+            caller, buffer, formatter = interval
+            layout = replace(
+                layout,
+                interval_caller=caller,
+                interval_buffer_offset=buffer,
+                interval_formatter=formatter,
+                code_limit=SH3_INTERVAL_CODE + SH3_INTERVAL_LIMIT,
+            )
         return layout, callers
     entry = locate(rom, WRAPPER)
     callers = bind_context(rom, load_anchors(SITES))
@@ -606,6 +644,7 @@ class MiniExperiment:
     legacy_context_rules: int = 0
     fixed_mini_labels: int = 0
     preview_sensor_selectors: int = 0
+    preview_interval_units: int = 0
 
 
 def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
@@ -707,4 +746,5 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
         context.legacy_rules,
         len(selection.labels) if mini.sh3 else 0,
         len(selection.sh3_sensors),
+        len(SH3_INTERVAL_UNITS) if mini.sh3 and mini.interval_formatter else 0,
     )

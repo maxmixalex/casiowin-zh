@@ -8,3 +8,7 @@ comes from Fusion Pixel Font (8 px Mono zh-Hans), under SIL OFL 1.1. See
 original development codebase. No emulator is linked by the build tools.
 Original CASIO firmware and locally supplied ROMs are not relicensed or
 redistributed by this project.
+
+The help-scoped `毫` bitmap was extracted from the Fusion Pixel Font
+2026.09.01 8 px monospaced zh-Hans BDF at <https://fontpixel.com/> under the
+same SIL OFL 1.1 license.

@@ -190,6 +190,7 @@ def inspect_firmware(
                 else "catalog",
                 "mini_fixed_labels": mini.fixed_mini_labels,
                 "mini_preview_sensor_selectors": mini.preview_sensor_selectors,
+                "mini_preview_time_units": mini.preview_interval_units,
                 "mini_labels": mini.labels,
                 "help_documents": mini.documents,
                 "help_lines": mini.lines,

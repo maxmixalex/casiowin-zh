@@ -79,7 +79,11 @@ int main(int argc, char** argv) {
         const bool context = site || kind == "context-grid" || kind == "context-ram";
         const bool preview = kind == "mini-preview" || kind == "mini-preview-bad" ||
                              kind == "mini-preview-ram";
-        const bool mini = kind == "mini-grid" || kind == "mini-pixel" ||
+        const bool interval = kind == "mini-interval" || kind == "mini-interval-ram";
+        const bool interval_format = kind == "interval-format";
+        std::array<u8, 24> interval_before{};
+        u32 interval_buffer = 0;
+        const bool mini = interval || kind == "mini-grid" || kind == "mini-pixel" ||
                           kind == "mini-pixel-ram" || preview;
         const bool help = kind == "help-view";
         const bool sensor_name = kind == "sensor-name" || kind == "sensor-copy";
@@ -136,6 +140,20 @@ int main(int argc, char** argv) {
             bus.write(stack + 28, 4, source);
             cpu.r[10] = 1;
             cpu.r[14] = 0;
+        } else if (interval_format) {
+            // The original suffix formatter appends to a caller-provided number.
+            if (argc != 14)
+                throw Fault("interval formatter fixture needs a selector");
+            unsigned len = 0;
+            while (len < 24 && bus.read(source + len, 1)) {
+                bus.write(sensor_out + len, 1, bus.read(source + len, 1));
+                ++len;
+            }
+            if (len == 24)
+                throw Fault("unterminated interval number");
+            bus.write(sensor_out + len, 1, 0);
+            cpu.r[4] = sensor_out;
+            cpu.r[5] = n(13);
         } else if (sensor_name) {
             cpu.r[4] = kind == "sensor-copy" ? source : sensor_out;
             cpu.r[5] = kind == "sensor-copy" ? sensor_out : source;
@@ -146,6 +164,23 @@ int main(int argc, char** argv) {
             cpu.r[5] = cells & 255;
             cpu.r[6] = source;
             cpu.r[7] = mode;
+            if (interval) {
+                if (argc != 14 || (n(13) != 28 && n(13) != 52))
+                    throw Fault("interval fixture needs an audited buffer offset");
+                const u32 buffer = kind == "mini-interval-ram" ? sensor_out : stack + n(13);
+                unsigned len = 0;
+                while (len < 24 && bus.read(source + len, 1)) {
+                    bus.write(buffer + len, 1, bus.read(source + len, 1));
+                    ++len;
+                }
+                if (len == 24)
+                    throw Fault("unterminated interval text");
+                bus.write(buffer + len, 1, 0);
+                cpu.r[6] = buffer;
+                interval_buffer = buffer;
+                std::copy_n(bus.ram.begin() + buffer - ram_base, interval_before.size(),
+                            interval_before.begin());
+            }
             if (preview || kind == "mini-pixel-ram") {
                 const u32 buffer = preview ? stack + (kind == "mini-preview-ram" ? 40 : 28)
                                            : sensor_out;
@@ -210,13 +245,16 @@ int main(int argc, char** argv) {
             throw Fault("native call instruction not reached");
         if (cpu.pc != stop || cpu.exceptions || cpu.illegal || cpu.r[15] != stack)
             throw Fault("return or CPU state mismatch");
-        if (kind == "grid" || kind == "raw" || context || mini || sensor_name) {
+        if (kind == "grid" || kind == "raw" || context || mini || sensor_name || interval_format) {
             for (int i = 8; i <= 14; ++i)
                 if (cpu.r[i] != saved[unsigned(i - 8)])
                     throw Fault("callee register clobbered");
         }
+        if (interval && !std::equal(interval_before.begin(), interval_before.end(),
+                                     bus.ram.begin() + interval_buffer - ram_base))
+            throw Fault("interval source buffer modified");
         std::ofstream out(argv[12], std::ios::binary);
-        if (sensor_name) {
+        if (sensor_name || interval_format) {
             out.write(reinterpret_cast<const char*>(bus.ram.data() + sensor_out - ram_base), 64);
             for (int shift = 24; shift >= 0; shift -= 8)
                 out.put(char(cpu.r[0] >> shift));

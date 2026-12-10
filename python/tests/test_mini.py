@@ -140,7 +140,7 @@ class MiniTest(unittest.TestCase):
     def test_help_only_glyphs_rejected_in_body(self) -> None:
         glyphs = load_glyphs()
         extra = [char for char, glyph in glyphs.items() if glyph.scope == "help"]
-        self.assertEqual(len(extra), 101)
+        self.assertEqual(len(extra), 102)
         for char in extra:
             with self.assertRaisesRegex(ValueError, "eligible text glyph"):
                 encode_text(char, glyphs, context=True)

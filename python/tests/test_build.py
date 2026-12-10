@@ -120,7 +120,7 @@ class BuildTest(unittest.TestCase):
             sum(g.code is not None and g.scope != "help" for g in glyphs.values()), 464
         )
         self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 280)
-        self.assertEqual(sum(g.scope == "help" for g in glyphs.values()), 101)
+        self.assertEqual(sum(g.scope == "help" for g in glyphs.values()), 102)
 
     def test_context_tables(self) -> None:
         rules = load_context()

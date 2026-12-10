@@ -68,6 +68,18 @@ HELP_OFFSETS = frozenset(
 PREVIEW_SENSOR_CALLER = 0x800CE898
 PREVIEW_INTERVAL_CALLER = 0x800CE900
 PREVIEW_INTERVAL_UNITS = ((b"sec\0", "秒"), (b"min\0", "分钟"), (b"\xe6Ksec\0", "微秒"))
+# Native SH3 suffix selectors 1..6, original Mini pixel advances. The
+# other selectors (time and Hz) are intentionally retained as stock text.
+SH3_INTERVAL_UNITS = (
+    (b"\xe6Ksec\0", "微秒", 17),
+    (b"msec\0", "毫秒", 18),
+    (b"sec\0", "秒", 12),
+    (b"min\0", "分钟", 13),
+    (b"hr\0", "小时", 9),
+    (b"d\0", "天", 4),
+)
+SH3_INTERVAL_CODE = 0x400
+SH3_INTERVAL_LIMIT = 0x400
 PREVIEW_SENSOR_OFFSETS = {
     0: 0x1DD234,
     2: 0x1F56A0,
@@ -211,6 +223,8 @@ class MiniLayout:
     code_limit: int = MINI_LIMIT
     sh3: bool = False
     sensor_padded: bool = False
+    interval_buffer_offset: int = 0
+    interval_formatter: int = 0
 
 
 DEFAULT_MINI_LAYOUT = MiniLayout()
@@ -281,6 +295,7 @@ def sh3_help_renderer(
     *,
     layout: MiniLayout,
     native: NativeLayout,
+    interval_rows: tuple[tuple[bytes, int, bytes, int, int], ...] = (),
 ) -> bytes:
     """Render the audited SH3 viewer's original source line and row state.
 
@@ -448,6 +463,24 @@ def sh3_help_renderer(
     label("fixed_labels")
     # R1 still points at the validated trailer; R2 is native PR and R3
     # the active resource. Static labels must retain the original ROM pointer.
+    if interval_rows:
+        literal(0, layout.interval_caller)
+        emit(0x3200)
+        branch("bf", "ordinary_labels")
+        emit(0xE037)
+        emit(0x3040)
+        branch("bf", "ordinary_labels")
+        emit(0xE022)
+        emit(0x3050)
+        branch("bf", "ordinary_labels")
+        emit(0x60F3)
+        emit(0x7000 | (12 + layout.interval_buffer_offset))
+        emit(0x3060)
+        branch("bf", "ordinary_labels")
+        literal(0, BASE + layout.code + SH3_INTERVAL_CODE)
+        emit(0x402B)
+        emit(0x0009)
+        label("ordinary_labels")
     emit(0x7108)
     if layout.sensor_caller:
         literal(0, layout.sensor_caller)
@@ -633,8 +666,177 @@ def sh3_help_renderer(
         branch("bra", "fallback")
         emit(0x0009)
     code = a.finish()
-    if len(code) > layout.code_limit:
+    if len(code) > SH3_INTERVAL_CODE:
         raise ValueError("SH3 help renderer exceeds its code slot")
+    if interval_rows:
+        helper = sh3_interval_renderer(
+            interval_rows, layout=layout, native=native, fallback=a.labels["fallback"]
+        )
+        code = code.ljust(SH3_INTERVAL_CODE, b"\xff") + helper
+    if len(code) > layout.code_limit:
+        raise ValueError("SH3 Mini renderer exceeds its code slot")
+    return code
+
+
+def sh3_interval_renderer(
+    rows: tuple[tuple[bytes, int, bytes, int, int], ...],
+    *,
+    layout: MiniLayout,
+    native: NativeLayout,
+    fallback: int,
+) -> bytes:
+    """Draw stock digits first; replace only the exact native time suffix.
+
+    The caller, mode, coordinates, active trailer and exact stack-buffer
+    identity were checked by the Mini dispatcher. Never modify that buffer.
+    The native return is preserved, and a changed stock advance falls back
+    after the original render, before any pixel replacement.
+    """
+    a = Assembler(BASE + layout.code + SH3_INTERVAL_CODE)
+    emit, literal, branch, label = a.op, a.lit, a.branch, a.label
+    for n in range(8, 15):
+        emit(0x2F06 | n << 4)
+    emit(0x4F22)
+    branch("bra", "scan_start")
+    emit(0x0009)
+    label("miss")
+    emit(0x4F26)
+    for n in reversed(range(8, 15)):
+        emit(0x60F6 | n << 8)
+    literal(0, fallback)
+    emit(0x402B)
+    emit(0x0009)
+    label("scan_start")
+    emit(0x6863)  # source scan pointer
+    emit(0xE900)  # numeric length
+    emit(0xEA00)  # one decimal point at most
+    emit(0xEB00)  # last character was a digit
+    label("scan")
+    emit(0x6080)
+    emit(0x600C)
+    emit(0x6103)
+    emit(0x70D0)
+    emit(0xE209)
+    emit(0x3026)
+    branch("bf", "digit")
+    emit(0x6013)
+    emit(0x882E)
+    branch("bf", "suffix")
+    emit(0x2BB8)
+    branch("bt", "miss")
+    emit(0x2AA8)
+    branch("bf", "miss")
+    emit(0xEA01)
+    emit(0xEB00)
+    branch("bra", "more")
+    emit(0x0009)
+    label("digit")
+    emit(0xEB01)
+    label("more")
+    emit(0x7801)
+    emit(0x7901)
+    emit(0xE007)
+    emit(0x3906)
+    branch("bt", "miss")
+    branch("bra", "scan")
+    emit(0x0009)
+    label("suffix")
+    emit(0x2BB8)
+    branch("bt", "miss")
+    for index, (suffix, offset, encoded, stock_width, width) in enumerate(rows):
+        next_row = f"unit_next_{index}"
+        emit(0x6183)
+        for byte in suffix:
+            emit(0x6014)
+            emit(0x8800 | byte)
+            branch("bf", next_row)
+        literal(10, native.active)
+        emit(0x6AA2)
+        literal(0, offset)
+        emit(0x3A0C)
+        emit(0x61A3)
+        for byte in encoded:
+            emit(0x6014)
+            emit(0x8800 | byte)
+            branch("bf", next_row)
+        emit(0xEB00 | stock_width)
+        emit(0xED00 | width)
+        branch("bra", "matched")
+        emit(0x0009)
+        label(next_row)
+    branch("bra", "miss")
+    emit(0x0009)
+    label("matched")
+    emit(0x4908)  # every audited native digit and decimal point advances 4px
+    emit(0x7937)  # x=55
+    # Draw the full original Mini string with its original arguments and
+    # stack ABI. The local stub never re-enters the localization dispatcher.
+    literal(0, BASE + layout.entry + 22)
+    emit(0x4F22)
+    emit(0x6373)
+    emit(0x7FFC)
+    emit(0x2F72)
+    emit(0x2F76)
+    emit(0x400B)
+    emit(0xE7FF)
+    emit(0x7F08)
+    emit(0x4F26)
+    emit(0x6C03)  # original return
+    emit(0x6093)
+    emit(0x30BC)
+    emit(0x30C0)
+    branch("bf", "done")
+    emit(0x6893)
+    emit(0x38DC)  # end of translated suffix
+    literal(0, 128)
+    emit(0x3806)
+    branch("bt", "done")
+    emit(0x38C2)
+    branch("bt", "paint")
+    # Clear the old suffix's trailing columns that the shorter Chinese
+    # label won't overwrite. Limit changes to the stock seven scanlines.
+    label("clear_col")
+    emit(0x6183)
+    emit(0x4109)
+    emit(0x4101)
+    literal(3, native.vram + 33 * 16)
+    emit(0x313C)
+    emit(0x6083)
+    emit(0xC907)
+    emit(0x600B)
+    emit(0xE280)
+    emit(0x622C)
+    emit(0x420D)
+    emit(0x6227)
+    emit(0xE307)
+    label("clear_row")
+    emit(0x6010)
+    emit(0x2029)
+    emit(0x2100)
+    emit(0x7110)
+    emit(0x4310)
+    branch("bf", "clear_row")
+    emit(0x7801)
+    emit(0x38C2)
+    branch("bf", "clear_col")
+    label("paint")
+    emit(0x6493)
+    emit(0xE521)
+    emit(0x66A3)
+    literal(0, native.print_entry)
+    emit(0x400B)
+    emit(0xE700)
+    label("done")
+    emit(0x60C3)
+    emit(0x4F26)
+    for n in reversed(range(8, 15)):
+        emit(0x60F6 | n << 8)
+    emit(0x7F0C)
+    emit(0x000B)
+    emit(0x0009)
+    code = a.finish()
+    if len(code) > SH3_INTERVAL_LIMIT:
+        raise ValueError("SH3 interval renderer exceeds its code slot")
     return code
 
 
@@ -1166,6 +1368,20 @@ def compile_mini(
         intern(PREVIEW_INTERVAL_UNITS[1][1]),
         intern(PREVIEW_INTERVAL_UNITS[2][1]),
     )
+    interval_pool = (
+        tuple(
+            (
+                suffix,
+                intern(text),
+                encode_text(text, glyphs, context=True, help_text=True),
+                stock_width,
+                text_width(text),
+            )
+            for suffix, text, stock_width in SH3_INTERVAL_UNITS
+        )
+        if layout.sh3 and layout.interval_caller and layout.interval_formatter
+        else ()
+    )
     padding = bytes((-native_table_len) % 4)
     trailer_base = native_table_len + len(padding)
     group_base = trailer_base + 8 + len(label_table)
@@ -1196,6 +1412,10 @@ def compile_mini(
             len(line_table),
             layout=layout,
             native=native_layout,
+            interval_rows=tuple(
+                (suffix, text_base + offset, encoded, stock_width, width)
+                for suffix, offset, encoded, stock_width, width in interval_pool
+            ),
         )
     else:
         code = mini_renderer(

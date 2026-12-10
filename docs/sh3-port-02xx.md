@@ -177,3 +177,39 @@ E-CON UI or native key dispatcher. No firmware or simulator source is shipped.
 `firmware_matrix --compile-mini` reports `fixed-and-preview` for the SH3
 label scope and separates fixed label and sensor selector counts. This is
 not a claim of full SH4A catalog parity or of physical installation support.
+
+## Dynamic preview time units
+
+The native SH3 E-CON interval suffix routine has six time selectors: microseconds,
+milliseconds, seconds, minutes, hours and days. Its early and later preview call
+frames use SP+28 and SP+52 respectively. Discovery verifies the native routine,
+suffix literal contents and draw-call setup independently of the sensor port.
+The optional hook requires the original caller, coordinates, mode and exact
+stack buffer, an unsigned decimal of one to seven characters, an exact stock
+suffix and verified translated resource bytes. It first executes stock Mini,
+checks the actual return against the audited advances, and then replaces only
+the unit pixels, clearing residual columns where needed. The number, source
+buffer and original return remain unchanged. `Hz`, `time`, custom strings and
+nonmatching routes remain native. The additional `毫` glyph is help-scoped.
+
+All eight acquired SH3 builds now report six preview time units in addition to
+11 fixed labels, 59 sensor selectors, 14 documents and 354 help lines. The
+interval fixture executes the actual stock suffix formatter on seeded numeric
+strings and the native Mini path on seeded preview call frames: 624 positive
+cases, 624 formatter runs, 2,968 CPU executions, 66,560 glyph pixel checks,
+40,320 numerical pixel checks, 5,039,424 outside-field comparisons, 5,096
+cleared residual pixels and 184 negative cases. English drawing, native return,
+source buffers and exact inverse reconstruction all passed. This does not test
+BCD conversion or replay the complete application. The previous help and
+sensor fixtures pass again across all eight builds. Three SH4A samples retain
+identical complete image and language SHA-256 values. The optional SH3 test
+also checks that a changed formatter disables the unit hook independently.
+
+    PYTHONPATH=python/src python tools/sh3-interval-integration.py --harness /tmp/sh3-render local.bin
+
+`firmware_matrix --compile-mini` reports `mini_preview_time_units` independently.
+Three pairs of native LOWER/UPPER drawing calls have been located in each of
+these SH3 samples, but the integral-bound hook is not implemented or qualified
+at this checkpoint. Other dynamic context, whole-machine boot/import and
+physical Flash qualification remain open. No scope expansion or emulator
+source changes.

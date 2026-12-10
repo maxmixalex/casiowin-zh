@@ -6,7 +6,13 @@ from dataclasses import replace
 
 from casiowin_zh.build import OS_START, ROM_SIZE
 from casiowin_zh.catalog import load_pixel_labels
-from casiowin_zh.portable_pixel import FIRST, PRINT_PREFIX, SECOND, select_pixel_labels, verified_call
+from casiowin_zh.portable_pixel import (
+    FIRST,
+    PRINT_PREFIX,
+    SECOND,
+    select_pixel_labels,
+    verified_call,
+)
 from casiowin_zh.portable_renderer import NativeABI, literal_address
 from casiowin_zh.renderer import BASE
 

@@ -34,9 +34,7 @@ def check_frames(work: Path) -> int:
         for source in labels:
             rule = rules[source]
             x, y = rule.draw_x, rule.y
-            inverse = (name == "solver-input" and y == 0) or (
-                name == "solver-selected" and y == 16
-            )
+            inverse = (name == "solver-input" and y == 0) or (name == "solver-selected" and y == 16)
             for dx in range(rule.x, rule.x + 6 * (len(source) - 1)):
                 for dy in range(y, y + 8):
                     mask.add((dx, dy))

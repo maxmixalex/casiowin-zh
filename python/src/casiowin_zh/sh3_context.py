@@ -1357,6 +1357,43 @@ def bind_stat_context(
                 if tail != b"\x02" and (not tail.endswith(b"\0") or tail[:-1] not in type_names):
                     continue
             groups[family].append(rule)
+    # SSHT graph setup shares the exact STAT graph row sites and SP+0x44
+    # source. Verify its shorter native labels. Reuse exact shared enum
+    # translations before the prefix-only rule; preserve arbitrary cell data.
+    for prefix, families, source_caller, values in (
+        (
+            b"Graph Type:",
+            ("type",),
+            0x80187FA4,
+            (
+                b"Scatter",
+                b"xyLine",
+                b"NPPlot",
+                b"Pie",
+                b"Hist",
+                b"MedBox",
+                b"Bar",
+                b"N-Dist",
+                b"Broken",
+            ),
+        ),
+        (b"XCellRange:", ("x",), 0x8018809A, ()),
+        (b"YCellRange:", ("y",), 0x8018820A, ()),
+        (b"Frequency :", ("y", "frequency"), 0x8018833E, ()),
+        (b"Mark Type :", ("y", "mark"), 0x801883C6, ()),
+        (b"Outliers  :", ("frequency",), 0x8018833E, (b"Off", b"On")),
+    ):
+        locate(rom, prefix + b"\0")
+        for suffix in (*[v + b"\0" for v in values], b"\x02"):
+            known = [
+                rule
+                for rule in catalog
+                if rule.caller == source_caller and rule.pattern == prefix + suffix
+            ]
+            if len(known) != 1 or known[0].end != 10 or known[0].start != 0:
+                raise ValueError("Missing shared spreadsheet graph label")
+            for family in families:
+                groups[family].append(known[0])
     # An exact enum translation must take priority over the label-only fallback.
     groups["type"].sort(key=lambda rule: rule.pattern.endswith(b"\x02"))
     groups.update(bind_inference_rules(rom, abi, locale))

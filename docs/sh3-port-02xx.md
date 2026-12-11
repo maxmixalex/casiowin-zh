@@ -832,3 +832,38 @@ unchanged, as are all nine same-input SH4A images. Slim G1L stays at
 Cell jumping, actual list-file/matrix/vector transfers and graph analysis
 remain to be qualified. No physical installation, emulator source changes
 or expansion of hardware installer admission.
+
+### Native spreadsheet navigation and graph configuration
+
+The original SSHT graph setup reuses the existing guarded STAT sites. Add
+38 bound rules for the shorter cell-range and graph option labels, including
+nine exact graph-type values and Outliers On/Off. Exact options take priority
+over either prefix fallback; unknown options retain the native value. The
+STAT binder now contains 302 rules at 48 sites. Four additional rules at four
+math sites cover the native Go to Cell title and the sheet deletion dialog
+using separately verified earlier/later instruction frames, message IDs,
+source stack offsets and original destination addresses. The math binder has
+89 or 95 rules at 40 sites. Total SH3 bindings are 944 or 953. No locale data
+or language resources change.
+
+All eight SH3 archives passed the native sheet navigation integration:
+jump to B3 and write 7; create a sheet, write 2, cancel deletion, reopen
+and read 2, then confirm deletion; configure Scatter and xyLine; and store
+and recall 5 via matrix A and list-file memory into a fresh A2. The 02.04
+archive also exposes the original VCT menu and completes a vector A round
+trip; other samples do not expose that menu. In total 329 LCD checkpoints,
+1,815,104 outside-field pixel checks, English fallback, identical final
+storage and unchanged boot/OS passed. The original file-list header differs
+between revisions; the deletion result assertion verifies the exact file
+rows separately while the header is still checked for translation and
+English restoration. The native renderer fixture passed 1,088 positive
+and 2,288 rejection cases (7,840 CPU executions). All 17 available samples
+compose and invert exactly, resources stay byte-identical and nine same-input
+SH4A images are unchanged. Slim G1L remains 65,130 bytes. The other 13
+previously extracted updater samples were not rebuilt in this increment.
+No physical installation or emulator source change. Secondary graph settings
+(e.g. pie/bar-specific rows), deletion of all sheets, and graph analysis
+remain separate qualification work.
+
+    PYTHONPATH=python/src python tools/sh3-app-context-integration.py --sheet-navigation-only --harness /tmp/sh3-render local.bin
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_sheet_navigation_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental

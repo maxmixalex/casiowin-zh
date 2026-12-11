@@ -26,7 +26,9 @@ from casiowin_zh.sh3_context import (
 )
 from casiowin_zh.sh3_finance import bind_finance_context
 from casiowin_zh.sh3_link import bind_link_context, bind_memory_context
-from casiowin_zh.sh3_math import SHEET_TRANSFER, SHEET_TRANSFER_LATE, bind_math_context
+from casiowin_zh.sh3_math import (
+    SHEET_DELETE, SHEET_GOTO, SHEET_GOTO_LATE, SHEET_TRANSFER, SHEET_TRANSFER_LATE, bind_math_context,
+)
 from casiowin_zh.sh3_program import bind_program_context
 
 
@@ -35,7 +37,8 @@ def pixel(frame: bytes, x: int, y: int) -> bool:
 
 
 def verify(
-    path: Path, harness: Path, math_only: bool = False, transfer_only: bool = False
+    path: Path, harness: Path, math_only: bool = False, transfer_only: bool = False,
+    navigation_only: bool = False,
 ) -> dict[str, object]:
     raw = path.read_bytes()
     rom = raw.ljust(ROM_SIZE, b"\xff")
@@ -63,6 +66,19 @@ def verify(
         if len(callers) != 8 or len(rules) not in (32, 38):
             raise ValueError("Missing spreadsheet transfer sites")
         selected_guards = [g for g in selected_guards if g.caller in callers]
+    if navigation_only:
+        jump = SHEET_GOTO if rom.count(SHEET_GOTO) == 1 else SHEET_GOTO_LATE
+        jump_caller = BASE + locate(rom, jump) + 0x28
+        delete_caller = BASE + locate(rom, SHEET_DELETE) + 0x28
+        dialog_callers = {jump_caller, delete_caller, delete_caller + 0x20, delete_caller + 0x30}
+        graph_rules = [r for r in stat if r.pattern.startswith((b"Graph Type:", b"XCellRange:",
+                            b"YCellRange:", b"Frequency :", b"Mark Type :", b"Outliers  :"))]
+        rules = [r for r in math if r.caller in dialog_callers] + graph_rules
+        callers = {r.caller for r in rules}
+        if len(rules) != 42:
+            raise ValueError("Missing spreadsheet navigation rules")
+        selected_guards = [g for g in (*math_guards, *stat_guards) if g.caller in callers]
+    columns = {r.caller: r.x for r in rules}
     guards = {g.caller: 0 if g.source == STAT_STACK_BASE else g.source for g in selected_guards}
     table = english_table(discover_tables(rom), "message")
     glyphs = load_glyphs(supplement=LOCALE / "glyphs-sh3.json")
@@ -90,7 +106,15 @@ def verify(
         for r in rules:
             if not r.pattern.endswith(b"\x02"):
                 continue
-            if b" Func " in r.pattern:
+            if r.pattern.startswith(b"Graph Type:"):
+                suffixes = (b"Sinusoidal\0", b"Exp\0", b"Unknown\0")
+            elif r.pattern.startswith((b"XCellRange:", b"YCellRange:")):
+                suffixes = (b"A1:A5\0", b"B1:B3\0", b"C12\0")
+            elif r.pattern.startswith(b"Mark Type :"):
+                suffixes = (b"\xe5\xa5\0", b"\xe5\xa6\0", b"\xe5\xa7\0")
+            elif r.pattern.startswith(b"Outliers  :"):
+                suffixes = (b"Unknown\0",)
+            elif b" Func " in r.pattern:
                 suffixes = (b"Y=\0", b"r=\0", b"Param\0")
             elif r.pattern.startswith(b"Table Setting"):
                 suffixes = (b"n\0", b"n+1\0", b"n+2\0")
@@ -152,7 +176,7 @@ def verify(
                         abi.vram,
                         pointers[s],
                         int(bool(bound)) + (10 if reverse else 0),
-                        bound,
+                        bound | (columns[caller] << 8),
                     ),
                 ),
                 str(work / "frame.bin"),
@@ -201,6 +225,12 @@ def verify(
                         b"Mat Name  :",
                         b"Vct Name  :",
                         b" Formula  :",
+                        b"Graph Type:",
+                        b"XCellRange:",
+                        b"YCellRange:",
+                        b"Frequency :",
+                        b"Mark Type :",
+                        b"Outliers  :",
                     )
                 )
             )
@@ -297,6 +327,7 @@ if __name__ == "__main__":
     parser.add_argument("--harness", type=Path, required=True)
     parser.add_argument("--math-only", action="store_true")
     parser.add_argument("--sheet-transfer-only", action="store_true")
+    parser.add_argument("--sheet-navigation-only", action="store_true")
     parser.add_argument("rom", type=Path, nargs="+")
     args = parser.parse_args()
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -304,8 +335,9 @@ if __name__ == "__main__":
             lambda p: verify(
                 p,
                 args.harness.resolve(),
-                args.math_only or args.sheet_transfer_only,
+                args.math_only or args.sheet_transfer_only or args.sheet_navigation_only,
                 args.sheet_transfer_only,
+                args.sheet_navigation_only,
             ),
             args.rom,
         ):

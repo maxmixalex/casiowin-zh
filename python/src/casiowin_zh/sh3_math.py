@@ -174,6 +174,22 @@ SHEET_TRANSFER_TITLES = (
 )
 
 
+# Native jump dialog: early and late builds differ only in literal-pool
+# displacements; the original 0x64 buffer and Locate/Grid calls are common.
+SHEET_GOTO = bytes.fromhex(
+    "d339430b81fed238420be403e503dd374d0b645365f39462d336430b7564d235e51364f3420b7464"
+    "e5044d0be403945765f3d32f430b7530e513d22e64f3420b7430e5054d0be408d42cd32c430b0009eb006df37d2862d3"
+)
+SHEET_GOTO_LATE = bytes.fromhex(
+    "d33b430b81fed23a420be403e503dd394d0b645365f39463d338430b7564d237e51364f3420b7464"
+    "e5044d0be403945865f3d331430b7530e513d23064f3420b7430e5054d0be408d42ed32e430b0009eb006df37d2862d3"
+)
+SHEET_DELETE = bytes.fromhex(
+    "7fc41f41430be405d23a420be404dc39e5024c0be401db386df3de387d0894604e0b65d34b0b6403"
+    "e5034c0be40194594e0b65d34b0b6403e5044c0be40165d34e0be4024b0b6403e5054c0be40165d34e0be4034b0b6403"
+)
+
+
 def bind_math_context(
     rom: bytes, abi: NativeABI, locale: Path = LOCALE
 ) -> tuple[list[ContextRule], list[ContextGuard]]:
@@ -527,6 +543,43 @@ def bind_math_context(
     ):
         use(transfer_title + call, buffer, shared, b"1st Cell  :\x02")
         use(transfer_title + call, buffer, 0x801B9BE4, b"Cell Range:\x02")
+
+    # Jump title and file deletion confirmation use their own verified
+    # native buffers. Cell: is already handled by bind_fixed_context; do
+    # not register a second hook for the same fixed ROM source.
+    jump = SHEET_GOTO if rom.count(SHEET_GOTO) == 1 else SHEET_GOTO_LATE
+    base = locate(rom, jump) + 0x28
+    targets(
+        base,
+        (
+            (-0x1A, locate_grid),
+            (-0x10, getter),
+            (-0xA, grid),
+            (0xA, getter),
+            (0x12, grid),
+            (0x22, grid - 0x5C),
+        ),
+    )
+    check_word(rom, base - 0x12, 0x275)
+    check_word(rom, base + 6, 0x276)
+    cell = read_literal(rom, base + 0x20) - BASE
+    if rom[cell : cell + 6] != b"Cell:\0":
+        raise ValueError("Unverified SH3 jump cell label")
+    message(base, 0, 0x64, -0x12, 0x275, 0x8017B922)
+
+    base = locate(rom, SHEET_DELETE) + 0x28
+    targets(base, ((-0x1A, locate_grid), (-0x12, grid - 0x5C), (-0xE, getter)))
+    check_word(rom, base - 0xA, 0x272)
+    check_word(rom, base + 6, 0x273)
+    for call, mid, shared in (
+        (0, 0x272, 0x801B7AA8),
+        (0x20, 2, 0x801B7AC8),
+        (0x30, 3, 0x801B7AD8),
+    ):
+        original = messages[mid]
+        if original is None:
+            raise ValueError("Missing SH3 sheet deletion message")
+        use(base + call, 8, shared, original)
 
     validate_rows(rules, locale)
     return rules, list(guards.values())

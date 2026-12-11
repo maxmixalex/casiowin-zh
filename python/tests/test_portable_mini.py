@@ -45,6 +45,7 @@ from casiowin_zh.sh3_context import (
     RESULT_TITLE,
     SETUP_FRAME,
     SETUP_TAIL,
+    SHEET_STAT_TABLE,
     STAT_CALLS,
     STAT_FRAMES,
     bind_dialog_rows,
@@ -90,6 +91,8 @@ from casiowin_zh.sh3_math import (
     RECUR_SETTINGS,
     SHEET_LIST,
     SHEET_NAME,
+    SHEET_SEQUENCE,
+    SHEET_SEQUENCE_LATE,
     TABLE_TITLE,
     VIEW_ROW_FRAME,
     VIEW_TITLE,
@@ -243,9 +246,9 @@ class PortableMiniTest(unittest.TestCase):
         self.assertIn(len({row.rule.caller for row in errors}), (7, 8))
         self.assertEqual(combined["error_context_rules"], len(errors))
         stat_rules, stat_guards = bind_stat_context(rom, result.render.abi)
-        self.assertEqual((len(stat_rules), len(stat_guards)), (254, 48))
+        self.assertEqual((len(stat_rules), len(stat_guards)), (264, 48))
         self.assertEqual(combined["stat_context_sites"], 48)
-        self.assertEqual(combined["stat_context_rules"], 254)
+        self.assertEqual(combined["stat_context_rules"], 264)
         self.assertEqual(combined["link_context_sites"], 3)
         self.assertEqual(combined["link_context_rules"], 37)
         self.assertEqual(combined["memory_context_sites"], 13)
@@ -254,11 +257,11 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["finance_context_rules"], 94)
         self.assertEqual(combined["program_context_sites"], 10)
         self.assertEqual(combined["program_context_rules"], 10)
-        self.assertEqual(combined["math_context_sites"], 25)
-        self.assertEqual(combined["math_context_rules"], 40)
-        self.assertEqual(combined["bound_context_rules"], 791 + len(errors))
+        self.assertEqual(combined["math_context_sites"], 28)
+        self.assertEqual(combined["math_context_rules"], 53)
+        self.assertEqual(combined["bound_context_rules"], 814 + len(errors))
         math_rules, math_guards = bind_math_context(rom, result.render.abi)
-        self.assertEqual((len(math_rules), len(math_guards)), (40, 25))
+        self.assertEqual((len(math_rules), len(math_guards)), (53, 28))
         abi = result.render.abi
         finance_rules, finance_guards = bind_finance_context(rom, abi)
         self.assertEqual((len(finance_rules), len(finance_guards)), (94, 34))
@@ -299,6 +302,11 @@ class PortableMiniTest(unittest.TestCase):
             (bind_math_context, RECUR_SETTINGS, 6),
             (bind_math_context, SHEET_NAME, 0xC),
             (bind_math_context, SHEET_LIST, 0xC),
+            (
+                bind_math_context,
+                SHEET_SEQUENCE if rom.count(SHEET_SEQUENCE) == 1 else SHEET_SEQUENCE_LATE,
+                0x26,
+            ),
         ):
             damaged = bytearray(rom)
             damaged[literal_address(rom, locate(rom, app_frame) + literal) + 3] ^= 2
@@ -308,6 +316,10 @@ class PortableMiniTest(unittest.TestCase):
         damaged[locate(rom, MEMORY_FREE_TAIL)] ^= 1
         with self.assertRaises(ValueError):
             bind_memory_context(bytes(damaged), abi)
+        damaged = bytearray(rom)
+        damaged[locate(rom, SHEET_STAT_TABLE)] ^= 1
+        with self.assertRaises(ValueError):
+            bind_stat_context(bytes(damaged), abi)
         stat = discover_stat_sites(rom, result.render.abi)
         self.assertEqual(
             {site.buffer for site in stat}, {0, 4, 0x18, 0x3C, 0x44, 0x50, 0x64, 0x68, 0x98}

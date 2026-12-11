@@ -1259,6 +1259,26 @@ def discover_stat_sites(rom: bytes, abi: NativeABI) -> list[StatSite]:
     return [*sites, *inference_sites(rom, abi), *result_sites(rom, abi)]
 
 
+SHEET_STAT_PREFIXES = (
+    b"1Var XCell:",
+    b"1Var Freq :",
+    b"2Var XCell:",
+    b"2Var YCell:",
+    b"2Var Freq :",
+)
+SHEET_STAT_TABLE = (
+    b"1Var XCell:\0"
+    + b"1Var Freq   :\0\0\0"
+    + b"1Var Freq :\0"
+    + b"2Var XList  :List\0\0\0"
+    + b"2Var XCell:\0"
+    + b"2Var YList  :List\0\0\0"
+    + b"2Var YCell:\0"
+    + b"2Var Freq   :\0\0\0"
+    + b"2Var Freq :\0"
+)
+
+
 def bind_stat_context(
     rom: bytes, abi: NativeABI, locale: Path = LOCALE
 ) -> tuple[list[ContextRule], list[ContextGuard]]:
@@ -1308,6 +1328,19 @@ def bind_stat_context(
                     raise ValueError("Conflicting STAT field translation")
                 seen[rule.pattern] = replace(rule, caller=0)
         groups[family] = sorted(seen.values(), key=lambda rule: rule.pattern.endswith(b"\x02"))
+    # SSHT uses the exact same native CALC setup row calls and SP+0x64
+    # buffer as STAT lists. Keep one guard per site, and admit the five
+    # additional, exact native cell-range prefixes from the shared catalog.
+    locate(rom, SHEET_STAT_TABLE)
+    for prefix in SHEET_STAT_PREFIXES:
+        known = [
+            rule
+            for rule in catalog
+            if rule.caller == 0x80189CB2 and rule.pattern == prefix + b"\x02"
+        ]
+        if len(known) != 1:
+            raise ValueError("Missing reviewed spreadsheet statistics label")
+        groups["calc"].append(known[0])
     for family, source_caller in (
         ("title", 0x80187F12),
         ("type", 0x80187FA4),
@@ -1341,7 +1374,22 @@ def bind_stat_context(
 MEMORY_HEADER_SOURCE = 2  # the shared native header function has two audited stack layouts
 MEMORY_HEADER_OFFSETS = (0x48, 0x64)
 APP_BUFFERS = (8, 0xC, 0x20, 0x24, 0x74, 0x8C, 0xB8, 0xDC)
-MATH_BUFFERS = (0x14, 0x18, 0x30, 0x40, 0x4C, 0x50, 0x68, 0x70, 0x78, 0xB4, 0xBC, 0x1EC, 0x218)
+MATH_BUFFERS = (
+    0x14,
+    0x18,
+    0x30,
+    0x40,
+    0x4C,
+    0x50,
+    0x68,
+    0x70,
+    0x78,
+    0xB4,
+    0xBC,
+    0x140,
+    0x1EC,
+    0x218,
+)
 
 FINANCE_BUFFERS = (
     0x8C,

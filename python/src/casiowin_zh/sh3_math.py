@@ -109,6 +109,28 @@ SHEET_NAME = bytes.fromhex(
 SHEET_LIST = bytes.fromhex("d230e501420b645395479447d32e430b35fce5159441d92d490b34fc")
 
 
+# Two compiler layouts of the original Sequence form. The buffers and
+# getter/Locate/Grid ABI are identical; late builds put the normal branch
+# beyond the local literal pool.
+SHEET_SEQUENCE = bytes.fromhex(
+    "2fe62fd62fc62fb62fa62f962f864f2290593f0c2f421f511f62e501d92d490b645365f39450d32c430b750cd22be51564f3420b740c"
+    "e806db296cf39e45ed017c403efcbf5564d3d2266503420b64e360d38806890d66c355f2be8964d34b0b64e365e3d22064c3350c420be615a00800094b0b64e36a03d31c650335ec430b54f165d37501490be40162f232d08b05d217e515420b64e3"
+    "a0040009d20fe515420b64e37d013d878bcc910f3f1c4f26"
+)
+SHEET_SEQUENCE_LATE = bytes.fromhex(
+    "2fe62fd62fc62fb62fa62f962f864f229048d9273f0c2f421f511f62e501490b6453944065f3d323430b750ce515d22264f3420b740c"
+    "db216cf39e35ed01e8067c403efcbf5664d36503d21d420b64e360d38806890d55f266c3be7064d34b0b64e3d21865e3350c64c3420be615a00800094b0b64e3d3146a03650335ec430b54f165d37501490be40162f232d08b20e515d20e420b64e3a01f0009"
+)
+SHEET_SEQUENCE_PREFIXES = (
+    b" Expr   :",
+    b" Var    :",
+    b" Start  :",
+    b" End    :",
+    b" Incre  :",
+    b"1st Cell:",
+)
+
+
 def bind_math_context(
     rom: bytes, abi: NativeABI, locale: Path = LOCALE
 ) -> tuple[list[ContextRule], list[ContextGuard]]:
@@ -317,6 +339,31 @@ def bind_math_context(
         if original not in (canonical, legacy):
             raise ValueError("Unverified SH3 spreadsheet message")
         use(base + call, buffer, shared, canonical, original=original)
+
+    # The Sequence entry form uses the original six labels and a dedicated
+    # 0x140-byte frame-relative source. Never repaint the editable expression,
+    # variable, start/end/increment value or target cell.
+    locate(rom, b"".join(label.ljust(12, b"\0") for label in SHEET_SEQUENCE_PREFIXES))
+    late = rom.count(SHEET_SEQUENCE) != 1
+    base = locate(rom, SHEET_SEQUENCE_LATE if late else SHEET_SEQUENCE)
+    targets(
+        base,
+        ((0x12 if late else 0x1C, locate_grid), (0x26, getter), (0x2E if late else 0x2C, grid)),
+    )
+    check_word(rom, base + (0x22 if late else 0x24), 0x277)
+    if late:
+        row = base + 0xD2
+        if rom[row : row + 16] != bytes.fromhex("d240e515420b64e37d013d878bb19175"):
+            raise ValueError("Unverified late SH3 sequence normal row")
+        targets(base, ((0x92, grid + 0x10), (0xD2, grid)))
+        selected, normal = base + 0x98, base + 0xDA
+    else:
+        targets(base, ((0x90, grid + 0x10), (0x9C, grid)))
+        selected, normal = base + 0x98, base + 0xA4
+    message(base, 0x36, 0xC, 0x22 if late else 0x24, 0x277, 0x801B867A)
+    for call, shared in ((selected, 0x801B86E6), (normal, 0x801B86F2)):
+        for label in SHEET_SEQUENCE_PREFIXES:
+            use(call, 0x140, shared, label + b"\x02")
 
     validate_rows(rules, locale)
     return rules, list(guards.values())

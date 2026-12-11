@@ -767,3 +767,34 @@ The solver-specific labels, graph-analysis result captions, remaining
 spreadsheet operations and recurrence evaluation workflows are not covered
 by this increment. No physical installation qualification or changes to
 Emu98 or installer admission policy.
+
+### Native spreadsheet sequence and statistical ranges
+
+The native SSHT Sequence title and six input rows now bind to the existing
+SH4A locale (13 rules at three new call sites). The earlier and late SH3
+compiler layouts have separately checked instruction frames, getter/Grid
+and Locate destinations, the sequence message ID and original prefix pool.
+Only the labels are replaced; expressions, variables, range values and cell
+addresses remain native. The shared STAT/SSHT calculation setup renderer
+already owns two guarded call sites. Ten additional rules for the five
+cell-specific prefixes are attached to those existing guards rather than
+adding overlapping hooks. The original cell-range label pool is verified.
+STAT now binds 264 rules at 48 sites; the math binder binds 53 rules at 28
+sites. The overall SH3 bound count is 870–873. No locale data changes.
+
+All eight original SH3 archives pass 279 positive and 588 rejection cases
+per archive in the combined math/SSHT fixture (16,104 CPU executions).
+The whole-machine regression imports the actual resources, selects Chinese,
+fills A1:A5 with the original Sequence evaluator (X, X, 1, 5, 1), then runs
+one-variable statistics: mean 3, sum 15, sum of squares 55, n=5. The
+reviewed original result and populated-grid goldens, 15 checkpoints per
+archive, nontranslated pixels, English restoration, exact inverse, and
+byte-identical final storage are verified on all eight SH3 samples.
+The 17 locally available distinct OS samples compose and reverse exactly;
+all resource hashes and all nine same-input SH4A images are unchanged. Slim
+retains its 65,130-byte G1L. The remaining 13 previously extracted updater
+samples were not rebuilt in this increment. Physical installation and other
+SSHT operations (fill, store/recall, graph configuration, deletion, etc.)
+remain separate qualification work. No Emu98 or hardware installer change.
+
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_sheet_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental

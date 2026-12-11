@@ -14,7 +14,13 @@ from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
-from casiowin_zh.sh3_context import MEMORY_HEADER_OFFSETS, MEMORY_HEADER_SOURCE, STAT_STACK_BASE
+from casiowin_zh.sh3_context import (
+    MEMORY_HEADER_OFFSETS,
+    MEMORY_HEADER_SOURCE,
+    SHEET_STAT_PREFIXES,
+    STAT_STACK_BASE,
+    bind_stat_context,
+)
 from casiowin_zh.sh3_finance import bind_finance_context
 from casiowin_zh.sh3_link import bind_link_context, bind_memory_context
 from casiowin_zh.sh3_math import bind_math_context
@@ -35,6 +41,13 @@ def verify(path: Path, harness: Path, math_only: bool = False) -> dict[str, obje
     finance, fg = bind_finance_context(rom, abi)
     program, pg = bind_program_context(rom, abi)
     math, math_guards = bind_math_context(rom, abi)
+    stat, stat_guards = bind_stat_context(rom, abi)
+    sheet_stats = [
+        r for r in stat if r.pattern[:-1] in SHEET_STAT_PREFIXES and r.pattern.endswith(b"\x02")
+    ]
+    sheet_callers = {r.caller for r in sheet_stats}
+    math += sheet_stats
+    math_guards += [g for g in stat_guards if g.caller in sheet_callers]
     rules = math if math_only else link + memory + finance + program
     selected_guards = math_guards if math_only else lg + mg + fg + pg
     guards = {g.caller: 0 if g.source == STAT_STACK_BASE else g.source for g in selected_guards}
@@ -68,6 +81,10 @@ def verify(path: Path, harness: Path, math_only: bool = False) -> dict[str, obje
                 suffixes = (b"Y=\0", b"r=\0", b"Param\0")
             elif r.pattern.startswith(b"Table Setting"):
                 suffixes = (b"n\0", b"n+1\0", b"n+2\0")
+            elif b"Cell:" in r.pattern:
+                suffixes = (b"A1:A5\0", b"B1:B3\0", b"C12\0")
+            elif r.pattern.startswith((b" Expr", b" Var")):
+                suffixes = (b"X\0", b"X+2\0", b"A\0")
             else:
                 suffixes = (b"1         \0", b"\x872.5      \0", b"0.125     \0")
             cases.extend((r, r.pattern[:-1] + suffix) for suffix in suffixes)
@@ -145,6 +162,17 @@ def verify(path: Path, harness: Path, math_only: bool = False) -> dict[str, obje
                         b" max  :",
                         b" scale:",
                         b" dot  :",
+                        b" Expr   :",
+                        b" Var    :",
+                        b" Start  :",
+                        b" End    :",
+                        b" Incre  :",
+                        b"1st Cell:",
+                        b"1Var XCell:",
+                        b"1Var Freq :",
+                        b"2Var XCell:",
+                        b"2Var YCell:",
+                        b"2Var Freq :",
                     )
                 )
             )

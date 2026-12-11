@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Exercise actual SH3 Grid with scoped LINK/MEMORY caller and buffer fixtures."""
+"""Exercise actual SH3 Grid with scoped LINK/MEMORY/FINANCE caller and buffer fixtures."""
 
 import argparse
 import json
@@ -15,6 +15,7 @@ from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
 from casiowin_zh.sh3_context import STAT_STACK_BASE
+from casiowin_zh.sh3_finance import bind_finance_context
 from casiowin_zh.sh3_link import bind_link_context, bind_memory_context
 
 
@@ -29,8 +30,9 @@ def verify(path: Path, harness: Path) -> dict[str, object]:
     abi = result.abi
     link, lg = bind_link_context(rom, abi)
     memory, mg = bind_memory_context(rom, abi)
-    rules = link + memory
-    guards = {g.caller: 0 if g.source == STAT_STACK_BASE else g.source for g in lg + mg}
+    finance, fg = bind_finance_context(rom, abi)
+    rules = link + memory + finance
+    guards = {g.caller: 0 if g.source == STAT_STACK_BASE else g.source for g in lg + mg + fg}
     table = english_table(discover_tables(rom), "message")
     glyphs = load_glyphs(supplement=LOCALE / "glyphs-sh3.json")
     cases = [(r, r.pattern.replace(b"\x01", b"7")) for r in rules]
@@ -134,6 +136,7 @@ def verify(path: Path, harness: Path) -> dict[str, object]:
         "sample": path.name,
         "link_rules": len(link),
         "memory_rules": len(memory),
+        "finance_rules": len(finance),
         "positive_cases": len(cases),
         "negative_cases": negative,
         "cpu_runs": runs,

@@ -525,3 +525,38 @@ language token tables, installer admission, or physical hardware.
 
     PYTHONPATH=python/src python tools/sh3-app-context-integration.py --harness /tmp/sh3-render local.bin
     PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_apps_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental
+
+## Shared terminology and native FINANCE context (2026-12-11)
+
+SH3 and SH4A use a shared translation catalog, with architecture-specific
+native call-site and buffer validation. The SH3 LINK/MEMORY Main Memory menu
+label now derives its wording (主存) from the existing SH4A context entry;
+F-key prefixes and original spacing constraints remain native. The new
+FINANCE bindings directly reuse the existing SH4A context catalog, including
+payment timing terminology. They cover both menu pages and the nine form
+titles (simple and compound interest, cash flow, amortization, conversion,
+cost/selling price/margin, day calculation, depreciation and bonds). The
+native calendar formatter has a separately verified later 02.04/02.08 path.
+Original numerical and date fields are not changed by this port; financial
+result messages and localized date formatting still need parity work.
+
+The 28 new rules at 17 callers bring the SH3 context totals to 724–727.
+All eight SH3 archives pass the combined LINK/MEMORY/FINANCE native Grid
+fixtures: 792 positive, 1,800 negative cases and 5,976 CPU executions.
+Exact field glyphs, outside-field pixels, English fallback, original state
+and wrong-source rejection are verified. Alternate title suffixes are tested
+as isolated rendering fixtures, not every corresponding full-machine setting.
+
+Using byte-identical previously imported and cold-read-back G1L/G1N files,
+all eight archives pass 11 FINANCE navigation frames and the previous 19
+LINK/MEMORY frames, with stock/patched/restored English equality, unchanged
+financial data rows and no virtual flash mutation. The Chinese FINANCE
+frames match the reviewed common digests across the eight samples. This
+qualifies menus and input-form rendering, not every financial result or
+calculation workflow. All 30 OS samples compose and reverse exactly; all
+30 language and menu resource hashes, and all 22 SH4A composed image hashes,
+match the preceding checkpoint. Slim remains at 65,130-byte G1L. No physical
+installer, emulator, or firmware admission changes.
+
+    PYTHONPATH=python/src python tools/sh3-app-context-integration.py --harness /tmp/sh3-render local.bin
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_finance_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental

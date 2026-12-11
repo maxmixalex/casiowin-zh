@@ -672,6 +672,8 @@ class MiniExperiment:
     link_context_rules: int = 0
     memory_context_sites: int = 0
     memory_context_rules: int = 0
+    finance_context_sites: int = 0
+    finance_context_rules: int = 0
 
 
 def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
@@ -823,4 +825,6 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
         context.link_rules,
         context.memory_sites,
         context.memory_rules,
+        context.finance_sites,
+        context.finance_rules,
     )

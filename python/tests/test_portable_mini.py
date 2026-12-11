@@ -59,6 +59,7 @@ from casiowin_zh.sh3_context import (
     discover_stat_sites,
     result_titles,
 )
+from casiowin_zh.sh3_finance import MENU_ONE, ROW_HELPER, bind_finance_context
 from casiowin_zh.sh3_link import (
     LINK_DIALOG_FRAME,
     LINK_FRAME,
@@ -67,6 +68,7 @@ from casiowin_zh.sh3_link import (
     MEMORY_ROOT,
     bind_link_context,
     bind_memory_context,
+    shared_main_memory,
 )
 
 
@@ -222,9 +224,20 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["link_context_rules"], 37)
         self.assertEqual(combined["memory_context_sites"], 7)
         self.assertEqual(combined["memory_context_rules"], 20)
-        self.assertEqual(combined["bound_context_rules"], 640 + len(errors))
+        self.assertEqual(combined["finance_context_sites"], 17)
+        self.assertEqual(combined["finance_context_rules"], 28)
+        self.assertEqual(combined["bound_context_rules"], 668 + len(errors))
         abi = result.render.abi
+        finance_rules, finance_guards = bind_finance_context(rom, abi)
+        self.assertEqual((len(finance_rules), len(finance_guards)), (28, 17))
+        for binder in (bind_link_context, bind_memory_context):
+            app_rules, _ = binder(rom, abi)
+            main_memory = [rule for rule in app_rules if rule.pattern.startswith(b"F1:Main Memory")]
+            self.assertEqual(len(main_memory), 1)
+            self.assertEqual(main_memory[0].translation, shared_main_memory(LOCALE))
         for binder, app_frame, literal in (
+            (bind_finance_context, MENU_ONE, 0x28),
+            (bind_finance_context, ROW_HELPER, 0x36),
             (bind_link_context, LINK_FRAME, 0x64),
             (bind_link_context, LINK_DIALOG_FRAME, 0x2C),
             (bind_memory_context, MEMORY_ROOT, 0x18),

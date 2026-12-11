@@ -131,7 +131,8 @@ int main(int argc, char** argv) {
         const bool interval_format = kind == "interval-format";
         const bool integral_site = kind == "mini-integral-site";
         const bool integral = integral_site || kind == "mini-integral" || kind == "mini-integral-ram";
-        const u32 stack = ram_end - (setup ? 0x800 : integral ? 0x400 : 0x100);
+        const bool extended_app_buffer = stat_direct && argc == 14 && n(13) > 0xc0;
+        const u32 stack = ram_end - (setup ? 0x800 : (integral || extended_app_buffer) ? 0x400 : 0x100);
         std::array<u8, 24> interval_before{};
         std::array<u8, 52> stat_before{};
         u32 interval_buffer = 0;
@@ -209,7 +210,8 @@ int main(int argc, char** argv) {
                 cpu.r[12] = n(14);
             }
         } else if (stat) {
-            if (argc != 14 || (n(13) != 0 && n(13) != 4 && n(13) != 0x10 && n(13) != 0x68 && n(13) != 0x50 && n(13) != 0x98 && n(13) != 0x18 && n(13) != 0x44 && n(13) != 0x64 && n(13) != 0x3c))
+            if (argc != 14 || (n(13) != 0 && n(13) != 4 && n(13) != 0x10 && n(13) != 0x68 && n(13) != 0x50 && n(13) != 0x98 && n(13) != 0x18 && n(13) != 0x44 && n(13) != 0x64 && n(13) != 0x3c &&
+                                !(stat_direct && n(13) <= 0x200 && (n(13) & 3) == 0)))
                 throw Fault("invalid STAT fixture buffer offset");
             interval_buffer = stack + n(13) + ((kind == "context-stat-wrong-buffer" || kind == "context-stat-direct-wrong-buffer") ? 4 : 0);
             unsigned len = 0;

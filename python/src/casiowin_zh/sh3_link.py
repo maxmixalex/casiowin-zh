@@ -4,7 +4,7 @@
 from pathlib import Path
 
 from casiowin_zh.build import OS_END, OS_START
-from casiowin_zh.catalog import LOCALE, ContextRule, load_glyphs, text_width
+from casiowin_zh.catalog import LOCALE, ContextRule, load_context, load_glyphs, text_width
 from casiowin_zh.portable_renderer import NativeABI, locate, read_literal
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
@@ -31,7 +31,7 @@ LINK_ROWS = (
     (365, b"Transmitting...", "正在发送..."),
     (381, b"AC :Cancel", "取消"),
     (390, b"Receiving...", "正在接收..."),
-    (501, b"F1:Main Memory", "主内存"),
+    (501, b"F1:Main Memory", "主存"),
     (556, b"Select Data Type", "选择数据类型"),
     (563, b"Select Cable Type", "选择线缆类型"),
     (565, b"F1:USB cable", "USB线缆"),
@@ -96,6 +96,18 @@ def link_caller(rom: bytes, abi: NativeABI) -> int:
     return BASE + start + 0xC6
 
 
+def shared_main_memory(locale: Path) -> str:
+    """Use the existing SH4A title term, independent of display padding."""
+    rows = [
+        r
+        for r in load_context(locale / "context.tsv")
+        if r.caller == 0x80192AE8 and r.pattern == b"\xf9\xc9\xf9\xc9 Main Memory     \0"
+    ]
+    if len(rows) != 1:
+        raise ValueError("Missing shared Main Memory translation")
+    return rows[0].translation.strip()
+
+
 def bind_link_context(
     rom: bytes, abi: NativeABI, locale: Path = LOCALE
 ) -> tuple[list[ContextRule], list[ContextGuard]]:
@@ -111,6 +123,8 @@ def bind_link_context(
             or not 21 <= len(pattern) - 1 <= 51
         ):
             raise ValueError("Unverified SH3 LINK message row")
+        if mid == 501:
+            translation = shared_main_memory(locale)
         # Keep original F-key/AC shortcut and colon untouched.
         start = original.index(b":") + 1 if b":" in original else 0
         rows.append(ContextRule(caller, 0, 0, start, 21, pattern, translation, 0, 0, ""))
@@ -177,7 +191,7 @@ MEMORY_FREE_TAIL = bytes.fromhex(
 )
 MEMORY_ROWS = (
     (0x1A, 0x26, 500, b"Memory Manager", "存储管理"),
-    (0x38, 0x44, 501, b"F1:Main Memory", "主内存"),
+    (0x38, 0x44, 501, b"F1:Main Memory", "主存"),
     (0x4A, 0x56, 657, b"F2:Storage Memory", "存储区"),
     (0x66, 0x7A, 658, b"F3:SD Card", "SD卡"),
     (0x80, 0x8C, 502, b"F4:Backup", "备份"),
@@ -248,6 +262,8 @@ def bind_memory_context(
     for load, caller, mid, original, translated in MEMORY_ROWS:
         if message_id(rom, base + load) != mid:
             raise ValueError("Unverified SH3 MEMORY message ID")
+        if mid == 501:
+            translated = shared_main_memory(locale)
         pattern = exact_message(messages, mid, original.ljust(21) + b"\0")
         start = original.index(b":") + 1 if b":" in original else 0
         rows.append(

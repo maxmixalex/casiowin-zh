@@ -1338,6 +1338,9 @@ def bind_stat_context(
     return rules, [ContextGuard(site.caller, site.buffer or STAT_STACK_BASE) for site in sites]
 
 
+FINANCE_BUFFERS = (0x8C, 0x24, 0x54, 0x19C, 0x174, 0x180, 0x34, 0x17C, 0x16C, 0x170, 0x168)
+
+
 def compile_context_guards(guards: list[ContextGuard]) -> bytes:
     """Index guards by native caller so unrelated Grid calls skip option lists."""
     groups: dict[int, list[ContextGuard]] = defaultdict(list)
@@ -1352,7 +1355,8 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
             raise ValueError("Ambiguous context guard source")
         source = sources.pop()
         if (
-            source not in (0, SETUP_LEFT, SETUP_RIGHT, ERROR_BUFFER, 0x10, *STAT_BUFFERS)
+            source
+            not in (0, SETUP_LEFT, SETUP_RIGHT, ERROR_BUFFER, 0x10, *STAT_BUFFERS, *FINANCE_BUFFERS)
             and not BASE + OS_START <= source < BASE + OS_END
         ):
             raise ValueError("Invalid context guard source")

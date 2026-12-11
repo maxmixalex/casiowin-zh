@@ -48,6 +48,7 @@ from casiowin_zh.sh3_context import (
     discover_error_rows,
     pointer_guard,
 )
+from casiowin_zh.sh3_finance import bind_finance_context
 from casiowin_zh.sh3_link import bind_link_context, bind_memory_context
 
 
@@ -77,6 +78,8 @@ class ContextExperiment:
     link_rules: int = 0
     memory_sites: int = 0
     memory_rules: int = 0
+    finance_sites: int = 0
+    finance_rules: int = 0
 
 
 def aligned(n: int) -> int:
@@ -149,6 +152,8 @@ def build_context_experiment(
     link_rule_count = 0
     memory_count = 0
     memory_rule_count = 0
+    finance_count = 0
+    finance_rule_count = 0
     pixel_rules: list[PixelLabel]
     groups = {rule.caller for rule in source}
     if fixed:
@@ -211,6 +216,15 @@ def build_context_experiment(
         selected.extend(memory_rules)
         callers.update({caller: caller for caller in memory_callers})
         guards.extend(memory_guards)
+        finance_rules, finance_guards = bind_finance_context(rom, result.abi, locale)
+        finance_callers = {rule.caller for rule in finance_rules}
+        if set(callers) & finance_callers:
+            raise ValueError("Overlapping SH3 FINANCE call sites")
+        finance_count = len(finance_callers)
+        finance_rule_count = len(finance_rules)
+        selected.extend(finance_rules)
+        callers.update({caller: caller for caller in finance_callers})
+        guards.extend(finance_guards)
         fixed_table = compile_context_guards(guards)
         pixel_rules = []
         legacy_count = 0
@@ -386,4 +400,6 @@ def build_context_experiment(
         link_rule_count,
         memory_count,
         memory_rule_count,
+        finance_count,
+        finance_rule_count,
     )

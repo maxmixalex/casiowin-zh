@@ -660,3 +660,45 @@ Emu98 or the installer admission policy.
 
     PYTHONPATH=python/src python tools/sh3-app-context-integration.py --harness /tmp/sh3-render local.bin
     PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_finance_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental
+
+### Native financial results and three-step date entry
+
+The compound-interest, cash-flow, interest-conversion and depreciation
+result views use separate native Grid calls from their input forms. Bind
+these titles and the cash-flow list prefix to the existing SH4A catalog,
+without translating established variable abbreviations or changing their
+calculation routines. The DAYS/BOND three-step date editor reuses the
+existing Input a Date, Month, Day and Year rules from the SH4A catalog.
+Both early and later compiler layouts must pass native anchor, stack-frame,
+message-ID and decoded getter/renderer checks before binding. The fixture
+allows the newly observed 0x210-byte stack buffer. Date input bounds,
+entered digits and the original field labels remain native.
+
+11 additional FINANCE rules at 10 additional guarded call sites bring
+FINANCE to 94 rules at 34 sites, and all SH3 context rules to 807–810.
+The eight original SH3 samples pass 2,480 positive cases (1,344 date-layout
+cases), 5,776 negative cases, and 18,992 CPU executions in the combined
+application fixture. New negative tests damage a compound-result renderer
+literal and a date-editor renderer literal to check rejection.
+
+The strict-MMIO result regression reuses the prior independently imported
+and verified language-file storage images after checking the original
+archive prefix and both generated resources for byte equality. On all
+eight SH3 samples in Emu98 6dca7bf, 25 checkpoints per image (200 total)
+compare stock, localized-English, Chinese and restored-English LCDs.
+Reviewed Chinese frame digests are identical for all eight images.
+Routes execute FV/PV, BAL/INT/PRN, EFF/APR, SL/SYD/DB/FP, NPV/PBP/NFV/IRR
+with an actual three-entry STAT list, three-stage date entry and bond
+PRC/YLD. English frames and flash images remain identical; the tests
+check numeric/body pixels, moved date digits and zero illegal instructions,
+exceptions, unknown MMIO and NOR writes/erases/rejected commands.
+The existing cash-form golden is updated to include the shared Csh label.
+These routes do not exhaust every financial calculation or date-validation
+error; they are not physical hardware qualification.
+
+All 30 unique OS samples compose and reverse exactly. On identical source
+images all 30 G1L/G1N hashes and all 22 SH4A composed-image hashes remain
+unchanged; Slim's G1L stays at 65,130 bytes. No change to Emu98 or physical
+installer admission policy.
+
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_finance_results_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental

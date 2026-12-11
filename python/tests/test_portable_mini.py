@@ -60,7 +60,10 @@ from casiowin_zh.sh3_context import (
     result_titles,
 )
 from casiowin_zh.sh3_finance import (
+    COMPOUND_RESULT_HEADER,
     COST_RESULT_ROW,
+    DATE_MONTH,
+    DATE_MONTH_LATE,
     MENU_ONE,
     ROW_HELPER,
     SIMPLE_RESULT_TITLE,
@@ -236,14 +239,14 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["link_context_rules"], 37)
         self.assertEqual(combined["memory_context_sites"], 13)
         self.assertEqual(combined["memory_context_rules"], 27)
-        self.assertEqual(combined["finance_context_sites"], 24)
-        self.assertEqual(combined["finance_context_rules"], 83)
+        self.assertEqual(combined["finance_context_sites"], 34)
+        self.assertEqual(combined["finance_context_rules"], 94)
         self.assertEqual(combined["program_context_sites"], 10)
         self.assertEqual(combined["program_context_rules"], 10)
-        self.assertEqual(combined["bound_context_rules"], 740 + len(errors))
+        self.assertEqual(combined["bound_context_rules"], 751 + len(errors))
         abi = result.render.abi
         finance_rules, finance_guards = bind_finance_context(rom, abi)
-        self.assertEqual((len(finance_rules), len(finance_guards)), (83, 24))
+        self.assertEqual((len(finance_rules), len(finance_guards)), (94, 34))
         dates = [rule for rule in finance_rules if rule.date_layout]
         self.assertEqual(len(dates), 42)
         self.assertEqual({rule.date_origin for rule in dates}, {0x800B540E, 0x800B5F38, 0x8019D378})
@@ -257,6 +260,12 @@ class PortableMiniTest(unittest.TestCase):
             (bind_finance_context, ROW_HELPER, 0x36),
             (bind_finance_context, SIMPLE_RESULT_TITLE, 0x90),
             (bind_finance_context, COST_RESULT_ROW, 0x32),
+            (bind_finance_context, COMPOUND_RESULT_HEADER, 20),
+            (
+                bind_finance_context,
+                DATE_MONTH if rom.count(DATE_MONTH) == 1 else DATE_MONTH_LATE,
+                0x34,
+            ),
             (bind_link_context, LINK_FRAME, 0x64),
             (bind_link_context, LINK_DIALOG_FRAME, 0x2C),
             (bind_memory_context, MEMORY_ROOT, 0x18),

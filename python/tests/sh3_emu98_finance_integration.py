@@ -45,7 +45,7 @@ ZH_FINANCE_GOLDENS = {
     "root1": "5f3cf1eccbdd9ca7de2eca5aa12dbbb0f6818e81857a4ac1573c13ad54657c20",
     "simple": "959893c728596456afd19a831d010d48450b854fe9a02e0d171efb7c773055ba",
     "compound": "600171103973057d4e8deef0a1265410ecd85f7c8139701f5f48b6e39f8f4fe8",
-    "cash": "7a215254162c21cb48432fddca56637c208677fc5898e02eed90ab0c05d46786",
+    "cash": "a10c280eb278299034bb9928450d32e66427bc6d95e55b48623b41d11d57b386",
     "amort": "08cf22aa5ff0b564ec3de0f0164ed5e72c1dce429f2249fb9bf8623a46e7806c",
     "conversion": "5292f1b3519df4102ce4fa4f1916c0d9060ffde6ef7d78718949d73c25e2e765",
     "root2": "1ddc5a82a689691dbfd7739a28bd92c775397cf79b88627df9014d44807cee2f",
@@ -89,7 +89,9 @@ def verify_frames(work: Path, scenario: str, goldens: dict[str, str]) -> dict[st
             else ((1,) if name in ("date-plus", "date-minus") else ())
         )
         field_rows = (
-            (1, 2, 3) if name == "cost" else ((1,) if name in ("si", "sfv", "margin") else ())
+            (1, 2, 3)
+            if name == "cost"
+            else ((2,) if name == "cash" else ((1,) if name in ("si", "sfv", "margin") else ()))
         )
         for row in date_rows:
             # Check original digit glyphs after the native date reordering,

@@ -193,6 +193,46 @@ BOND_FORM = bytes.fromhex(
 BOND_FORM_ROW = bytes.fromhex("35fc9420d215420b34fc65034a0b64e366e385fa650385f8d311430b6403")
 
 
+# Result titles and date-entry frames traced through native FINANCE key routes.
+COMPOUND_RESULT_HEADER = bytes.fromhex("9a413afc9440d325430b65a3d224e501420b6453d323e515430b64a3")
+
+CONVERSION_RESULT_HEADER = bytes.fromhex("9b643bfc9463d239420b65b3d338e501430b6453d237e515420b64b3")
+
+CASH_RESULT_HEADER = bytes.fromhex("9b303bfc942fd328430b65b3d227e501420b6453d326e515430b64b3")
+
+DEPR_RESULT_HEADER = bytes.fromhex("4f22940f7fccd309430b65f3e501d208420b6453e515d307430b64f3")
+
+DATE_MONTH = bytes.fromhex(
+    "2f864f22d3437f881f412f5254f165f37508430b6442d240420be405d33f430be404e502d23e420be40165f3946f"
+    "d33d430b7514d23c420b6403e503d338430be40165f39464d237420b7514d336430b6403"
+)
+
+DATE_DAY = bytes.fromhex(
+    "2fe62fd64f227fccd31c2f42430be405d21b420be404e502dd1a4d0be40165f39427de1ad318430b75044e0b6403"
+    "e5034d0be401941f65f3d213420b75044e0b6403"
+)
+
+DATE_YEAR = bytes.fromhex(
+    "2fe62fd64f227fccd3392f42430be405d238420be404e502dd374d0be40165f39462de36d336430b75044e0b6403"
+    "e5034d0be401945965f3d231420b75044e0b6403"
+)
+
+DATE_MONTH_LATE = bytes.fromhex(
+    "2f864f227f88d3271f412f5265f354f17508430b6442d224420be405d324430be404d223e502420be401943865f3"
+    "d321430b7514d221420b6403d31de503430be401942d65f3d21b420b7514d31b430b6403"
+)
+
+DATE_DAY_LATE = bytes.fromhex(
+    "2fe62fd64f227fccd3472f42430be405d246420be404e502dd454d0be40165f3947cde44d344430b75044e0b6403"
+    "e5034d0be401947365f3d23f420b75044e0b6403"
+)
+
+DATE_YEAR_LATE = bytes.fromhex(
+    "2fe62fd64f22d32b7fcc2f42430be405d22a420be404dd29e5024d0be401de2865f39442d328430b75044e0b6403"
+    "e5034d0be40165f3943ad223420b75044e0b6403"
+)
+
+
 def word_literal(rom: bytes, pos: int) -> int:
     if rom[pos] >> 4 != 9:
         raise ValueError("Expected SH3 finance word literal")
@@ -358,6 +398,7 @@ def bind_finance_context(
     match_at(rom, base + 0x15C, CASH_ROW)
     check_lit(rom, base + 0x178, BASE + helper)
     form(0x80091526, 296, b"Cash Flow            ", base + 0x180, 0x180)
+    use(0x80091526, b"Csh=\x02", base + 0x180, 0x180)
 
     base = locate(rom, AMORT)
     check_word(rom, base + 0x0E, 297)
@@ -541,5 +582,62 @@ def bind_finance_context(
     match_at(rom, base + 0x22E, BOND_FORM_ROW)
     check_lit(rom, base + 0x22E + 0x18, BASE + helper)
     dates(0x8019D378, base + 0x22E + len(BOND_FORM_ROW), 0x16C)
+    # Result views use the same terminology as the form, but have their
+    # own native getter, stack buffer and Grid call. The numeric result
+    # abbreviations are retained, just as in the existing SH4A catalog.
+    for anchor, buffer, mid, shared, original in (
+        (COMPOUND_RESULT_HEADER, 0x210, 295, 0x800956A6, b"Compound Interest"),
+        (CASH_RESULT_HEADER, 0x210, 296, 0x80091526, b"Cash Flow            "),
+        (CONVERSION_RESULT_HEADER, 0x170, 298, 0x8009921C, b"Conversion           "),
+    ):
+        base = locate(rom, anchor)
+        check_word(rom, base, buffer)
+        check_word(rom, base + 4, mid)
+        check_lit(rom, base + 6, getter)
+        check_lit(rom, base + 12, locate_grid)
+        check_lit(rom, base + 20, grid)
+        form(shared, mid, original, base + len(anchor), buffer)
+
+    base = locate(rom, DEPR_RESULT_HEADER)
+    check_word(rom, base + 2, 791)
+    check_lit(rom, base + 6, getter)
+    check_lit(rom, base + 14, locate_grid)
+    check_lit(rom, base + 22, grid)
+    form(0x801A53F2, 791, b"Depreciation ", base + len(DEPR_RESULT_HEADER), 0)
+
+    # Native three-step date entry, shared by DAYS and BOND. Both known
+    # compiler layouts are checked from the stack frame through the two
+    # calls. Original month/day/year input prompts and numeric ranges stay
+    # native; only message-ID-backed text is repainted.
+    for early, late, buffer, mid, sources, suffix in (
+        (DATE_MONTH, DATE_MONTH_LATE, 0x14, 687, (0x800B55E0, 0x800B55FA), b"         ...Month"),
+        (DATE_DAY, DATE_DAY_LATE, 4, 688, (0x800B566E, 0x800B5680), b"         ...Day  "),
+        (DATE_YEAR, DATE_YEAR_LATE, 4, 689, (0x800B56E2, 0x800B56F4), b"         ...Year "),
+    ):
+        late_layout = rom.count(early) != 1
+        anchor = late if late_layout else early
+        base = locate(rom, anchor)
+        if early == DATE_MONTH:
+            first_id, second_id = (0x2A, 0x42) if late_layout else (0x2C, 0x44)
+            locate_off = 0x22 if late_layout else 0x24
+            first_get, second_get = 0x2E, 0x46
+            draw, second_draw, first_return = 0x34, 0x4C, 0x3A
+            check_lit(rom, base + second_draw, BASE + abi.grid + 0xD2)
+        else:
+            first_id, second_id = (
+                (0x22, 0x36) if late_layout and early == DATE_YEAR else (0x20, 0x34)
+            )
+            locate_off = 0x16 if late_layout and early == DATE_YEAR else 0x18
+            first_get, second_get = 0x24, 0x38
+            draw, first_return = (0x1E if late_layout and early == DATE_YEAR else 0x22), 0x2E
+        check_word(rom, base + first_id, 686)
+        check_word(rom, base + second_id, mid)
+        check_lit(rom, base + locate_off, locate_grid)
+        check_lit(rom, base + first_get, getter)
+        check_lit(rom, base + second_get, getter)
+        check_lit(rom, base + draw, BASE + abi.grid + 0xD2)
+        form(sources[0], 686, b"\xf9\xc9\xf9\xc9Input a Date     ", base + first_return, buffer)
+        form(sources[1], mid, b"\xf9\xc9\xf9\xc9" + suffix, base + len(anchor), buffer)
+
     validate_rows(rows, locale)
     return rows, list(guards.values())

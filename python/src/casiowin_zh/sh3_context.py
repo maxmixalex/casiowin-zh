@@ -480,7 +480,7 @@ def setup_table(rom: bytes) -> dict[bytes, int]:
 @dataclass(frozen=True)
 class ContextGuard:
     caller: int
-    source: int  # ROM pointer, positive original stack offset, or 0 for ROM pointer list
+    source: int  # ROM pointer, stack offset (1 encodes SP itself), or 0 for ROM pointer list
     left: int = 0  # exact native label pointer for enumerated value fields
     value: int = 0  # exact native option pointer
 
@@ -872,7 +872,9 @@ def discover_error_rows(rom: bytes, abi: NativeABI) -> list[ErrorRow]:
 # settings. Each group has its own verified R14 = SP + immediate buffer.
 # The original caller assembles the complete row in that buffer; only label
 # pixels (and explicitly reviewed enumeration values) may be repainted.
-STAT_BUFFERS = (0x44, 0x18, 0x64, 0x3C, 0x3C)
+STAT_STACK_BASE = 1  # reserved encoding for the aligned SP+0 buffer
+STAT_INFERENCE_BUFFER = 0x98
+STAT_BUFFERS = (0x44, 0x18, 0x64, 0x3C, 0x3C, STAT_STACK_BASE, STAT_INFERENCE_BUFFER)
 STAT_FRAMES = (
     bytes.fromhex("6b532fa62f962f864f22da377f88d5376ef32f427e441f710dfe1f324a0b64e3e60ad334"),
     bytes.fromhex("d513d314430be400d214420be400d8136ef3dc13eb016ab37e18a0756db3ff60008000a0"),
@@ -927,6 +929,140 @@ class StatSite:
     buffer: int
     mode: int
     family: str
+    bound: int = 21
+
+
+# The TEST/INTR/DIST input screens share the same message-ID title helper
+# and the same normal/reverse native form drawing pair. The title is copied
+# by the original message getter into SP+0; fields are built at SP+0x98.
+INFERENCE_TITLE = bytes.fromhex(
+    "2fe6e5292fd6ee004f227fccdd3863e34308430033dc6232324089027e013e528bf5e501d233420b645365f3d33264e3"
+    "4408440034dc430b54416403d22f420be5157f344f266df6000b6ef6"
+)
+INFERENCE_FORM = bytes.fromhex(
+    "907765f304fe75649074624301fe4400342c4408d23b420b341c6503946bd33a430b34fc906502fe9066720103fe6132"
+    "32108b029061e2010f26905fd33305fe430be401905802fe905903fe622263329054323803fe720173ff32308b06e514"
+    "9449d22b420b34fca00500099443e514d228420b34fc9041d32405fe430be415"
+)
+# Exact local table of the original form vocabulary, not a ROM fingerprint.
+INFERENCE_FIELDS = bytes.fromhex(
+    "44617461202020203a0000004e756d747269616c3a0000004c6f7765722020203a00000055707065722020203a000000"
+    "6e3a6466202020203a000000643a6466202020203a00000064662020202020203a00000041726561202020203a000000"
+    "432d4c6576656c203a000000506f6f6c656420203a00000078202020202020203a00000078312020202020203a000000"
+    "78322020202020203a00000078782020202020203a0000006e202020202020203a0000006e312020202020203a000000"
+    "6e322020202020203a000000e651202020202020203a0000e651312020202020203a0000e651322020202020203a0000"
+    "c2202020202020203a000000c2312020202020203a000000c2322020202020203a000000446570656e646e743a000000"
+    "486f77204d616e793a000000466163746f7220413a000000466163746f7220423a000000496e7465726163743a000000"
+    "4c697374202020203a0000004c697374283129203a0000004c697374283229203a000000584c6973742020203a000000"
+    "594c6973742020203a00000046726571202020203a00000046726571283129203a00000046726571283229203a000000"
+    "73782020202020203a00000073783120202020203a00000073783220202020203a0000004f627365727665643a000000"
+    "45787065637465643a000000e641202620e6502020203a0020000000e64b302020202020203a0000e64b312020202020"
+    "203a0000e64b202020202020203a000050726f70202020203a00000070312020202020203a0000007030202020202020"
+    "3a00000070202020202020203a00000053617665205265733a00000045786563757465005461696c202020203a000000"
+    "4d202020202020203a0000004e202020202020203a0000004c2e4c69737420203a000000552e4c69737420203a000000"
+    "434e5452422020203a000000"
+)
+
+
+@dataclass(frozen=True)
+class InferenceTitle:
+    code: int
+    message_id: int
+    pattern: bytes
+    entry: int
+    caller: int
+
+
+def discover_inference_titles(rom: bytes, abi: NativeABI) -> list[InferenceTitle]:
+    entry = locate(rom, INFERENCE_TITLE)
+    if (
+        read_literal(rom, entry + 0x24) != BASE + abi.grid - 0x34
+        or read_literal(rom, entry + 0x3C) != BASE + abi.grid + 0x12E
+        or read_literal(rom, entry + 0x2C) != discover_error_rows(rom, abi)[0].getter
+    ):
+        raise ValueError("Unverified SH3 STAT title targets")
+    table = read_literal(rom, entry + 0xC) - BASE
+    count = INFERENCE_TITLE[3]  # mov #41,r5, original native table bound
+    if not OS_START <= table <= OS_END - 8 * count or table % 4:
+        raise ValueError("SH3 STAT title table outside OS")
+    messages = english_table(discover_tables(rom), "message").entries
+    titles = []
+    seen: set[int] = set()
+    for code, mid in struct.iter_unpack(">II", rom[table : table + 8 * count]):
+        if code in seen or not 0 < code < 256 or not 0 < mid < len(messages):
+            raise ValueError("Invalid SH3 STAT title table")
+        pattern = messages[mid]
+        if pattern is None or not pattern.endswith(b"\0"):
+            raise ValueError("Invalid SH3 STAT title message")
+        seen.add(code)
+        titles.append(InferenceTitle(code, mid, pattern, BASE + entry, BASE + entry + 0x42))
+    return titles
+
+
+def inference_sites(rom: bytes, abi: NativeABI) -> list[StatSite]:
+    titles = discover_inference_titles(rom, abi)
+    form = locate(rom, INFERENCE_FORM)
+    locate(rom, INFERENCE_FIELDS)
+    # Each form call loads the same SP-relative buffer offset from a native
+    # PC-relative halfword literal. Verify that value as well as the target.
+    sites = [StatSite(titles[0].caller, titles[0].entry, 0, 1, "inference_title")]
+    for delta, load, reverse in ((0x68, -8, True), (0x76, -10, False)):
+        pos = form + delta
+        # The ordinary branch's literal load immediately precedes MOV #20,R5.
+        literal = pos + load
+        if rom[literal] >> 4 != 9 or (rom[literal] & 15) != 4:
+            raise ValueError("Unverified SH3 STAT form offset instruction")
+        addr = literal + 4 + 2 * rom[literal + 1]
+        if int.from_bytes(rom[addr : addr + 2], "big") != STAT_INFERENCE_BUFFER or read_literal(
+            rom, pos - 6
+        ) != BASE + abi.grid + (0x13E if reverse else 0x12E):
+            raise ValueError("Unverified SH3 STAT form target or buffer")
+        sites.append(
+            StatSite(
+                BASE + pos,
+                BASE + pos - 10,
+                STAT_INFERENCE_BUFFER,
+                11 if reverse else 1,
+                "inference_fields",
+                20,
+            )
+        )
+    return sites
+
+
+def bind_inference_rules(rom: bytes, abi: NativeABI, locale: Path) -> dict[str, list[ContextRule]]:
+    catalog = load_context(locale / "context.tsv")
+    title_sources = {t.pattern for t in discover_inference_titles(rom, abi)}
+    title_rules = [r for r in catalog if r.caller == 0x8006EECA and r.pattern in title_sources]
+    if not title_rules:
+        raise ValueError("No reviewed SH3 STAT title")
+    # Reuse the exact reviewed SH4A form entries, but narrow its generic
+    # List/Freq prefixes to the real eight-cell SH3 label plus colon.
+    fields = []
+    for rule in catalog:
+        if rule.caller != 0x8006F884:
+            continue
+        if rule.pattern in (b"List\x02", b"Freq\x02"):
+            rule = replace(rule, pattern=rule.pattern[:-1] + b"    :\x02", end=8)
+        if rule.pattern == b"Execute              \0" or any(
+            label and rule.pattern.startswith(label)
+            for label in INFERENCE_FIELDS.split(b"\0")
+            if label.endswith(b":")
+        ):
+            fields.append(rule)
+    for source, text in (
+        (b"Lower   :", "下限"),
+        (b"Upper   :", "上限"),
+        (b"n:df    :", "分子自由度"),
+        (b"d:df    :", "分母自由度"),
+        (b"Area    :", "概率"),
+        (b"Pooled  :", "合并方差"),
+    ):
+        if source + b"\0" not in INFERENCE_FIELDS:
+            raise ValueError("Missing SH3 STAT form field")
+        fields.append(ContextRule(0, 0, 20, 0, 8, source + b"\x02", text, 0, 0, ""))
+    fields.sort(key=lambda r: r.pattern.endswith(b"\x02"))
+    return {"inference_title": title_rules, "inference_fields": fields}
 
 
 def discover_stat_sites(rom: bytes, abi: NativeABI) -> list[StatSite]:
@@ -948,7 +1084,7 @@ def discover_stat_sites(rom: bytes, abi: NativeABI) -> list[StatSite]:
         sites.append(
             StatSite(BASE + pos, BASE + pos - 8, STAT_BUFFERS[frame], 11 if reverse else 1, family)
         )
-    return sites
+    return [*sites, *inference_sites(rom, abi)]
 
 
 def bind_stat_context(
@@ -1018,12 +1154,13 @@ def bind_stat_context(
             groups[family].append(rule)
     # An exact enum translation must take priority over the label-only fallback.
     groups["type"].sort(key=lambda rule: rule.pattern.endswith(b"\x02"))
+    groups.update(bind_inference_rules(rom, abi, locale))
     rules: list[ContextRule] = []
     for site in sites:
         if not groups[site.family]:
             raise ValueError("Missing reviewed SH3 STAT translations")
         rules.extend(replace(rule, caller=site.caller) for rule in groups[site.family])
-    return rules, [ContextGuard(site.caller, site.buffer) for site in sites]
+    return rules, [ContextGuard(site.caller, site.buffer or STAT_STACK_BASE) for site in sites]
 
 
 def compile_context_guards(guards: list[ContextGuard]) -> bytes:
@@ -1085,6 +1222,12 @@ def pointer_guard(base: int, table: int, context: int, fallback: int) -> bytes:
     a.branch("bf", "skip_group")  # MOV does not modify T
     a.op(0x2008)  # zero denotes an exact ROM pointer list
     a.branch("bt", "rom_sources")
+    # The aligned SP+0 buffer needs a nonzero representation: zero otherwise
+    # denotes a list of exact ROM pointers. Offset 1 is reserved for SP itself.
+    a.op(0x8801)
+    a.branch("bf", "stack_offset")
+    a.op(0xE000)
+    a.label("stack_offset")
     a.op(0x4011)  # cmp/pz r0: nonnegative means original stack offset
     a.branch("bf", "source")
     a.op(0x30FC)  # add r15,r0

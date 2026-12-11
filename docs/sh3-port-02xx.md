@@ -421,3 +421,37 @@ LINK, remaining UI coverage, and physical installation remain unqualified.
 No changes were made to Emu98.
 
     PYTHONPATH=python/src python tools/sh3-stat-integration.py --harness /tmp/sh3-render local.bin
+
+## Native STAT inference and distribution forms (2026-12-11)
+
+The original TEST, INTR and DIST screens on classic 02.00 were traced by
+native key input and Grid breakpoints in the unmodified Emu98 CLI. All eight
+archives share the original 41-entry type/message-ID title table and two
+normal/reverse form calls. The compiler verifies the complete title helper,
+its native message getter and Grid targets, the form instruction sequence,
+SP+0x98 halfword offsets and local label vocabulary. The title uses SP+0,
+represented separately from exact ROM pointer lists in the source guard.
+Existing reviewed translations cover all 41 titles and 31 form patterns;
+six more numeric-field labels (Lower, Upper, numerator/denominator df,
+Area and Pooled) are added. List/Freq prefix rules are narrowed to their
+original padded field and colon. A SH3-only `母` bitmap from the existing
+OFL source leaves SH4A glyph banks unchanged. Unknown titles/labels and
+unmatched sources remain native. Unrecognized instruction layouts are not
+admitted; no whole-ROM digest is required.
+
+Each sample gains 115 rules at three sites, for 219 STAT rules at 33 sites
+and 604–607 combined context rules. With `--inference-only`, the fixture
+executes all 41 complete original title helpers and their message getters,
+plus the two original row-call instruction sequences with seeded form
+strings. Across eight samples: 1,352 positive cases (328 actual native title
+helper runs per language/stock variant), 2,728 negative cases, 9,512 CPU
+executions, 266,560 Chinese glyph pixels and 10,291,840 unchanged pixels
+outside translated fields. Native title text, row buffers, cursor/return
+state, preserved registers and exact inverse all match. Form fixtures include
+synthetic alternate values; these are not actual statistical result or
+whole-machine Chinese-language tests. Existing STAT, SET UP and fixed
+context cases also pass on Slim. All eleven local archive combinations
+build, and the three SH4A image/language hashes remain unchanged. No emulator
+hardware changes or physical writes.
+
+    PYTHONPATH=python/src python tools/sh3-stat-integration.py --inference-only --harness /tmp/sh3-render local.bin

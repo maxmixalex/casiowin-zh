@@ -13,5 +13,5 @@ The help-scoped `毫` bitmap was extracted from the Fusion Pixel Font
 2026.09.01 8 px monospaced zh-Hans BDF at <https://fontpixel.com/> under the
 same SIL OFL 1.1 license.
 
-The SH3-only context glyph `继` is from the same BDF and license. The
+The SH3-only context glyphs `继` and `母` are from the same BDF and license. The
 supplement keeps the previously audited SH4A glyph banks unchanged.

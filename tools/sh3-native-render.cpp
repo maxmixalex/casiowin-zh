@@ -78,12 +78,15 @@ int main(int argc, char** argv) {
         const bool error = kind == "context-error" || kind == "context-error-wrong-buffer" ||
                            kind == "context-error-wrong-caller";
         const bool error_site = error && kind != "context-error-wrong-caller";
-        const bool stat = kind == "context-stat" || kind == "context-stat-wrong-buffer" ||
-                          kind == "context-stat-wrong-caller";
-        const bool stat_site = stat && kind != "context-stat-wrong-caller";
+        const bool stat_title = kind == "context-stat-title";
+        const bool stat_direct = kind == "context-stat-direct" ||
+                                 kind == "context-stat-direct-wrong-buffer" ||
+                                 kind == "context-stat-wrong-caller";
+        const bool stat = kind == "context-stat" || kind == "context-stat-wrong-buffer" || stat_direct;
+        const bool stat_site = stat && !stat_direct;
         const bool site = kind == "context-site" || setup || error_site || stat_site;
         const bool econ = kind == "context-econ" || kind == "context-econ-ram";
-        const bool context = site || econ || error || stat || kind == "context-grid" || kind == "context-ram";
+        const bool context = site || econ || error || stat || stat_title || kind == "context-grid" || kind == "context-ram";
         const bool preview = kind == "mini-preview" || kind == "mini-preview-bad" ||
                              kind == "mini-preview-ram";
         const bool interval = kind == "mini-interval" || kind == "mini-interval-ram";
@@ -92,6 +95,7 @@ int main(int argc, char** argv) {
         const bool integral = integral_site || kind == "mini-integral" || kind == "mini-integral-ram";
         const u32 stack = ram_end - (setup ? 0x800 : integral ? 0x400 : 0x100);
         std::array<u8, 24> interval_before{};
+        std::array<u8, 32> stat_before{};
         u32 interval_buffer = 0;
         const bool mini = interval || integral || kind == "mini-grid" || kind == "mini-pixel" ||
                           kind == "mini-pixel-ram" || preview;
@@ -149,20 +153,24 @@ int main(int argc, char** argv) {
             cpu.r[5] = error_buffer;
             cpu.r[6] = 0;
             cpu.r[13] = n(14);
+        } else if (stat_title) {
+            if (argc != 13 || !source || source > 255)
+                throw Fault("invalid STAT title type");
+            cpu.r[4] = source; // run complete native message-ID title helper
         } else if (stat) {
-            if (argc != 14 || (n(13) != 0x18 && n(13) != 0x44 && n(13) != 0x64 && n(13) != 0x3c))
+            if (argc != 14 || (n(13) != 0 && n(13) != 0x98 && n(13) != 0x18 && n(13) != 0x44 && n(13) != 0x64 && n(13) != 0x3c))
                 throw Fault("invalid STAT fixture buffer offset");
-            interval_buffer = stack + n(13) + (kind == "context-stat-wrong-buffer" ? 4 : 0);
+            interval_buffer = stack + n(13) + ((kind == "context-stat-wrong-buffer" || kind == "context-stat-direct-wrong-buffer") ? 4 : 0);
             unsigned len = 0;
-            while (len < interval_before.size() && bus.read(source + len, 1)) {
+            while (len < stat_before.size() && bus.read(source + len, 1)) {
                 bus.write(interval_buffer + len, 1, bus.read(source + len, 1));
                 ++len;
             }
-            if (len == interval_before.size())
+            if (len == stat_before.size())
                 throw Fault("unterminated STAT row");
             bus.write(interval_buffer + len, 1, 0);
-            std::copy_n(bus.ram.begin() + interval_buffer - ram_base, interval_before.size(),
-                        interval_before.begin());
+            std::copy_n(bus.ram.begin() + interval_buffer - ram_base, stat_before.size(),
+                        stat_before.begin());
             cpu.r[14] = interval_buffer;
             if (!stat_site) {
                 cpu.r[4] = mode;
@@ -400,9 +408,12 @@ int main(int argc, char** argv) {
                 if (cpu.r[i] != saved[unsigned(i - 8)])
                     throw Fault("callee register clobbered");
         }
-        if ((interval || integral || stat) && !std::equal(interval_before.begin(), interval_before.end(),
+        if ((interval || integral) && !std::equal(interval_before.begin(), interval_before.end(),
                                      bus.ram.begin() + interval_buffer - ram_base))
             throw Fault("dynamic source buffer modified");
+        if (stat && !std::equal(stat_before.begin(), stat_before.end(),
+                                bus.ram.begin() + interval_buffer - ram_base))
+            throw Fault("STAT source buffer modified");
         if (econ && bus.read(sensor_out + 0x100, 4) != 4)
             throw Fault("native E-CON row counter changed");
         if (error && !std::equal(error_before.begin(), error_before.end(),
@@ -430,6 +441,8 @@ int main(int argc, char** argv) {
             if (context)
                 out.write(reinterpret_cast<const char*>(bus.ram.data() + cursor - ram_base), 5);
         }
+        if (stat_title)
+            out.write(reinterpret_cast<const char*>(bus.ram.data() + stack - 0x40 - ram_base), 32);
         if (error)
             out.write(reinterpret_cast<const char*>(error_before.data()), error_before.size());
         if (help) {

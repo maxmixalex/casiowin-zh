@@ -129,7 +129,10 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(sh3["继"].scope, "context")
         self.assertEqual(sh3["继"].rows, bytes.fromhex("5a945e94da10de00"))
         self.assertEqual({k: sh3[k] for k in stock}, stock)
-        self.assertEqual(len(sh3), len(stock) + 1)
+        self.assertEqual(len(sh3), len(stock) + 2)
+        self.assertNotIn("母", stock)
+        self.assertEqual(sh3["母"].rows, bytes.fromhex("3c3424fe547e0c00"))
+        self.assertEqual(sh3["母"].scope, "context")
         with self.assertRaisesRegex(ValueError, "Supplement redefines"):
             load_glyphs(supplement=LOCALE / "glyphs.json")
 

@@ -36,6 +36,9 @@ from casiowin_zh.portable_mini import (
 from casiowin_zh.portable_renderer import literal_address, locate
 from casiowin_zh.sh3_context import (
     ERROR_PREFIX,
+    INFERENCE_FIELDS,
+    INFERENCE_FORM,
+    INFERENCE_TITLE,
     SETUP_FRAME,
     SETUP_TAIL,
     STAT_CALLS,
@@ -47,6 +50,7 @@ from casiowin_zh.sh3_context import (
     discover_econ_sites,
     discover_error_rows,
     discover_fixed_sites,
+    discover_inference_titles,
     discover_setup_sites,
     discover_stat_sites,
 )
@@ -197,12 +201,12 @@ class PortableMiniTest(unittest.TestCase):
         self.assertIn(len({row.rule.caller for row in errors}), (7, 8))
         self.assertEqual(combined["error_context_rules"], len(errors))
         stat_rules, stat_guards = bind_stat_context(rom, result.render.abi)
-        self.assertEqual((len(stat_rules), len(stat_guards)), (104, 30))
-        self.assertEqual(combined["stat_context_sites"], 30)
-        self.assertEqual(combined["stat_context_rules"], 104)
-        self.assertEqual(combined["bound_context_rules"], 433 + len(errors))
+        self.assertEqual((len(stat_rules), len(stat_guards)), (219, 33))
+        self.assertEqual(combined["stat_context_sites"], 33)
+        self.assertEqual(combined["stat_context_rules"], 219)
+        self.assertEqual(combined["bound_context_rules"], 548 + len(errors))
         stat = discover_stat_sites(rom, result.render.abi)
-        self.assertEqual({site.buffer for site in stat}, {0x18, 0x3C, 0x44, 0x64})
+        self.assertEqual({site.buffer for site in stat}, {0, 0x18, 0x3C, 0x44, 0x64, 0x98})
         for site in stat:
             rows = [r for r in stat_rules if r.caller == site.caller]
             if site.family == "type":
@@ -217,6 +221,35 @@ class PortableMiniTest(unittest.TestCase):
         damaged = bytearray(rom)
         damaged[pos - 1] ^= 1
         with self.assertRaisesRegex(ValueError, "Unverified SH3 STAT row call"):
+            discover_stat_sites(bytes(damaged), result.render.abi)
+        titles = discover_inference_titles(rom, result.render.abi)
+        self.assertEqual(len(titles), 41)
+        self.assertEqual(len({title.code for title in titles}), 41)
+        self.assertEqual(
+            {t.pattern for t in titles},
+            {r.pattern for r in stat_rules if r.caller == titles[0].caller},
+        )
+        forms = [site for site in stat if site.family == "inference_fields"]
+        self.assertEqual(
+            {(site.buffer, site.mode, site.bound) for site in forms},
+            {(0x98, 1, 20), (0x98, 11, 20)},
+        )
+        self.assertTrue(any(r.translation == "分母自由度" for r in stat_rules))
+        form = locate(rom, INFERENCE_FORM)
+        # Reverse source offset literal and native title Grid destination.
+        pos = form + 0x60
+        addr = pos + 4 + 2 * rom[pos + 1]
+        damaged = bytearray(rom)
+        damaged[addr + 1] ^= 4
+        with self.assertRaisesRegex(ValueError, "Unverified SH3 STAT form target or buffer"):
+            discover_stat_sites(bytes(damaged), result.render.abi)
+        damaged = bytearray(rom)
+        damaged[literal_address(rom, locate(rom, INFERENCE_TITLE) + 0x3C) + 3] ^= 2
+        with self.assertRaisesRegex(ValueError, "Unverified SH3 STAT title targets"):
+            discover_inference_titles(bytes(damaged), result.render.abi)
+        damaged = bytearray(rom)
+        damaged[locate(rom, INFERENCE_FIELDS)] ^= 1
+        with self.assertRaises(ValueError):
             discover_stat_sites(bytes(damaged), result.render.abi)
         self.assertEqual(combined["fixed_context_coordinate_rules"], 101)
         self.assertEqual(combined["grid_mini"], 19)

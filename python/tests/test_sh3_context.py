@@ -13,6 +13,7 @@ from casiowin_zh.sh3_context import (
     SETUP_RIGHT,
     ContextGuard,
     FixedSite,
+    bind_dialog_rows,
     compile_context_guards,
     discover_fixed_sites,
     immediate,
@@ -40,6 +41,44 @@ class Sh3ContextTest(unittest.TestCase):
             struct.pack_into(">H", image, 0x11006, 9)
             image[0x12000] = 0xFF
             self.assertEqual(discover_fixed_sites(bytes(image), abi), [])
+
+    def test_dialog_register_reuse(self) -> None:
+        abi = NativeABI(0x14000, 0, 0, 0, 0, 0, 0, False, "sh3")
+        image = bytearray(ROM_SIZE)
+        # Original dialog: Locate in R12, Grid in R13. Later rows reuse both.
+        start = 0x11008
+        texts = (b"Optimization was\0", b"stopped.\0", b" Continue  :[F1]\0", b" Initialize:[F6]\0")
+        sources = [BASE + 0x12000 + i * 32 for i in range(4)]
+
+        def literal(pos: int, register: int, dest: int, value: int) -> None:
+            displacement = (dest - ((pos + 4) & ~3)) // 4
+            struct.pack_into(">H", image, pos, 0xD000 + (register << 8) + displacement)
+            struct.pack_into(">I", image, dest, value)
+
+        literal(start - 8, 12, 0x11100, BASE + abi.grid - 0x34)
+        struct.pack_into(">3H", image, start - 6, 0xE502, 0x4C0B, 0xE403)
+        literal(start, 13, 0x11104, BASE + abi.grid + 0xD2)
+        literal(start + 2, 4, 0x11108, sources[0])
+        struct.pack_into(">2H", image, start + 4, 0x4D0B, 9)
+        for i, row in enumerate((3, 5, 6), 1):
+            pos = start + 8 + (i - 1) * 12
+            struct.pack_into(">3H", image, pos, 0xE500 + row, 0x4C0B, 0xE403)
+            literal(pos + 6, 4, 0x11108 + i * 4, sources[i])
+            struct.pack_into(">2H", image, pos + 8, 0x4D0B, 9)
+        for source, text in zip(sources, texts, strict=True):
+            image[source - BASE : source - BASE + len(text)] = text
+        first = FixedSite(BASE + start + 8, BASE + start, sources[0], 0, 0, texts[0])
+        rules, sites = bind_dialog_rows(bytes(image), abi, [first])
+        self.assertEqual(
+            [rule.translation for rule in rules], ["存储优化", "已停止", "继续", "初始化"]
+        )
+        self.assertEqual([site.call_register for site in sites.values()], [None, 13, 13, 13])
+        self.assertEqual((rules[2].start, rules[2].end), (3, 13))
+        # A corrupt reused register or wrong original source invalidates the group.
+        for pos in (start + 16, 0x11108):
+            damaged = bytearray(image)
+            damaged[pos] ^= 1
+            self.assertEqual(bind_dialog_rows(bytes(damaged), abi, [first]), ([], {}))
 
     def test_guard_index_and_pair_validation(self) -> None:
         fixed, left, right = BASE + 0x11000, BASE + 0x12000, BASE + 0x13000

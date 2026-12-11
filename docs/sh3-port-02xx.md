@@ -322,3 +322,31 @@ upstream UI route or that all E-CON dynamic messages are localized. They are
 not whole-machine or physical Flash acceptance.
 
     PYTHONPATH=python/src python tools/sh3-econ-integration.py --harness /tmp/sh3-render local.bin
+
+## Multi-row native dialogs and dual-screen settings (2026-12-11)
+
+Three original dialog groups reuse the callee-saved Locate and Grid
+function pointers from their first row. The portable compiler now verifies
+the complete reviewed row sequence, original function targets, exact ROM
+source pointers, and row/column coordinates before admitting the new rules.
+An unknown or incomplete group retains its native text. The startup
+optimization-stopped dialog, E-CON photogate switch combinations, and
+channel-selection choices gain 11 rows; native colon and F-key suffixes
+remain in their original positions. A one-glyph SH3 context supplement
+(`继`, from the existing OFL font source) leaves SH4A glyph banks unchanged.
+Dual Screen gains the three native enumerated modes G+G, G to T and T+G.
+The same SET UP source-pair guard applies to them.
+
+On all eight SH3 archive prefixes the fixed context stage has 33 native
+call sites and 101 coordinate rules; SET UP has 174 rules, 47 distinct
+option strings and 76 reviewed setting/option pairs. With the existing
+54 E-CON rules there are 329 context rules per sample. The existing
+fixture checks 808 fixed-context and 1,856 SET UP positive cases, 3,776
+negative cases, 32,120 CPU executions and exact image restoration. For
+nine later dialog rows per sample the test seeds the native Grid caller
+and arguments directly, rather than executing the original enclosing
+dialog. This is not native Chinese language-selection acceptance.
+The original classic/Slim 02.00 images and complete ported images also
+pass the external Emu98 b6c3c1b cold-boot replay (four boots, 16 English
+LCD checks, unchanged Flash). Three SH4A baseline image and resource
+hashes remain identical. No emulator changes or hardware writes.

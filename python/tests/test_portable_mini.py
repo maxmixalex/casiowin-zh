@@ -37,9 +37,11 @@ from casiowin_zh.portable_renderer import literal_address, locate
 from casiowin_zh.sh3_context import (
     SETUP_FRAME,
     SETUP_TAIL,
+    bind_dialog_rows,
     bind_econ_context,
     bind_setup_context,
     discover_econ_sites,
+    discover_fixed_sites,
     discover_setup_sites,
 )
 
@@ -181,7 +183,7 @@ class PortableMiniTest(unittest.TestCase):
         self.assertTrue(combined["integral_bounds"])
         self.assertEqual(combined["integral_bound_sites"], 6)
         self.assertEqual(combined["setup_context_sites"], 4)
-        self.assertEqual(combined["setup_context_rules"], 168)
+        self.assertEqual(combined["setup_context_rules"], 174)
         self.assertEqual(combined["econ_context_sites"], 4)
         self.assertEqual(combined["econ_context_rules"], 54)
         econ = discover_econ_sites(rom, result.render.abi)
@@ -194,10 +196,25 @@ class PortableMiniTest(unittest.TestCase):
         damaged[address + 3] ^= 2
         with self.assertRaisesRegex(ValueError, "Unverified SH3 E-CON row target"):
             discover_econ_sites(bytes(damaged), result.render.abi)
+        fixed = discover_fixed_sites(rom, result.render.abi)
+        dialogs, bindings = bind_dialog_rows(rom, result.render.abi, fixed)
+        self.assertEqual(len(dialogs), 11)
+        self.assertEqual(len(bindings), 11)
+        self.assertEqual(sum(site.call_register is not None for site in bindings.values()), 9)
+        continued = next(rule for rule in dialogs if rule.translation == "继续")
+        self.assertEqual((continued.x, continued.start, continued.end), (2, 3, 13))
+        # Corrupt a reused Grid JSR in the final row of the startup dialog.
+        # The complete dialog must stay native, even when other text matches.
+        last = next(site for site in bindings.values() if b"Initialize:" in site.pattern)
+        damaged = bytearray(rom)
+        damaged[last.caller - 0x80000000 - 3] ^= 0x10
+        retained, _ = bind_dialog_rows(bytes(damaged), result.render.abi, fixed)
+        self.assertEqual(len(retained), 7)
+        self.assertNotIn("继续", {rule.translation for rule in retained})
         sites = discover_setup_sites(rom, result.render.abi)
         rules, guards = bind_setup_context(rom, result.render.abi)
-        self.assertEqual(len(rules), 168)
-        self.assertEqual(len(guards), 148)
+        self.assertEqual(len(rules), 174)
+        self.assertEqual(len(guards), 154)
         self.assertEqual({site.stack_offset for site in sites}, {0x208, 0x1D4})
         damaged = bytearray(rom)
         damaged[sites[0].copy - 0x80000000 + 4] ^= 1

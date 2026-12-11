@@ -122,6 +122,17 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(sum(g.scope == "context" for g in glyphs.values()), 280)
         self.assertEqual(sum(g.scope == "help" for g in glyphs.values()), 102)
 
+    def test_sh3_glyph_supplement(self) -> None:
+        stock = load_glyphs()
+        sh3 = load_glyphs(supplement=LOCALE / "glyphs-sh3.json")
+        self.assertNotIn("继", stock)
+        self.assertEqual(sh3["继"].scope, "context")
+        self.assertEqual(sh3["继"].rows, bytes.fromhex("5a945e94da10de00"))
+        self.assertEqual({k: sh3[k] for k in stock}, stock)
+        self.assertEqual(len(sh3), len(stock) + 1)
+        with self.assertRaisesRegex(ValueError, "Supplement redefines"):
+            load_glyphs(supplement=LOCALE / "glyphs.json")
+
     def test_context_tables(self) -> None:
         rules = load_context()
         glyphs = load_glyphs()

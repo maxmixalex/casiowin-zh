@@ -50,6 +50,8 @@ class FixedSite:
     mode: int
     bound: int
     pattern: bytes
+    # Later dialog rows reuse a callee-saved Grid target from the first row.
+    call_register: int | None = None
 
 
 def immediate(rom: bytes, offset: int, word: int) -> tuple[int, int] | None:
@@ -152,6 +154,135 @@ def discover_fixed_sites(rom: bytes, abi: NativeABI) -> list[FixedSite]:
     return sites
 
 
+# Multi-line native dialogs reuse the Locate and Grid function pointers in
+# callee-saved registers. Match the complete reviewed row sequence (including
+# coordinates and native literals), not merely occurrences of English text.
+# A translated field ends before its original colon/function-key suffix.
+DIALOG_ROWS = (
+    (
+        (3, 2, b"Optimization was", "存储优化"),
+        (3, 3, b"stopped.", "已停止"),
+        (3, 5, b" Continue  :[F1]", "继续"),
+        (3, 6, b" Initialize:[F6]", "初始化"),
+    ),
+    (
+        (6, 2, b"Gate Status", "光电门开关"),
+        (4, 3, b"Open -Open :[F1]", "开-开"),
+        (4, 4, b"Open -Close:[F2]", "开-关"),
+        (4, 5, b"Close-Open :[F3]", "关-开"),
+        (4, 6, b"Close-Close:[F4]", "关-关"),
+    ),
+    (
+        (4, 3, b"Select Channel", ""),  # already covered by the fixed catalog
+        (6, 5, b"CH 1  :[F1]", "通道1"),
+        (6, 6, b"SONIC :[F2]", "超声波"),
+    ),
+)
+
+
+def bind_dialog_rows(
+    rom: bytes, abi: NativeABI, fixed: list[FixedSite]
+) -> tuple[list[ContextRule], dict[int, FixedSite]]:
+    """Find only complete original dialogs with verified register reuse."""
+    rules: list[ContextRule] = []
+    bindings: dict[int, FixedSite] = {}
+
+    def word(pos: int) -> int:
+        return int.from_bytes(rom[pos : pos + 2], "big")
+
+    for rows in DIALOG_ROWS:
+        x, y, raw, _ = rows[0]
+        matches: list[list[FixedSite]] = []
+        for first in fixed:
+            if first.pattern != raw + b"\0" or first.mode or first.bound:
+                continue
+            start = first.caller - BASE - 8
+            if not OS_START + 8 <= start <= OS_END - 8 - 12 * (len(rows) - 1):
+                continue
+            # The first row loads Grid into R8-R14 and the source into R4.
+            op = word(start)
+            grid = (op >> 8) & 15
+            if not (
+                op >> 12 == 13
+                and 8 <= grid <= 14
+                and read_literal(rom, start) == BASE + abi.grid + 0xD2
+                and word(start + 2) >> 8 == 0xD4
+                and read_literal(rom, start + 2) == first.source
+                and word(start + 4) == 0x400B + (grid << 8)
+                and word(start + 6) == 9
+            ):
+                continue
+            locate_reg = (word(start - 4) >> 8) & 15
+            if not (
+                8 <= locate_reg <= 14
+                and locate_reg != grid
+                and word(start - 4) == 0x400B + (locate_reg << 8)
+                and word(start - 2) == 0xE400 + x
+            ):
+                continue
+            locate_loads = [
+                pos for pos in (start - 8, start - 6) if word(pos) >> 8 == 0xD0 + locate_reg
+            ]
+            if (
+                len(locate_loads) != 1
+                or read_literal(rom, locate_loads[0]) != BASE + abi.grid - 0x34
+                or word(start - (6 if locate_loads[0] == start - 8 else 8)) != 0xE500 + y
+            ):
+                continue
+            matched = [first]
+            for n, (col, row, text, _) in enumerate(rows[1:]):
+                pos = start + 8 + n * 12
+                x_load = word(pos + 4)
+                if not (
+                    word(pos) == 0xE500 + row
+                    and word(pos + 2) == 0x400B + (locate_reg << 8)
+                    and (x_load == 0xE400 + col or (col == row and x_load == 0x6453))
+                    and word(pos + 6) >> 8 == 0xD4
+                    and word(pos + 8) == 0x400B + (grid << 8)
+                    and word(pos + 10) == 9
+                ):
+                    break
+                ptr = read_literal(rom, pos + 6)
+                offset = ptr - BASE
+                if not (
+                    OS_START <= offset <= OS_END - len(text) - 1
+                    and rom[offset : offset + len(text) + 1] == text + b"\0"
+                ):
+                    break
+                matched.append(
+                    FixedSite(BASE + pos + 12, BASE + pos + 6, ptr, 0, 0, text + b"\0", grid)
+                )
+            if len(matched) == len(rows):
+                matches.append(matched)
+        if len(matches) != 1:
+            # Unrecognized dialog layouts simply retain the native text.
+            continue
+        for site, (col, _, text, translation) in zip(matches[0], rows, strict=True):
+            if not translation:
+                continue
+            prefix = len(text) - len(text.lstrip(b" "))
+            end = text.index(b":") if b":" in text else len(text)
+            start_col = col - 1
+            if text_width(translation) > (end - prefix) * 6 or start_col + end > 21:
+                raise ValueError("SH3 dialog translation exceeds its original field")
+            rules.append(
+                ContextRule(
+                    site.caller,
+                    start_col,
+                    0,
+                    start_col + prefix,
+                    start_col + end,
+                    site.pattern,
+                    translation,
+                    0,
+                    0,
+                    "",
+                )
+            )
+            bindings[site.caller] = site
+    return rules, bindings
+
+
 def bind_fixed_context(
     rom: bytes, abi: NativeABI, locale: Path = LOCALE
 ) -> tuple[list[ContextRule], dict[int, FixedSite]]:
@@ -167,7 +298,8 @@ def bind_fixed_context(
                 catalog[rule.pattern, rule.bound].add(replace(rule, caller=0))
     selected: list[ContextRule] = []
     bindings: dict[int, FixedSite] = {}
-    for site in discover_fixed_sites(rom, abi):
+    fixed = discover_fixed_sites(rom, abi)
+    for site in fixed:
         matches = catalog[site.pattern, site.bound]
         if len(matches) == 1:
             rows = [replace(next(iter(matches)), caller=site.caller)]
@@ -191,6 +323,11 @@ def bind_fixed_context(
             continue
         selected.extend(rows)
         bindings[site.caller] = site
+    dialog_rules, dialog_sites = bind_dialog_rows(rom, abi, fixed)
+    if set(bindings) & set(dialog_sites):
+        raise ValueError("Overlapping SH3 dialog rules")
+    selected.extend(dialog_rules)
+    bindings.update(dialog_sites)
     return selected, bindings
 
 
@@ -231,7 +368,7 @@ SETUP_OPTIONS = {
     b"Label": (b"On", b"Off"),
     b"Stat Wind": (b"Auto", b"Manual"),
     b"Graph Func": (b"On", b"Off"),
-    b"Dual Screen": (b"Off",),
+    b"Dual Screen": (b"Off", b"G+G", b"G to T", b"T+G"),
     b"Simul Graph": (b"On", b"Off"),
     b"Dynamic Type": (b"Cont", b"Stop"),
     b"\xe5Q Display": (b"On", b"Off"),
@@ -378,6 +515,9 @@ def bind_setup_context(
             b"List": "列表",
             b"Direct": "直接",
             b"Memory": "内存",
+            b"G+G": "图+图",
+            b"G to T": "图转表",
+            b"T+G": "表+图",
         }
     )
     glyphs = load_glyphs(locale / "glyphs.json")

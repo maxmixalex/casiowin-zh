@@ -263,7 +263,11 @@ def build_experiment(rom: bytes, locale: Path = LOCALE) -> RenderExperiment:
         raise ValueError("Original OS checksum mismatch")
     abi = discover_abi(rom)
     msg = compile_messages(rom, locale)
-    primary, extension = compile_glyphs(load_glyphs(locale / "glyphs.json"))
+    glyphs = load_glyphs(
+        locale / "glyphs.json",
+        supplement=locale / "glyphs-sh3.json" if abi.architecture == "sh3" else None,
+    )
+    primary, extension = compile_glyphs(glyphs)
     base = candidate_base(rom)
     layout = native_layout(rom, abi, msg.body_offset, base)
     patches = {

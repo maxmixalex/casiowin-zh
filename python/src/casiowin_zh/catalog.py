@@ -161,10 +161,18 @@ def read_tsv(path: Path, fields: list[str]) -> list[dict[str, str]]:
         return result
 
 
-def load_glyphs(path: Path = LOCALE / "glyphs.json") -> dict[str, Glyph]:
+def load_glyphs(
+    path: Path = LOCALE / "glyphs.json", *, supplement: Path | None = None
+) -> dict[str, Glyph]:
     glyphs: dict[str, Glyph] = {}
     codes: set[int] = set()
-    for char, value in load_object(path).items():
+    source = load_object(path)
+    if supplement is not None:
+        extra = load_object(supplement)
+        if source.keys() & extra.keys():
+            raise ValueError("Supplement redefines an existing glyph")
+        source.update(extra)
+    for char, value in source.items():
         rec = object_dict(value)
         code = rec["code"]
         scope = text_value(rec["scope"])

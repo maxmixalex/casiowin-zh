@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START, ROM_SIZE
-from casiowin_zh.catalog import ContextRule, load_glyphs, text_width
+from casiowin_zh.catalog import LOCALE, ContextRule, load_glyphs, text_width
 from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_context import build_context_experiment
 from casiowin_zh.portable_raw_menu import build_raw_menu_experiment
@@ -31,7 +31,7 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
     result = build_raw_menu_experiment(rom, context=ctx).render
     abi = result.abi
     rules, sites = bind_fixed_context(rom, abi)
-    glyphs = load_glyphs()
+    glyphs = load_glyphs(supplement=LOCALE / "glyphs-sh3.json")
     stock_table = english_table(discover_tables(rom), "message")
     resource = result.language[HEADER_SIZE:]
     destination = 0x270000
@@ -60,6 +60,8 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
             rule: ContextRule, tag: str, kind: str = "context-site", *, wrong_caller: bool = False
         ) -> bytes:
             site = sites[rule.caller]
+            if kind == "context-site" and site.call_register is not None:
+                kind = "context-grid"  # already verified callee-saved target in ROM
             entry = site.start if kind == "context-site" else BASE + abi.grid
             stop = site.caller + (2 if wrong_caller else 0)
             table = BASE + stock_table.offset if tag != "zh" else 0xA0000000 + destination

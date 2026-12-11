@@ -732,3 +732,38 @@ physical installer changes.
 
     PYTHONPATH=python/src python tools/sh3-app-context-integration.py --math-only --harness /tmp/sh3-render local.bin
     PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_math_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental
+
+### Native graph window, recurrence setup and spreadsheet dialogs
+
+The mathematical application binder adds 18 shared rules at eight native Grid
+sites (40 rules at 25 sites in this binder; 847–850 total bound rules on the
+eight SH3 archives). GRAPH View Window now translates its title and X/Y
+minimum, maximum, scale and dot labels in both normal and reversed row
+modes. RECUR uses the same range labels as TABLE, retaining the original
+n/n+1/n+2 suffix and all initial values. SSHT's original early `Spread Sheet`
+and later `Spreadsheet` name/list messages bind to the same reviewed SH4A
+translation. There are no new locale entries or G1L/G1N resource changes.
+
+The binder checks original instruction frames, native getter, Grid, Locate and
+append targets, message IDs, the ten-slot View Window row table, recurrence
+suffix literals, and source-buffer offsets. Changed source literals are
+rejected. Math-only native fixtures cover all 40 rules, positive, negative,
+fractional numeric and recurrence-type suffixes, both row modes and incorrect
+callers/buffers. Eight SH3 archives pass 1,168 positive and 2,536 rejection
+cases, with 8,576 CPU render executions.
+
+The opt-in strict-MMIO whole-machine regression scrolls the original View
+Window through all ten fields, selects the original recurrence range and
+initial-value rows, creates spreadsheet U, writes 2 to A1, opens the native
+file list, and reopens U. It checks stock/English/Chinese/restored-English
+LCD bodies, exact reviewed spreadsheet data goldens, byte-identical storage
+across all four routes, and preservation of the boot and OS regions. The
+native spreadsheet writes are to disposable emulated flash only.
+
+    PYTHONPATH=python/src python tools/sh3-app-context-integration.py --math-only --harness /tmp/sh3-render local.bin
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_math_settings_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental
+
+The solver-specific labels, graph-analysis result captions, remaining
+spreadsheet operations and recurrence evaluation workflows are not covered
+by this increment. No physical installation qualification or changes to
+Emu98 or installer admission policy.

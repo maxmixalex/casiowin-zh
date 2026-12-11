@@ -64,11 +64,12 @@ def verify(path: Path, harness: Path, math_only: bool = False) -> dict[str, obje
         for r in rules:
             if not r.pattern.endswith(b"\x02"):
                 continue
-            suffixes = (
-                (b"Y=\0", b"r=\0", b"Param\0")
-                if b" Func " in r.pattern
-                else (b"1         \0", b"-2.5      \0", b"0.125     \0")
-            )
+            if b" Func " in r.pattern:
+                suffixes = (b"Y=\0", b"r=\0", b"Param\0")
+            elif r.pattern.startswith(b"Table Setting"):
+                suffixes = (b"n\0", b"n+1\0", b"n+2\0")
+            else:
+                suffixes = (b"1         \0", b"\x872.5      \0", b"0.125     \0")
             cases.extend((r, r.pattern[:-1] + suffix) for suffix in suffixes)
     invalid_dates = [(r, s[:4] + b"X" + s[5:]) for r, s in date_cases[::2]]
     unknown = b"Unrelated label\0"
@@ -134,7 +135,18 @@ def verify(path: Path, harness: Path, math_only: bool = False) -> dict[str, obje
             positive.extend(
                 (rule, s, True)
                 for rule, s in cases
-                if rule.pattern.startswith((b" Start:", b" End  :", b" Step :"))
+                if rule.pattern.startswith(
+                    (
+                        b" Start:",
+                        b" End  :",
+                        b" Step :",
+                        b"Xmin  :",
+                        b"Ymin  :",
+                        b" max  :",
+                        b" scale:",
+                        b" dot  :",
+                    )
+                )
             )
         for rule, s, reverse in positive:
             original, en, zh = (

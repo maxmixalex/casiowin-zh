@@ -15,7 +15,7 @@ from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
 from casiowin_zh.sh3_context import ContextGuard, discover_error_rows
 from casiowin_zh.sh3_finance import check_word
-from casiowin_zh.sh3_link import validate_rows
+from casiowin_zh.sh3_link import LINK_APPEND, validate_rows
 
 EQUA_MENU = bytes.fromhex(
     "2fe6e507d3332fd62fc62fb62fa62f962f864f227fbc430be401e501dd2e4d0b64536ef394507e10db2c4b0b65e3"
@@ -68,6 +68,46 @@ RECUR_TYPE_GII = bytes.fromhex(
     "65c34e0be401e515de3a4a0b64e37c01da39e407de393c478bf2e5014e0b6453d8376cf399617c1465c3480b6493e5154a0b64c3"
 )
 
+# These frames are identical in the eight independent SH3 archives; only
+# their native literal pools relocate. Both selected/unselected drawing
+# paths retain the same original stack-relative string buffer.
+VIEW_TITLE = bytes.fromhex(
+    "e501d221420b64536cf39d2d60b3d91f7c4cd4203dfcda1e88008d0865e3881189058801890c88028939a0470009"
+    "d315614362537238430be0089416a00865c36143d31062537230430be00865c3940d490b000964034a0be515"
+)
+VIEW_ROW_FRAME = bytes.fromhex(
+    "2fe673ff90676233de3943002fd6332c2fc64308dd356c632fb63c3c2fa6ea022f962f864f223f0cd82f6bf3"
+    "1f527b301f712f42d32f65a3430be40159f1e630d22d39ac79fe659363934500353c4508d32a352c430b64b3"
+)
+VIEW_ROWS = bytes.fromhex(
+    "d33f65f3756c64f3430b7418d23d6503420b64b353f262f232308b05d23ae515420b64b3a0040009d238e515420b64b363f2e207"
+)
+VIEW_PREFIXES = (
+    b"Xmin  :",
+    b" max  :",
+    b" scale:",
+    b" dot  :",
+    b"Ymin  :",
+    b" max  :",
+    b" scale:",
+    b"T\xe6Gmin :",
+    b"  max :",
+    b"  ptch:",
+)
+RECUR_SETTINGS = bytes.fromhex(
+    "9b413bfc9440d325430b65b360c3880089098801890d8802890b8803891288048910a0170009"
+    "d51ed21e420b64b3a00ee401d51dd31b430b64b3d21c420be400a0080009d51ad217420b64b3e400d317430b0009"
+    "d317e501430b6453d216e515420b64b3"
+)
+RECUR_SETTINGS_ROWS = bytes.fromhex(
+    "65e3d21d63f375ff4508737c353c6552420b64b366f3d319764c2f6664f3430b7468d217650364f37474420b66f6"
+    "d31565f3751864f3430b744cd21365f37518420b64b33d808b0ce515d210420b64b362f3d30f7270910a31fc430be00ca0202fe2d20ce515420b64b3"
+)
+SHEET_NAME = bytes.fromhex(
+    "e501de344e0b645365f39457d333430b7544d232e51564f3420b7444e5024e0be401d42fd32e430be515"
+)
+SHEET_LIST = bytes.fromhex("d230e501420b645395479447d32e430b35fce5159441d92d490b34fc")
+
 
 def bind_math_context(
     rom: bytes, abi: NativeABI, locale: Path = LOCALE
@@ -86,12 +126,14 @@ def bind_math_context(
         if any(read_literal(rom, base + offset) != target for offset, target in entries):
             raise ValueError("Unverified SH3 math native target")
 
-    def use(caller: int, buffer: int, shared: int, pattern: bytes) -> None:
+    def use(
+        caller: int, buffer: int, shared: int, pattern: bytes, *, original: bytes | None = None
+    ) -> None:
         known = [r for r in catalog if r.caller == shared and r.pattern == pattern]
         if len(known) != 1:
             raise ValueError("Missing reviewed shared math label")
         caller += BASE
-        rules.append(replace(known[0], caller=caller))
+        rules.append(replace(known[0], caller=caller, pattern=original or pattern))
         guards[caller] = ContextGuard(caller, buffer)
 
     def message(base: int, call: int, buffer: int, literal: int, mid: int, shared: int) -> None:
@@ -175,6 +217,106 @@ def bind_math_context(
         base = locate(rom, RECUR_TYPE_GII)
         targets(base, ((0x10, grid), (0x14, locate_grid), (0x20, getter)))
         message(base, len(RECUR_TYPE_GII), 0x14, 0x24, 0xB4, 0x8016F71C)
+
+    # View Window: validate the original message getter, buffer origin and
+    # both native Grid wrappers. Only the normal title is covered by SH4A.
+    base = locate(rom, VIEW_TITLE)
+    targets(base, ((2, locate_grid), (0xE, getter), (0x16, grid)))
+    check_word(rom, base + 0x3A, 0x1B0)
+    check_word(rom, base + 0x4E, 0x1B1)
+    title = messages[0x1B0]
+    if title != b"View Window          \0":
+        raise ValueError("Unverified SH3 View Window title")
+    use(base + len(VIEW_TITLE), 0x4C, 0x8016BE60, title)
+
+    frame = locate(rom, VIEW_ROW_FRAME)
+    check_word(rom, frame + 4, 0xFF60)
+    targets(frame, ((0x34, locate_grid),))
+    table = read_literal(rom, frame + 0x40) - BASE
+    expected = b"".join(prefix.ljust(12, b"\0") for prefix in VIEW_PREFIXES)
+    if rom[table : table + len(expected)] != expected:
+        raise ValueError("Unverified SH3 View Window row labels")
+    base = frame + 0x154
+    if rom[base : base + len(VIEW_ROWS)] != VIEW_ROWS:
+        raise ValueError("Unverified SH3 View Window row frame")
+    targets(base, ((0x1C, grid + 0x10), (0x28, grid)))
+    append = read_literal(rom, base + 0xC)
+    if rom[append - BASE : append - BASE + len(LINK_APPEND)] != LINK_APPEND:
+        raise ValueError("Unverified SH3 math native append")
+    formatter = read_literal(rom, base)
+    for call, shared in ((0x24, 0x8016C5D8), (0x30, 0x8016C5E4)):
+        for pattern in dict.fromkeys(VIEW_PREFIXES[:7]):
+            use(base + call, 0x30, shared, pattern + b"\x02")
+
+    # Recurrence setup preserves the original n/n+1/n+2 suffix, variable
+    # names and initial-condition values. Only shared start/end labels change.
+    base = locate(rom, RECUR_SETTINGS)
+    check_word(rom, base, 0xB4)
+    check_word(rom, base + 4, 0x131)
+    targets(
+        base,
+        (
+            (6, getter),
+            (0x28, append),
+            (0x34, append),
+            (0x46, append),
+            (0x54, locate_grid),
+            (0x5C, grid),
+        ),
+    )
+    if messages[0x131] != b"Table Setting   \0":
+        raise ValueError("Unverified SH3 recursion setting title")
+    suffixes = ((0x26, b"n\0"), (0x32, b"n+1\0"), (0x44, b"n+2\0"))
+    for offset, original in suffixes:
+        ptr = read_literal(rom, base + offset) - BASE
+        if rom[ptr : ptr + len(original)] != original:
+            raise ValueError("Unverified SH3 recursion setting suffix")
+    prefix = read_literal(rom, base + 0x44) - BASE + 4
+    if rom[prefix : prefix + 16] != b" Start:\0 End  :\0":
+        raise ValueError("Unverified SH3 recursion start/end labels")
+    use(base + len(RECUR_SETTINGS), 0xB4, 0x8016FFD8, b"Table Setting   \x02")
+    row = locate(rom, RECUR_SETTINGS_ROWS) + 0x2E
+    targets(row, ((0, formatter), (0xC, append), (0x1C, grid + 0x10), (0x34, grid)))
+    for call, shared in ((0x22, 0x8014175C), (0x3C, 0x80141768)):
+        for pattern in (b" Start:\x02", b" End  :\x02"):
+            use(row + call, 0xB4, shared, pattern)
+
+    # Original firmware spells "Spread Sheet" on earlier revisions. The
+    # exact message IDs, padded alternatives and native buffer are verified;
+    # both spellings use the single SH4A translation, not a parallel catalog.
+    for sheet_frame, call, buffer, mid, shared, canonical, legacy in (
+        (
+            SHEET_NAME,
+            0x1C,
+            0x44,
+            0x270,
+            0x801B778A,
+            b"Spreadsheet Name     \0",
+            b"Spread Sheet Name    \0",
+        ),
+        (
+            SHEET_LIST,
+            len(SHEET_LIST),
+            0xBC,
+            0x271,
+            0x801B7CE2,
+            b"Spreadsheet List     \0",
+            b"Spread Sheet List    \0",
+        ),
+    ):
+        base = locate(rom, sheet_frame)
+        if sheet_frame == SHEET_NAME:
+            targets(base, ((2, locate_grid), (0xC, getter), (0x12, grid)))
+            check_word(rom, base + 0xA, mid)
+        else:
+            targets(base, ((0, locate_grid), (0xC, getter), (0x16, grid)))
+            check_word(rom, base + 8, buffer)
+            check_word(rom, base + 0xA, mid)
+            check_word(rom, base + 0x14, buffer)
+        original = messages[mid]
+        if original not in (canonical, legacy):
+            raise ValueError("Unverified SH3 spreadsheet message")
+        use(base + call, buffer, shared, canonical, original=original)
 
     validate_rows(rules, locale)
     return rules, list(guards.values())

@@ -25,7 +25,7 @@ variants without PC transfer, 01.xx and 03.xx/GIII are excluded. A machine
 already running a full compatible OS is judged by that OS, not its case label.
 Eight SH3 02.00, 02.01, 02.04 and 02.08 archives, including Slim 02.00,
 pass full virtual composition and native function-level body, menu, Mini,
-help, and 829–832 bound context-rule checks. 02.06 needs a sample.
+help, and 847–850 bound context-rule checks. 02.06 needs a sample.
 All eight pass original Chinese language import and selection in Emu98;
 Slim retains its full token inventory using a compact G1L below 64 KiB.
 See [SH3 evidence](docs/sh3-port-02xx.md) and the [native language regression](docs/sh3-native-language-qualification.md) for qualification limits.

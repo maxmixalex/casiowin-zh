@@ -867,3 +867,51 @@ remain separate qualification work.
 
     PYTHONPATH=python/src python tools/sh3-app-context-integration.py --sheet-navigation-only --harness /tmp/sh3-render local.bin
     PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_sheet_navigation_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental
+
+
+### Native spreadsheet Pie/Bar setup, cell clearing and numerical workflows
+
+The SSHT Pie and Bar layouts insert a category range before the original
+STAT data fields. Reuse the existing guarded row calls, adding only the
+four original tail calls for percent storage and bar orientation. Thirty
+additional bound rules come from the shared catalog; the STAT binder now
+has 332 rules at 52 sites. Verify exact original call instructions, native
+Grid targets and all eight shorter field prefixes. Exact enum values
+precede prefix-only fallbacks; arbitrary cell ranges and unknown values
+stay native. The existing original STAT long-label forms remain supported.
+Three additional math rules bind the SSHT Delete All? cell-clear dialog
+and its Yes/No lines through two verified compiler layouts, at SP+0xb0
+or SP+0xc8. This deletes cell contents, not a spreadsheet file. The math
+binder has 92 or 98 rules at 43 sites; total SH3 bindings are 977 or 986.
+No catalog, language resource, emulator or physical installer changes.
+
+The opt-in native chart/solver regression populates A1:A5 with 1–5 and
+B1:B5 with 2,4,6,8,10, selects Pie and Bar, visits all configuration rows,
+changes display and bar orientation options, and draws each chart. It
+cancels clear-all, verifies the original cell value 2, then confirms and
+checks the empty grid. It also generates a_n=n+2, solves X−2=0 and locates
+the root of y=x with the original applications. The existing Mini label
+already renders the ROOT result as Chinese. The root cursor center pixel
+(64,32) can blink between captures; only that pixel is normalized, with
+full exact stock and Chinese frame digests, including both coordinate
+values and all other pixels. All eight native replays completed. Initial
+assertions at that final frame identified the blink and existing localized
+label; the saved frames were revalidated with the exact corrected checks
+and the 02.04 root replay was executed again. All 296 checkpoints,
+1,434,360 outside-field comparisons, original resource readback, English
+restoration, identical storage and boot/OS preservation passed.
+
+The new native function fixtures passed 520 positive and 1,208 rejection
+cases (3,976 CPU executions). All 17 locally available independent OS
+samples compose and invert exactly; all resource hashes and nine same-input
+SH4A images are unchanged. Slim G1L remains 65,130 bytes. Ordinary Python
+unit tests: 122 passed and 21 skipped for missing configured ROMs; the
+SH3-targeted PortableMini suite: three passed and two skipped (SH4A ROM
+variables not set). Ruff, Mypy and both CTest cases pass. Thirteen other
+previously extracted updater samples were not rebuilt. Physical-device
+admission is unchanged. Solver variable abbreviations and untested graph
+analysis paths are not claimed as newly translated.
+
+    PYTHONPATH=python/src python tools/sh3-stat-integration.py --sheet-chart-only --harness /tmp/sh3-render local.bin
+    PYTHONPATH=python/src python tools/sh3-app-context-integration.py --sheet-clear-only --harness /tmp/sh3-render local.bin
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_chart_solver_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental

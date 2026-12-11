@@ -907,6 +907,8 @@ STAT_CALLS = (
     (3, 0x140, "e515d344430b64e32bb88911d549490b", -6, False, "pie_display"),
     (3, 0x1A2, "d232e515420b64e32bb88901a001e40e", -8, True, "pie_store"),
     (3, 0x1BC, "e515d225420b64e32bb8d42d89182cc8", -6, False, "pie_store"),
+    (3, 0x210, "e515d216420b64e3e3062bb88d081f31", -6, True, "sheet_pie_store"),
+    (3, 0x228, "e515d20a420b64e3e507d30d430be401", -6, False, "sheet_pie_store"),
     (4, 0x88, "e515d21b420b64e32aa88903e2041f21", -6, True, "bar1"),
     (4, 0xA6, "d315e515430b64e32aa889292dd88939", -8, False, "bar1"),
     (4, 0x138, "e515d254420b64e32aa88903e2071f21", -6, True, "bar2"),
@@ -915,6 +917,8 @@ STAT_CALLS = (
     (4, 0x1DA, "d32de515430b64e32aa889132dd88920", -8, False, "bar3"),
     (4, 0x23A, "d214e515420b64e32aa88903e2091f21", -8, True, "bar_style"),
     (4, 0x258, "e515d30d430b64e3d513490b64e32aa8", -6, False, "bar_style"),
+    (4, 0x2CA, "d244e515420b64e3907a03fe23388909", -8, True, "sheet_bar_style"),
+    (4, 0x2E6, "d33ee515430b64e350f17f704f2668f6", -8, False, "sheet_bar_style"),
 )
 STAT_TYPE_NAMES = bytes.fromhex(
     "536361747465720078794c696e650048697374004d6564426f78004e2d446973740042726f6b656e004c696e656172004d65642d4d65640051756164004375626963005175617274004c6f67004578702861e6aa655e62782900506f77657200"
@@ -1279,6 +1283,22 @@ SHEET_STAT_TABLE = (
 )
 
 
+# SSHT adds a category column before the data fields in the shared Pie/Bar
+# forms. The existing normal/reverse calls therefore draw one row earlier;
+# only the two additional tail pairs are new sites. Match exact enum values
+# before label-only rules, and keep arbitrary cell ranges native.
+SHEET_CHART_FIELDS = (
+    (b"Categories:", ("pie_data", "bar1"), 0x801884BC, ()),
+    (b"Data      :", ("pie_display",), 0x80188548, ()),
+    (b"Display   :", ("pie_store",), 0x801885D0, (b"Data",)),
+    (b"% Sto Mem :", ("sheet_pie_store",), 0x8018863A, (b"None",)),
+    (b"Data1     :", ("bar2",), 0x801887D8, ()),
+    (b"Data2     :", ("bar3",), 0x80188868, (b"None",)),
+    (b"Data3     :", ("bar_style",), 0x80188932, (b"None",)),
+    (b"Stick Styl:", ("sheet_bar_style",), 0x80188996, (b"Length", b"Horiz")),
+)
+
+
 def bind_stat_context(
     rom: bytes, abi: NativeABI, locale: Path = LOCALE
 ) -> tuple[list[ContextRule], list[ContextGuard]]:
@@ -1394,8 +1414,24 @@ def bind_stat_context(
                 raise ValueError("Missing shared spreadsheet graph label")
             for family in families:
                 groups[family].append(known[0])
+    for prefix, families, source_caller, chart_values in SHEET_CHART_FIELDS:
+        locate(rom, prefix + b"\0")
+        for suffix in (*[v + b"\0" for v in chart_values], b"\x02"):
+            known = [
+                rule
+                for rule in catalog
+                if rule.caller == source_caller and rule.pattern == prefix + suffix
+            ]
+            if len(known) != 1 or known[0].end != 10 or known[0].start != 0:
+                raise ValueError("Missing shared spreadsheet chart label")
+            for family in families:
+                groups[family].append(known[0])
     # An exact enum translation must take priority over the label-only fallback.
-    groups["type"].sort(key=lambda rule: rule.pattern.endswith(b"\x02"))
+    for family in {
+        "type",
+        *(family for _, families, _, _ in SHEET_CHART_FIELDS for family in families),
+    }:
+        groups[family].sort(key=lambda rule: rule.pattern.endswith(b"\x02"))
     groups.update(bind_inference_rules(rom, abi, locale))
     rules: list[ContextRule] = []
     for site in sites:
@@ -1425,6 +1461,8 @@ MATH_BUFFERS = (
     0x78,
     0xB4,
     0xBC,
+    0xB0,
+    0xC8,
     0x140,
     0x1EC,
     0x218,

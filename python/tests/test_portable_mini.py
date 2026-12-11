@@ -45,6 +45,7 @@ from casiowin_zh.sh3_context import (
     RESULT_TITLE,
     SETUP_FRAME,
     SETUP_TAIL,
+    SHEET_CHART_FIELDS,
     SHEET_STAT_TABLE,
     STAT_CALLS,
     STAT_FRAMES,
@@ -89,6 +90,8 @@ from casiowin_zh.sh3_math import (
     EQUA_MENU,
     EQUA_MENU_GII,
     RECUR_SETTINGS,
+    SHEET_CLEAR_ALL,
+    SHEET_CLEAR_ALL_LATE,
     SHEET_DELETE,
     SHEET_GOTO,
     SHEET_GOTO_LATE,
@@ -251,9 +254,9 @@ class PortableMiniTest(unittest.TestCase):
         self.assertIn(len({row.rule.caller for row in errors}), (7, 8))
         self.assertEqual(combined["error_context_rules"], len(errors))
         stat_rules, stat_guards = bind_stat_context(rom, result.render.abi)
-        self.assertEqual((len(stat_rules), len(stat_guards)), (302, 48))
-        self.assertEqual(combined["stat_context_sites"], 48)
-        self.assertEqual(combined["stat_context_rules"], 302)
+        self.assertEqual((len(stat_rules), len(stat_guards)), (332, 52))
+        self.assertEqual(combined["stat_context_sites"], 52)
+        self.assertEqual(combined["stat_context_rules"], 332)
         self.assertEqual(combined["link_context_sites"], 3)
         self.assertEqual(combined["link_context_rules"], 37)
         self.assertEqual(combined["memory_context_sites"], 13)
@@ -263,11 +266,11 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["program_context_sites"], 10)
         self.assertEqual(combined["program_context_rules"], 10)
         transfer_rules = 38 if rom.count(SHEET_TRANSFER_LATE) == 1 else 32
-        self.assertEqual(combined["math_context_sites"], 40)
-        self.assertEqual(combined["math_context_rules"], 57 + transfer_rules)
-        self.assertEqual(combined["bound_context_rules"], 856 + len(errors) + transfer_rules)
+        self.assertEqual(combined["math_context_sites"], 43)
+        self.assertEqual(combined["math_context_rules"], 60 + transfer_rules)
+        self.assertEqual(combined["bound_context_rules"], 889 + len(errors) + transfer_rules)
         math_rules, math_guards = bind_math_context(rom, result.render.abi)
-        self.assertEqual((len(math_rules), len(math_guards)), (57 + transfer_rules, 40))
+        self.assertEqual((len(math_rules), len(math_guards)), (60 + transfer_rules, 43))
         abi = result.render.abi
         finance_rules, finance_guards = bind_finance_context(rom, abi)
         self.assertEqual((len(finance_rules), len(finance_guards)), (94, 34))
@@ -311,6 +314,11 @@ class PortableMiniTest(unittest.TestCase):
             (bind_math_context, SHEET_DELETE, 0x1A),
             (
                 bind_math_context,
+                SHEET_CLEAR_ALL if rom.count(SHEET_CLEAR_ALL) == 1 else SHEET_CLEAR_ALL_LATE,
+                0x16,
+            ),
+            (
+                bind_math_context,
                 SHEET_GOTO if rom.count(SHEET_GOTO) == 1 else SHEET_GOTO_LATE,
                 0x18,
             ),
@@ -337,6 +345,26 @@ class PortableMiniTest(unittest.TestCase):
         damaged[locate(rom, SHEET_STAT_TABLE)] ^= 1
         with self.assertRaises(ValueError):
             bind_stat_context(bytes(damaged), abi)
+        for prefix, families, _, options in SHEET_CHART_FIELDS:
+            damaged = bytearray(rom)
+            damaged[locate(rom, prefix + b"\0")] ^= 1
+            with self.assertRaises(ValueError):
+                bind_stat_context(bytes(damaged), abi)
+            for family in families:
+                chart_sites = [
+                    site for site in discover_stat_sites(rom, abi) if site.family == family
+                ]
+                self.assertEqual(len(chart_sites), 2)
+                for site in chart_sites:
+                    rows = [
+                        r
+                        for r in stat_rules
+                        if r.caller == site.caller and r.pattern.startswith(prefix)
+                    ]
+                    self.assertEqual(
+                        [r.pattern for r in rows],
+                        [*[prefix + option + b"\0" for option in options], prefix + b"\x02"],
+                    )
         stat = discover_stat_sites(rom, result.render.abi)
         self.assertEqual(
             {site.buffer for site in stat}, {0, 4, 0x18, 0x3C, 0x44, 0x50, 0x64, 0x68, 0x98}
@@ -350,6 +378,13 @@ class PortableMiniTest(unittest.TestCase):
                 )
                 self.assertTrue(all(not r.pattern.endswith(b"\x02") for r in rows[:-2]))
                 self.assertTrue(any(r.secondary_translation == "散点图" for r in rows[:-2]))
+        for f, delta, _, literal, _, family in STAT_CALLS:
+            if family not in ("sheet_pie_store", "sheet_bar_style"):
+                continue
+            damaged = bytearray(rom)
+            damaged[literal_address(rom, locate(rom, STAT_FRAMES[f]) + delta + literal) + 3] ^= 2
+            with self.assertRaises(ValueError):
+                discover_stat_sites(bytes(damaged), abi)
         frame, delta, _, literal, _, _ = STAT_CALLS[0]
         pos = locate(rom, STAT_FRAMES[frame]) + delta
         damaged = bytearray(rom)

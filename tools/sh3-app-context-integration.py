@@ -28,6 +28,7 @@ from casiowin_zh.sh3_finance import bind_finance_context
 from casiowin_zh.sh3_link import bind_link_context, bind_memory_context
 from casiowin_zh.sh3_math import (
     SHEET_DELETE, SHEET_GOTO, SHEET_GOTO_LATE, SHEET_TRANSFER, SHEET_TRANSFER_LATE, bind_math_context,
+    SHEET_CLEAR_ALL, SHEET_CLEAR_ALL_LATE,
 )
 from casiowin_zh.sh3_program import bind_program_context
 
@@ -38,7 +39,7 @@ def pixel(frame: bytes, x: int, y: int) -> bool:
 
 def verify(
     path: Path, harness: Path, math_only: bool = False, transfer_only: bool = False,
-    navigation_only: bool = False,
+    navigation_only: bool = False, clear_only: bool = False,
 ) -> dict[str, object]:
     raw = path.read_bytes()
     rom = raw.ljust(ROM_SIZE, b"\xff")
@@ -78,6 +79,14 @@ def verify(
         if len(rules) != 42:
             raise ValueError("Missing spreadsheet navigation rules")
         selected_guards = [g for g in (*math_guards, *stat_guards) if g.caller in callers]
+    if clear_only:
+        frame = SHEET_CLEAR_ALL if rom.count(SHEET_CLEAR_ALL) == 1 else SHEET_CLEAR_ALL_LATE
+        base = BASE + locate(rom, frame)
+        callers = {base + delta for delta in (0x26, 0x42, 0x5E)}
+        rules = [r for r in rules if r.caller in callers]
+        if len(rules) != 3:
+            raise ValueError("Missing clear-all-cells rules")
+        selected_guards = [g for g in selected_guards if g.caller in callers]
     columns = {r.caller: r.x for r in rules}
     guards = {g.caller: 0 if g.source == STAT_STACK_BASE else g.source for g in selected_guards}
     table = english_table(discover_tables(rom), "message")
@@ -328,6 +337,7 @@ if __name__ == "__main__":
     parser.add_argument("--math-only", action="store_true")
     parser.add_argument("--sheet-transfer-only", action="store_true")
     parser.add_argument("--sheet-navigation-only", action="store_true")
+    parser.add_argument("--sheet-clear-only", action="store_true")
     parser.add_argument("rom", type=Path, nargs="+")
     args = parser.parse_args()
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -335,9 +345,10 @@ if __name__ == "__main__":
             lambda p: verify(
                 p,
                 args.harness.resolve(),
-                args.math_only or args.sheet_transfer_only or args.sheet_navigation_only,
+                args.math_only or args.sheet_transfer_only or args.sheet_navigation_only or args.sheet_clear_only,
                 args.sheet_transfer_only,
                 args.sheet_navigation_only,
+                args.sheet_clear_only,
             ),
             args.rom,
         ):

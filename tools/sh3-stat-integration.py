@@ -14,7 +14,7 @@ from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
-from casiowin_zh.sh3_context import bind_stat_context, discover_stat_sites, discover_inference_titles, result_titles, discover_error_rows
+from casiowin_zh.sh3_context import bind_stat_context, discover_stat_sites, discover_inference_titles, result_titles, discover_error_rows, SHEET_CHART_FIELDS
 
 
 def pixel(frame: bytes, x: int, y: int) -> bool:
@@ -31,6 +31,8 @@ def source_rows(rule: ContextRule) -> list[bytes]:
         suffixes = (b"\xe5\xa5", b"\xe5\xa6", b"\xe5\xa7")
     elif prefix.startswith(b"Display"):
         suffixes = (b"%", b"Data")
+    elif any(prefix == field[0] for field in SHEET_CHART_FIELDS):
+        suffixes = (b"A1:A5", b"C12", b"Unknown")
     elif prefix.endswith(b"="):
         suffixes = (b"1         ", b"-123.456  ", b"0.81649658", b"1.2345E-20")
     elif prefix.startswith((b"Lower", b"Upper", b"Area", b"C-Level")):
@@ -54,7 +56,7 @@ def source_rows(rule: ContextRule) -> list[bytes]:
     return [prefix + suffix + b"\0" for suffix in suffixes]
 
 
-def verify_sample(path: Path, harness: Path, inference_only: bool = False, result_only: bool = False) -> dict[str, object]:
+def verify_sample(path: Path, harness: Path, inference_only: bool = False, result_only: bool = False, sheet_chart_only: bool = False) -> dict[str, object]:
     raw = path.read_bytes()
     if len(raw) not in (OS_END, 0x270000, ROM_SIZE):
         raise ValueError("Unexpected archive layout")
@@ -63,7 +65,11 @@ def verify_sample(path: Path, harness: Path, inference_only: bool = False, resul
     abi = result.abi
     sites = {site.caller: site for site in discover_stat_sites(rom, abi)}
     rules, _ = bind_stat_context(rom, abi)
-    if result_only:
+    if sheet_chart_only:
+        prefixes = tuple(field[0] for field in SHEET_CHART_FIELDS)
+        rules = [rule for rule in rules if rule.pattern.startswith(prefixes)]
+        sites = {caller: site for caller, site in sites.items() if caller in {r.caller for r in rules}}
+    elif result_only:
         sites = {caller: site for caller, site in sites.items() if site.family.startswith("result_")}
         rules = [rule for rule in rules if rule.caller in sites]
     elif inference_only:
@@ -208,10 +214,11 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--inference-only", action="store_true")
     mode.add_argument("--result-only", action="store_true")
+    mode.add_argument("--sheet-chart-only", action="store_true")
     parser.add_argument("images", type=Path, nargs="+")
     args = parser.parse_args()
     with ThreadPoolExecutor(max_workers=4) as pool:
-        for row in pool.map(lambda path: verify_sample(path, args.harness.resolve(), args.inference_only, args.result_only), args.images):
+        for row in pool.map(lambda path: verify_sample(path, args.harness.resolve(), args.inference_only, args.result_only, args.sheet_chart_only), args.images):
             print(json.dumps(row), flush=True)
 
 

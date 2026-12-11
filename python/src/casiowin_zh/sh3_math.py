@@ -190,6 +190,20 @@ SHEET_DELETE = bytes.fromhex(
 )
 
 
+# Delete all cells, not the spreadsheet file itself. The two compiler
+# layouts use distinct stack offsets and literal pools; keep both exact.
+SHEET_CLEAR_ALL = bytes.fromhex(
+    "2fe26be3d34a430be404e502d249420be40195879487d348430b35fc9482e513d246420b34fc"
+    "e504d342430be4019579d24135fc420be4029474e513d33f430b34fc"
+    "e505d23b420be401956bd33a35fc430be4039466e513d238420b34fc"
+)
+SHEET_CLEAR_ALL_LATE = bytes.fromhex(
+    "905d0f36d332430be404e502d231420be40195559455d330430b35fc9450e513d22e420b34fc"
+    "e504d32a430be4019547d22935fc420be4029442e513d327430b34fc"
+    "e505d223420be4019539d32235fc430be4039434e513d220420b34fc"
+)
+
+
 def bind_math_context(
     rom: bytes, abi: NativeABI, locale: Path = LOCALE
 ) -> tuple[list[ContextRule], list[ContextGuard]]:
@@ -580,6 +594,28 @@ def bind_math_context(
         if original is None:
             raise ValueError("Missing SH3 sheet deletion message")
         use(base + call, 8, shared, original)
+
+    clear = SHEET_CLEAR_ALL if rom.count(SHEET_CLEAR_ALL) == 1 else SHEET_CLEAR_ALL_LATE
+    base = locate(rom, clear)
+    buffer = 0xB0 if clear == SHEET_CLEAR_ALL else 0xC8
+    targets(
+        base,
+        tuple((offset, locate_grid) for offset in (0xC, 0x28, 0x44))
+        + tuple((offset, getter) for offset in (0x16, 0x30, 0x4C))
+        + tuple((offset, grid) for offset in (0x20, 0x3C, 0x58)),
+    )
+    for offset in (0x12, 0x1C, 0x2E, 0x38, 0x4A, 0x54):
+        check_word(rom, base + offset, buffer)
+    check_word(rom, base + 0x14, 0x279)
+    for call, mid, shared in (
+        (0x26, 0x279, 0x8017B184),
+        (0x42, 2, 0x8017B19A),
+        (0x5E, 3, 0x8017B1B0),
+    ):
+        original = messages[mid]
+        if original is None:
+            raise ValueError("Missing SH3 clear-all-cells message")
+        use(base + call, buffer, shared, original)
 
     validate_rows(rules, locale)
     return rules, list(guards.values())

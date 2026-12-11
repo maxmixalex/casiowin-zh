@@ -676,6 +676,8 @@ class MiniExperiment:
     finance_context_rules: int = 0
     program_context_sites: int = 0
     program_context_rules: int = 0
+    math_context_sites: int = 0
+    math_context_rules: int = 0
 
 
 def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
@@ -831,4 +833,6 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
         context.finance_rules,
         context.program_sites,
         context.program_rules,
+        context.math_sites,
+        context.math_rules,
     )

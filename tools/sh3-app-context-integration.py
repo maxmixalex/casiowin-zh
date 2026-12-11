@@ -17,6 +17,7 @@ from casiowin_zh.renderer import BASE
 from casiowin_zh.sh3_context import MEMORY_HEADER_OFFSETS, MEMORY_HEADER_SOURCE, STAT_STACK_BASE
 from casiowin_zh.sh3_finance import bind_finance_context
 from casiowin_zh.sh3_link import bind_link_context, bind_memory_context
+from casiowin_zh.sh3_math import bind_math_context
 from casiowin_zh.sh3_program import bind_program_context
 
 
@@ -24,7 +25,7 @@ def pixel(frame: bytes, x: int, y: int) -> bool:
     return bool(frame[y * 16 + x // 8] & (128 >> (x % 8)))
 
 
-def verify(path: Path, harness: Path) -> dict[str, object]:
+def verify(path: Path, harness: Path, math_only: bool = False) -> dict[str, object]:
     raw = path.read_bytes()
     rom = raw.ljust(ROM_SIZE, b"\xff")
     result = build_mini_experiment(rom).render
@@ -33,8 +34,10 @@ def verify(path: Path, harness: Path) -> dict[str, object]:
     memory, mg = bind_memory_context(rom, abi)
     finance, fg = bind_finance_context(rom, abi)
     program, pg = bind_program_context(rom, abi)
-    rules = link + memory + finance + program
-    guards = {g.caller: 0 if g.source == STAT_STACK_BASE else g.source for g in lg + mg + fg + pg}
+    math, math_guards = bind_math_context(rom, abi)
+    rules = math if math_only else link + memory + finance + program
+    selected_guards = math_guards if math_only else lg + mg + fg + pg
+    guards = {g.caller: 0 if g.source == STAT_STACK_BASE else g.source for g in selected_guards}
     table = english_table(discover_tables(rom), "message")
     glyphs = load_glyphs(supplement=LOCALE / "glyphs-sh3.json")
     cases = [
@@ -56,6 +59,17 @@ def verify(path: Path, harness: Path) -> dict[str, object]:
         if b"\x01" in r.pattern and not r.date_layout
     )
     cases.extend(date_cases)
+    if math_only:
+        cases = [(r, r.pattern) for r in rules if not r.pattern.endswith(b"\x02")]
+        for r in rules:
+            if not r.pattern.endswith(b"\x02"):
+                continue
+            suffixes = (
+                (b"Y=\0", b"r=\0", b"Param\0")
+                if b" Func " in r.pattern
+                else (b"1         \0", b"-2.5      \0", b"0.125     \0")
+            )
+            cases.extend((r, r.pattern[:-1] + suffix) for suffix in suffixes)
     invalid_dates = [(r, s[:4] + b"X" + s[5:]) for r, s in date_cases[::2]]
     unknown = b"Unrelated label\0"
     texts = sorted({s for _, s in cases + invalid_dates} | {unknown})
@@ -116,6 +130,12 @@ def verify(path: Path, harness: Path) -> dict[str, object]:
         negative = glyph_pixels = preserved_pixels = 0
         positive = [(rule, s, False) for rule, s in cases]
         positive.extend((rule, s, True) for rule, s in date_cases)
+        if math_only:
+            positive.extend(
+                (rule, s, True)
+                for rule, s in cases
+                if rule.pattern.startswith((b" Start:", b" End  :", b" Step :"))
+            )
         for rule, s, reverse in positive:
             original, en, zh = (
                 run(tag, rule.caller, rule.bound, s, reverse=reverse)
@@ -154,7 +174,9 @@ def verify(path: Path, harness: Path) -> dict[str, object]:
                     if ord(char) >= 128:
                         for y, raster in enumerate(glyphs[char].rows[:7]):
                             for dx in range(8):
-                                if pixel(zh, x + dx, 16 + y) != bool(raster & (128 >> dx)):
+                                if pixel(zh, x + dx, 16 + y) != (
+                                    bool(raster & (128 >> dx)) ^ reverse
+                                ):
                                     raise ValueError(
                                         (path.name, rule, s, char, "Glyph mismatch", dx, y)
                                     )
@@ -188,10 +210,11 @@ def verify(path: Path, harness: Path) -> dict[str, object]:
         raise ValueError("Original input modified")
     return {
         "sample": path.name,
-        "link_rules": len(link),
-        "memory_rules": len(memory),
-        "finance_rules": len(finance),
-        "program_rules": len(program),
+        "math_rules": len(math) if math_only else 0,
+        "link_rules": 0 if math_only else len(link),
+        "memory_rules": 0 if math_only else len(memory),
+        "finance_rules": 0 if math_only else len(finance),
+        "program_rules": 0 if math_only else len(program),
         "positive_cases": len(positive),
         "date_cases": 2 * len(date_cases),
         "negative_cases": negative,
@@ -204,8 +227,9 @@ def verify(path: Path, harness: Path) -> dict[str, object]:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--harness", type=Path, required=True)
+    parser.add_argument("--math-only", action="store_true")
     parser.add_argument("rom", type=Path, nargs="+")
     args = parser.parse_args()
     with ThreadPoolExecutor(max_workers=4) as pool:
-        for row in pool.map(lambda p: verify(p, args.harness.resolve()), args.rom):
+        for row in pool.map(lambda p: verify(p, args.harness.resolve(), args.math_only), args.rom):
             print(json.dumps(row), flush=True)

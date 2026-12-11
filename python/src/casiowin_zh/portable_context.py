@@ -50,6 +50,7 @@ from casiowin_zh.sh3_context import (
 )
 from casiowin_zh.sh3_finance import bind_finance_context
 from casiowin_zh.sh3_link import bind_link_context, bind_memory_context
+from casiowin_zh.sh3_math import bind_math_context
 from casiowin_zh.sh3_program import bind_program_context
 
 
@@ -83,6 +84,8 @@ class ContextExperiment:
     finance_rules: int = 0
     program_sites: int = 0
     program_rules: int = 0
+    math_sites: int = 0
+    math_rules: int = 0
 
 
 def aligned(n: int) -> int:
@@ -159,6 +162,8 @@ def build_context_experiment(
     finance_rule_count = 0
     program_count = 0
     program_rule_count = 0
+    math_count = 0
+    math_rule_count = 0
     pixel_rules: list[PixelLabel]
     groups = {rule.caller for rule in source}
     if fixed:
@@ -239,6 +244,15 @@ def build_context_experiment(
         selected.extend(program_rules)
         callers.update({caller: caller for caller in program_callers})
         guards.extend(program_guards)
+        math_rules, math_guards = bind_math_context(rom, result.abi, locale)
+        math_callers = {rule.caller for rule in math_rules}
+        if set(callers) & math_callers:
+            raise ValueError("Overlapping SH3 math application call sites")
+        math_count = len(math_callers)
+        math_rule_count = len(math_rules)
+        selected.extend(math_rules)
+        callers.update({caller: caller for caller in math_callers})
+        guards.extend(math_guards)
         fixed_table = compile_context_guards(guards)
         pixel_rules = []
         legacy_count = 0
@@ -418,4 +432,6 @@ def build_context_experiment(
         finance_rule_count,
         program_count,
         program_rule_count,
+        math_count,
+        math_rule_count,
     )

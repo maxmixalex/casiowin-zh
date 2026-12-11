@@ -84,6 +84,7 @@ from casiowin_zh.sh3_link import (
     bind_memory_context,
     shared_main_memory,
 )
+from casiowin_zh.sh3_math import EQUA_MENU, EQUA_MENU_GII, TABLE_TITLE, bind_math_context
 from casiowin_zh.sh3_program import PROGRAM_DELETE, PROGRAM_LIST, bind_program_context
 
 
@@ -243,7 +244,11 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["finance_context_rules"], 94)
         self.assertEqual(combined["program_context_sites"], 10)
         self.assertEqual(combined["program_context_rules"], 10)
-        self.assertEqual(combined["bound_context_rules"], 751 + len(errors))
+        self.assertEqual(combined["math_context_sites"], 17)
+        self.assertEqual(combined["math_context_rules"], 22)
+        self.assertEqual(combined["bound_context_rules"], 773 + len(errors))
+        math_rules, math_guards = bind_math_context(rom, result.render.abi)
+        self.assertEqual((len(math_rules), len(math_guards)), (22, 17))
         abi = result.render.abi
         finance_rules, finance_guards = bind_finance_context(rom, abi)
         self.assertEqual((len(finance_rules), len(finance_guards)), (94, 34))
@@ -277,6 +282,8 @@ class PortableMiniTest(unittest.TestCase):
             (bind_memory_context, MEMORY_FOLDER, 0xC),
             (bind_program_context, PROGRAM_LIST, 0x30),
             (bind_program_context, PROGRAM_DELETE, 0x24),
+            (bind_math_context, EQUA_MENU if rom.count(EQUA_MENU) == 1 else EQUA_MENU_GII, 0x28),
+            (bind_math_context, TABLE_TITLE, 0xE),
         ):
             damaged = bytearray(rom)
             damaged[literal_address(rom, locate(rom, app_frame) + literal) + 3] ^= 2

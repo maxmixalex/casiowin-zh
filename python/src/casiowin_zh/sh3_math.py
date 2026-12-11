@@ -1,0 +1,180 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Native SH3 equation, graph and table headings using the shared locale.
+
+The source guards are original frame-relative buffers. Verify code anchors,
+message IDs and native Grid/getter/Locate destinations before binding them.
+Only the reviewed title/label fields are repainted, never formula/number cells.
+"""
+
+from dataclasses import replace
+from pathlib import Path
+
+from casiowin_zh.catalog import LOCALE, ContextRule, load_context
+from casiowin_zh.portable_renderer import NativeABI, locate, read_literal
+from casiowin_zh.porting import discover_tables, english_table
+from casiowin_zh.renderer import BASE
+from casiowin_zh.sh3_context import ContextGuard, discover_error_rows
+from casiowin_zh.sh3_finance import check_word
+from casiowin_zh.sh3_link import validate_rows
+
+EQUA_MENU = bytes.fromhex(
+    "2fe6e507d3332fd62fc62fb62fa62f962f864f227fbc430be401e501dd2e4d0b64536ef394507e10db2c4b0b65e3"
+    "e515da2b4a0b64e3e5044d0be40194454b0b65e3e5154a0b64e3e5054d0be4016cf3d525d924490b64c3d824480b"
+    "64c3e5054d0be40194324b0b65e3e5154a0b64e3e5064d0be401d51e490b64c3480b64c3e5064d0be40194224b0b"
+    "65e3e5154a0b64e3e5074d0be401d516490b64c3480b64c3e5074d0be40194124b0b65e3e5154a0b64e3"
+)
+EQUA_MENU_GII = bytes.fromhex(
+    "2fe6e507d3352fd62fc62fb62fa62f962f864f227fbc430be401e501dd304d0b64536ef394547e10db2e4b0b65e3"
+    "e515da2d4a0b64e3e5044d0be40194494b0b65e3e5154a0b64e3e5054d0be4016cf3d527d926490b64c3d826480b"
+    "64c3e5054d0be40194364b0b65e3e5154a0b64e3e5064d0be401d520490b64c3480b64c3e5064d0be40194264b0b"
+    "65e3e5154a0b64e3e5074d0be401d518490b64c3480b64c3e5074d0be40194164b0b65e3e5154a0b64e3"
+)
+SIM_SETUP = bytes.fromhex(
+    "d9356cf3da35ed00db356ef3e301e02c0f347c38a1657e4cd232e507420be401e5014b0b645394424a0b65e3e515490b64e3"
+)
+SIM_EMPTY = bytes.fromhex(
+    "e5024b0be401944d4a0b65e3e515490b64e3e5034b0be40194454a0b65e3e515490b64e3"
+    "2fd2e5064b0be401943c4a0b65e3e515490b64e3e5074b0be40194344a0b65e3e515490b64e3"
+)
+POLY_SETUP = bytes.fromhex("d90f6df3da0f6ef3db0fe301e0307d3c0f34a1817e50")
+POLY_TITLE = bytes.fromhex("d227e507420be401e5014b0b64539442490b65e3e5154a0b64e3")
+POLY_EMPTY = bytes.fromhex(
+    "e5024b0be4019452490b65e3e5154a0b64e3e5034b0be401944a490b65e3e5154a0b64e3"
+    "60c381f2e5064b0be4019440490b65e3e5154a0b64e3e5074b0be4019438490b65e3e5154a0b64e3"
+)
+GRAPH_TABLE = bytes.fromhex(
+    "2fe62fd62fc66c53d336e5012fb62fa62f9669632f864f2290563f0c1f411f72430b6453d330e515430b54f1"
+)
+GRAPH_TABLE_GII = bytes.fromhex(
+    "e50052f564f332081f25bf9b7404e50064f3bcce7404afe80009d33ae501430b6453d239e51564e3420b7414"
+)
+TABLE_TITLE = bytes.fromhex("dd1fe5014d0b6453de1e65f3941ed31e430b754064034e0be515")
+TABLE_ROWS = bytes.fromhex(
+    "6d4324488d4e7e68d23765d375ff450863f3732c353c6552420b64e360d3880189058802890c88038914a0250009"
+    "66f376082f6664f3480b74246503a01354f166f376082f6664f3480b742454f16503a009740c66f376082f6664f3480b7424"
+    "54f1650374184b0b66f665c364f34a0b74086503490b64e3d21c65d37503420be40153f133d08b05d319e515430b64e3"
+    "a0040009d317e515430b64e3"
+)
+RECUR_TITLE = bytes.fromhex(
+    "2fe6e300903c2fd62fc62fb62fa62f962f864f223f0c1f422f521f611f751f34942fd320430b55f2d21fe501420b6453d31ee515430b54f2"
+)
+RECUR_TITLE_GII = bytes.fromhex(
+    "8b1153f333d78b0ebeb154f1e50052f364f332081f23bfa57404e50064f3beb67404afe90009d32ae501430b6453d229e51564e3420b740c"
+)
+RECUR_TYPE = bytes.fromhex(
+    "d936ea01db3668f3de367818a0076dc365d34e0be401d434490be5157d01e3073d378bf5e5014e0b64539449d32f430b6583e515490b6483"
+)
+RECUR_TYPE_GII = bytes.fromhex(
+    "65c34e0be401e515de3a4a0b64e37c01da39e407de393c478bf2e5014e0b6453d8376cf399617c1465c3480b6493e5154a0b64c3"
+)
+
+
+def bind_math_context(
+    rom: bytes, abi: NativeABI, locale: Path = LOCALE
+) -> tuple[list[ContextRule], list[ContextGuard]]:
+    if abi.architecture != "sh3":
+        raise ValueError("Expected SH3 math application ABI")
+    messages = english_table(discover_tables(rom), "message").entries
+    catalog = load_context(locale / "context.tsv")
+    getter = discover_error_rows(rom, abi)[0].getter
+    grid = BASE + abi.grid + 0x12E
+    locate_grid = BASE + abi.grid - 0x34
+    rules: list[ContextRule] = []
+    guards: dict[int, ContextGuard] = {}
+
+    def targets(base: int, entries: tuple[tuple[int, int], ...]) -> None:
+        if any(read_literal(rom, base + offset) != target for offset, target in entries):
+            raise ValueError("Unverified SH3 math native target")
+
+    def use(caller: int, buffer: int, shared: int, pattern: bytes) -> None:
+        known = [r for r in catalog if r.caller == shared and r.pattern == pattern]
+        if len(known) != 1:
+            raise ValueError("Missing reviewed shared math label")
+        caller += BASE
+        rules.append(replace(known[0], caller=caller))
+        guards[caller] = ContextGuard(caller, buffer)
+
+    def message(base: int, call: int, buffer: int, literal: int, mid: int, shared: int) -> None:
+        check_word(rom, base + literal, mid)
+        original = messages[mid] if mid < len(messages) else None
+        if original is None:
+            raise ValueError("Missing SH3 math message")
+        use(base + call, buffer, shared, original)
+
+    # Complete five-row equation selection frame, including original menu
+    # F-key markers. Only the message-getter buffers are bound.
+    menu = EQUA_MENU if rom.count(EQUA_MENU) == 1 else EQUA_MENU_GII
+    base = locate(rom, menu)
+    targets(
+        base, ((0x1C, locate_grid), (0x28, getter), (0x30, grid), (0x58, BASE + abi.grid + 0xD2))
+    )
+    for call, literal, mid, shared in (
+        (0x36, 0x24, 0xB3, 0x800EB442),
+        (0x48, 0x3C, 0xB4, 0x800EB456),
+        (0x70, 0x64, 0xB5, 0x800EB484),
+        (0x92, 0x86, 0xB6, 0x800EB4AC),
+        (0xB4, 0xA8, 0xB7, 0x800EB4D4),
+    ):
+        message(base, call, 0x10, literal, mid, shared)
+
+    base = locate(rom, SIM_SETUP)
+    targets(base, ((0, grid), (4, getter), (8, locate_grid)))
+    message(base, 0x32, 0x4C, 0x26, 0xB8, 0x800ED340)
+    if rom[base + 0xFC : base + 0xFC + len(SIM_EMPTY)] != SIM_EMPTY:
+        raise ValueError("Unverified SH3 simultaneous equation row frame")
+    message(base + 0xFC, 0x12, 0x4C, 6, 0xB9, 0x800ED3E4)
+    message(base + 0xFC, 0x4A, 0x4C, 0x3E, 0xBF, 0x800ED428)
+
+    base = locate(rom, POLY_SETUP)
+    targets(base, ((0, getter), (4, grid), (8, locate_grid)))
+    if rom[base + 0x4C : base + 0x4C + len(POLY_TITLE)] != POLY_TITLE:
+        raise ValueError("Unverified SH3 polynomial title")
+    message(base + 0x4C, 0x1A, 0x50, 0xE, 0xC0, 0x800EB6DC)
+    if rom[base + 0x104 : base + 0x104 + len(POLY_EMPTY)] != POLY_EMPTY:
+        raise ValueError("Unverified SH3 polynomial row frame")
+    message(base + 0x104, 0x12, 0x50, 6, 0xB9, 0x800EB786)
+    message(base + 0x104, 0x4C, 0x50, 0x40, 0xC3, 0x800EB7CA)
+
+    # GRAPH and TABLE share a heading function. Preserve the original colon
+    # and function-type suffix (Y=, r=, Param, ...).
+    if rom.count(GRAPH_TABLE) == 1:
+        base = locate(rom, GRAPH_TABLE)
+        targets(base, ((8, locate_grid), (0x24, grid)))
+        buffer = 0x1EC
+        check_word(rom, base + 0x18, 0xFE98)
+    else:
+        base = locate(rom, GRAPH_TABLE_GII)
+        targets(base, ((0x1A, locate_grid), (0x22, grid)))
+        buffer = 0x78
+    for pattern in (b"Graph Func  :\x02", b"Table Func  :\x02"):
+        use(base + 0x2C, buffer, 0x80168356, pattern)
+
+    base = locate(rom, TABLE_TITLE)
+    targets(base, ((0, locate_grid), (8, grid), (0xE, getter)))
+    message(base, 0x1A, 0x40, 0xC, 0x131, 0x8013FDE4)
+    base = locate(rom, TABLE_ROWS)
+    targets(base, ((0x78, locate_grid), (0x88, grid + 0x10), (0x94, grid)))
+    for call, shared in ((0x90, 0x8014175C), (0x9C, 0x80141768)):
+        for pattern in (b" Start:\x02", b" End  :\x02", b" Step :\x02"):
+            use(base + call, 0x68, shared, pattern)
+
+    if rom.count(RECUR_TITLE) == 1:
+        base = locate(rom, RECUR_TITLE)
+        targets(base, ((0x22, getter), (0x28, locate_grid), (0x30, grid)))
+        message(base, 0x38, 0x218, 0x20, 0x130, 0x8016D946)
+        base = locate(rom, RECUR_TYPE)
+        targets(base, ((0, grid), (8, locate_grid), (0x2C, getter)))
+        message(base, 0x38, 0x18, 0x2A, 0xB4, 0x8016F71C)
+    else:
+        base = locate(rom, RECUR_TITLE_GII)
+        targets(base, ((0x26, locate_grid), (0x2E, grid)))
+        original = messages[0x130] if len(messages) > 0x130 else None
+        if original is None:
+            raise ValueError("Missing SH3 recurrence title")
+        use(base + 0x38, 0x70, 0x8016D946, original)
+        base = locate(rom, RECUR_TYPE_GII)
+        targets(base, ((0x10, grid), (0x14, locate_grid), (0x20, getter)))
+        message(base, len(RECUR_TYPE_GII), 0x14, 0x24, 0xB4, 0x8016F71C)
+
+    validate_rows(rules, locale)
+    return rules, list(guards.values())

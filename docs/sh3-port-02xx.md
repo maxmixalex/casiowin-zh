@@ -702,3 +702,33 @@ unchanged; Slim's G1L stays at 65,130 bytes. No change to Emu98 or physical
 installer admission policy.
 
     PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_finance_results_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental
+
+### Native equation, graph, table and recurrence views
+
+The SH3 math application binder maps 22 existing SH4A context rules to 17
+native Grid call sites: the EQUA selection menu, simultaneous-equation and
+polynomial selectors, GRAPH/TABLE shared function-list headers, TABLE setting
+header and normal/reversed Start/End/Step fields, and RECUR function/type
+headers. It verifies native instruction anchors, message IDs, decoded
+getter/Grid/Locate targets and stack-relative buffers, including the distinct
+GII graph and recurrence layouts. This brings the SH3 bound-rule count to
+829–832 without adding locale entries or modifying the language resources.
+The function-type suffix and all coefficient, formula and numeric cells
+remain native. Incorrect renderer or getter literals are rejected.
+
+The math-only Grid fixture checks original, localized-English and Chinese
+raster and native state, including Y=/r=/Param suffixes, positive/negative
+and fractional numeric suffixes, both row modes for table ranges, and
+rejection of unknown strings and incorrect callers or source buffers.
+The strict-MMIO whole-machine regression imports and reads back the actual
+language files, compares stock/English/Chinese/restored-English LCDs, and
+checks original flash preservation. Reviewed native body goldens cover
+x+y=3 and x-y=1, x^2-3x+2=0, and graph and table generation of y=x.
+Only reviewed label fields and native soft keys may change.
+
+Previously stored EQUA data dialogs, other graph/table/recurrence workflows,
+SSHT and physical installation remain to be qualified. No emulator or
+physical installer changes.
+
+    PYTHONPATH=python/src python tools/sh3-app-context-integration.py --math-only --harness /tmp/sh3-render local.bin
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_math_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental

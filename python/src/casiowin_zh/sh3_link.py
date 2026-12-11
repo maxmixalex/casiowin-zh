@@ -262,6 +262,8 @@ MEMORY_EMPTY_TAIL = bytes.fromhex(
     "4d0b64c3e5044e0be401e5154d0b64b3"
 )
 
+MEMORY_FOLDER = bytes.fromhex("db34e5014b0b645395449444d332430b35fc6403d231420be515")
+
 MEMORY_SEARCH = bytes.fromhex("da33e5014a0b645395429442d331430b35fc6403d230420be515")
 
 MEMORY_WAIT = bytes.fromhex(
@@ -353,6 +355,22 @@ def bind_memory_directory_context(
         shared(0x80112E20, exact_message(messages, 544, b"Search               \0")),
         search + len(MEMORY_SEARCH),
         0xB8,
+    )
+
+    folder = locate(rom, MEMORY_FOLDER)
+    targets(folder, ((0, grid - 0x34), (0xC, getter), (0x14, grid + 0x12E)))
+    pos = folder + 8
+    if (
+        rom[pos] != 0x95
+        or int.from_bytes(rom[pos + 4 + 2 * rom[pos + 1] : pos + 6 + 2 * rom[pos + 1]], "big")
+        != 0xDC
+        or message_id(rom, folder + 0xA) != 329
+    ):
+        raise ValueError("Unverified SH3 folder name buffer or message ID")
+    add(
+        shared(0x8010FDEA, exact_message(messages, 329, b"Folder Name          \0")),
+        folder + len(MEMORY_FOLDER),
+        0xDC,
     )
 
     wait = locate(rom, MEMORY_WAIT)

@@ -37,12 +37,28 @@ def verify(path: Path, harness: Path) -> dict[str, object]:
     guards = {g.caller: 0 if g.source == STAT_STACK_BASE else g.source for g in lg + mg + fg + pg}
     table = english_table(discover_tables(rom), "message")
     glyphs = load_glyphs(supplement=LOCALE / "glyphs-sh3.json")
-    cases = [(r, r.pattern.replace(b"\x01", b"7").replace(b"\x02", b"        ]\0")) for r in rules]
+    cases = [
+        (r, r.pattern.replace(b"\x01", b"7").replace(b"\x02", b"        ]\0"))
+        for r in rules
+        if not r.date_layout
+    ]
+    date_cases = [
+        (r, r.pattern.replace(b"\x01\x01M\x01\x01D\x01\x01\x01\x01Y", date))
+        for r in rules
+        if r.date_layout
+        for date in (b"12M31D2024Y", b"02M09D1997Y")
+    ]
     cases.extend((r, b"Storage Mem[ TEST   ]\0") for r in rules if r.pattern == b"Storage Mem[\x02")
     # For both capacity units, exercise a second numeric value at every width.
-    cases.extend((r, r.pattern.replace(b"\x01", b"0")) for r in rules if b"\x01" in r.pattern)
+    cases.extend(
+        (r, r.pattern.replace(b"\x01", b"0"))
+        for r in rules
+        if b"\x01" in r.pattern and not r.date_layout
+    )
+    cases.extend(date_cases)
+    invalid_dates = [(r, s[:4] + b"X" + s[5:]) for r, s in date_cases[::2]]
     unknown = b"Unrelated label\0"
-    texts = sorted({s for _, s in cases} | {unknown})
+    texts = sorted({s for _, s in cases + invalid_dates} | {unknown})
     pointers = {s: BASE + 0x350000 + i * 64 for i, s in enumerate(texts)}
     with TemporaryDirectory(prefix="csw-sh3-apps-") as folder:
         work = Path(folder)
@@ -57,7 +73,12 @@ def verify(path: Path, harness: Path) -> dict[str, object]:
         runs = 0
 
         def run(
-            tag: str, caller: int, bound: int, s: bytes, kind: str = "context-stat-direct"
+            tag: str,
+            caller: int,
+            bound: int,
+            s: bytes,
+            kind: str = "context-stat-direct",
+            reverse: bool = False,
         ) -> bytes:
             nonlocal runs
             active = BASE + table.offset if tag != "zh" else 0xA0270000
@@ -79,7 +100,7 @@ def verify(path: Path, harness: Path) -> dict[str, object]:
                         abi.cursor,
                         abi.vram,
                         pointers[s],
-                        int(bool(bound)),
+                        int(bool(bound)) + (10 if reverse else 0),
                         bound,
                     ),
                 ),
@@ -93,13 +114,36 @@ def verify(path: Path, harness: Path) -> dict[str, object]:
             return (work / "frame.bin").read_bytes()
 
         negative = glyph_pixels = preserved_pixels = 0
-        for rule, s in cases:
+        positive = [(rule, s, False) for rule, s in cases]
+        positive.extend((rule, s, True) for rule, s in date_cases)
+        for rule, s, reverse in positive:
             original, en, zh = (
-                run(tag, rule.caller, rule.bound, s) for tag in ("stock", "en", "zh")
+                run(tag, rule.caller, rule.bound, s, reverse=reverse)
+                for tag in ("stock", "en", "zh")
             )
             if len(zh) != 1033 or original != en or original[1024:] != zh[1024:] or zh == en:
                 raise ValueError((path.name, rule, s, "Native frame or state mismatch"))
-            fields = [(rule.start, rule.end, rule.translation)]
+            if rule.date_layout:
+                for before, after, width in ((60, 24, 24), (24, 56, 12), (42, 76, 12)):
+                    for y in range(16, 23):
+                        for dx in range(width):
+                            if pixel(en, before + dx, y) != pixel(zh, after + dx, y):
+                                raise ValueError((path.name, rule, s, "Date digits changed"))
+                for x, text in ((48, "年"), (68, "月"), (88, "日"), (102, rule.translation)):
+                    for char in text:
+                        for y, raster in enumerate(glyphs[char].rows[:7]):
+                            for dx in range(8):
+                                if pixel(zh, x + dx, 16 + y) != (
+                                    bool(raster & (128 >> dx)) ^ reverse
+                                ):
+                                    raise ValueError(
+                                        (path.name, rule, s, "Date glyph", char, reverse, dx, y)
+                                    )
+                                glyph_pixels += 1
+                        x += 8
+                fields = [(4, 21, "")]
+            else:
+                fields = [(rule.start, rule.end, rule.translation)]
             if rule.secondary_translation:
                 fields.append(
                     (rule.secondary_start, rule.secondary_end, rule.secondary_translation)
@@ -126,11 +170,15 @@ def verify(path: Path, harness: Path) -> dict[str, object]:
                         raise ValueError((path.name, rule, s, "Outside field", x, y))
                     preserved_pixels += 1
             for kind in ("context-stat-direct-wrong-buffer", "context-stat-wrong-caller"):
-                if run("en", rule.caller, rule.bound, s, kind) != run(
-                    "zh", rule.caller, rule.bound, s, kind
+                if run("en", rule.caller, rule.bound, s, kind, reverse) != run(
+                    "zh", rule.caller, rule.bound, s, kind, reverse
                 ):
                     raise ValueError((path.name, rule, kind, "Invalid source translated"))
                 negative += 1
+        for rule, s in invalid_dates:
+            if run("en", rule.caller, rule.bound, s) != run("zh", rule.caller, rule.bound, s):
+                raise ValueError("Malformed date translated")
+            negative += 1
         for caller in guards:
             bound = next(r.bound for r in rules if r.caller == caller)
             if run("en", caller, bound, unknown) != run("zh", caller, bound, unknown):
@@ -144,7 +192,8 @@ def verify(path: Path, harness: Path) -> dict[str, object]:
         "memory_rules": len(memory),
         "finance_rules": len(finance),
         "program_rules": len(program),
-        "positive_cases": len(cases),
+        "positive_cases": len(positive),
+        "date_cases": 2 * len(date_cases),
         "negative_cases": negative,
         "cpu_runs": runs,
         "glyph_pixels": glyph_pixels,

@@ -59,11 +59,18 @@ from casiowin_zh.sh3_context import (
     discover_stat_sites,
     result_titles,
 )
-from casiowin_zh.sh3_finance import MENU_ONE, ROW_HELPER, bind_finance_context
+from casiowin_zh.sh3_finance import (
+    COST_RESULT_ROW,
+    MENU_ONE,
+    ROW_HELPER,
+    SIMPLE_RESULT_TITLE,
+    bind_finance_context,
+)
 from casiowin_zh.sh3_link import (
     LINK_DIALOG_FRAME,
     LINK_FRAME,
     MEMORY_EMPTY,
+    MEMORY_FOLDER,
     MEMORY_FREE_FRAME,
     MEMORY_FREE_TAIL,
     MEMORY_ROOT,
@@ -227,16 +234,19 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["stat_context_rules"], 254)
         self.assertEqual(combined["link_context_sites"], 3)
         self.assertEqual(combined["link_context_rules"], 37)
-        self.assertEqual(combined["memory_context_sites"], 12)
-        self.assertEqual(combined["memory_context_rules"], 26)
-        self.assertEqual(combined["finance_context_sites"], 17)
-        self.assertEqual(combined["finance_context_rules"], 28)
+        self.assertEqual(combined["memory_context_sites"], 13)
+        self.assertEqual(combined["memory_context_rules"], 27)
+        self.assertEqual(combined["finance_context_sites"], 24)
+        self.assertEqual(combined["finance_context_rules"], 83)
         self.assertEqual(combined["program_context_sites"], 10)
         self.assertEqual(combined["program_context_rules"], 10)
-        self.assertEqual(combined["bound_context_rules"], 684 + len(errors))
+        self.assertEqual(combined["bound_context_rules"], 740 + len(errors))
         abi = result.render.abi
         finance_rules, finance_guards = bind_finance_context(rom, abi)
-        self.assertEqual((len(finance_rules), len(finance_guards)), (28, 17))
+        self.assertEqual((len(finance_rules), len(finance_guards)), (83, 24))
+        dates = [rule for rule in finance_rules if rule.date_layout]
+        self.assertEqual(len(dates), 42)
+        self.assertEqual({rule.date_origin for rule in dates}, {0x800B540E, 0x800B5F38, 0x8019D378})
         for binder in (bind_link_context, bind_memory_context):
             app_rules, _ = binder(rom, abi)
             main_memory = [rule for rule in app_rules if rule.pattern.startswith(b"F1:Main Memory")]
@@ -245,6 +255,8 @@ class PortableMiniTest(unittest.TestCase):
         for binder, app_frame, literal in (
             (bind_finance_context, MENU_ONE, 0x28),
             (bind_finance_context, ROW_HELPER, 0x36),
+            (bind_finance_context, SIMPLE_RESULT_TITLE, 0x90),
+            (bind_finance_context, COST_RESULT_ROW, 0x32),
             (bind_link_context, LINK_FRAME, 0x64),
             (bind_link_context, LINK_DIALOG_FRAME, 0x2C),
             (bind_memory_context, MEMORY_ROOT, 0x18),
@@ -253,6 +265,7 @@ class PortableMiniTest(unittest.TestCase):
             (bind_memory_context, MEMORY_EMPTY, 0xE),
             (bind_memory_context, MEMORY_WAIT, 0x26),
             (bind_memory_context, MEMORY_SEARCH, 0xC),
+            (bind_memory_context, MEMORY_FOLDER, 0xC),
             (bind_program_context, PROGRAM_LIST, 0x30),
             (bind_program_context, PROGRAM_DELETE, 0x24),
         ):

@@ -50,6 +50,9 @@ class ContextRule:
     secondary_start: int
     secondary_end: int
     secondary_translation: str
+    # A native port may bind a reviewed date rule to a different verified caller.
+    # Catalog inputs retain the original caller and cannot set this provenance.
+    date_origin: int = 0
 
     @property
     def date_layout(self) -> bool:
@@ -66,7 +69,7 @@ class ContextRule:
             and any(
                 self.pattern == prefix + b"\x01\x01M\x01\x01D\x01\x01\x01\x01Y(" + weekday + b")\0"
                 and self.translation == "周" + han
-                for prefix in prefixes.get(self.caller, ())
+                for prefix in prefixes.get(self.date_origin or self.caller, ())
                 for weekday, han in zip(weekdays, "一二三四五六日", strict=True)
             )
         )

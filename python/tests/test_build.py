@@ -815,6 +815,9 @@ class BuildTest(unittest.TestCase):
                     self.assertFalse(rule.secondary_translation)
                     self.assertTrue(rule.date_layout)
                     self.assertFalse(replace(rule, caller=0x80010000).date_layout)
+                    relocated = replace(rule, caller=0x80010000, date_origin=caller)
+                    self.assertTrue(relocated.date_layout)
+                    self.assertFalse(replace(relocated, date_origin=0x80010000).date_layout)
 
     def test_date_dialog_subtitles_share_right_alignment(self) -> None:
         rules = load_context()

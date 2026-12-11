@@ -147,6 +147,52 @@ DAYS_LATE_BUFFER = bytes.fromhex("ed00db269c3b3cfc85f6600d88018909")
 DAYS_LATE_TITLE = bytes.fromhex("942cd31e430b65c3e23a2a2065e328d04b0b64c3")
 
 
+# Native result headers and formatted numeric/date row tails.
+SIMPLE_RESULT_TITLE = bytes.fromhex(
+    "2fe62fd62fc62fb62fa62f964f227f9894746df3d33b7d34430b65d3d93a6ef36ce3e23a2c20eb006ac37a012ab0"
+    "65c3490b64d3d335430be428600e20088b0ce333e2362c30e0352a2065e380e260b380e3490b64d3a0160009d22c"
+    "420be428600e88018b05e2332c20e3362a30a004e030e43f2c4060432a4065e380e260b380e3490b64d3e501d321"
+    "430b6453e515d220420b64d3"
+)
+
+SIMPLE_RESULT_ROW = bytes.fromhex(
+    "2450e04680c1e05680c2ed009b7565c3d33de03d80c33bfc60d380c4430b64b3956c35fc946bd239420b34fcd338"
+    "6503430b64b3d237e502420be401d336e515430b64b3"
+)
+
+COST_RESULT_TITLE = bytes.fromhex("4f227fcc940fd30d430b65f3d20ce501420b6453d30be515430b64f3")
+
+COST_RESULT_ROW = bytes.fromhex(
+    "e03d9b4665c3d329ed0080c33bfc60d380c4430b64b3953d35fc9439d225420b34fcd3246503430b64b3d223e502"
+    "420be401d322e515430b64b3"
+)
+
+DAYS_RESULT_TITLE = bytes.fromhex(
+    "2fe62fd62fc62fb62fa62f964f227f98944d6df3d3267d34430b65d3d9256ef36ce3e23a2c20eb006ac37a012ab0"
+    "65c3490b64d3d320430be428600e20088b0ce333e2362c30e0352a2065e380e260b380e3490b64d3a0190009d217"
+    "420be428600e88018f0965e3e233e3362c20e0302a3080e260b3a00780e3e43f2c4060432a4080e260b380e4490b"
+    "64d3d30be501430b6453d20ae515420b64d3"
+)
+
+DAYS_RESULT_ROW = bytes.fromhex(
+    "9c54e02b3cfced002c2080c1e04480c2e03d80c360d380c450e188038b01e02d80c165c3d3289b423bfc430b64b3"
+    "67c32cd085f6660385f4650385f2bc646403d22265c3420b64b3d321e502430be401d220e515420b64b3"
+)
+
+DAYS_LATE_RESULT_ROW = bytes.fromhex(
+    "9c54e02b3cfced002c2080c1e04480c2e03d80c360d380c450e188038b01e02d80c165c3d3289b423bfc430b64b3"
+    "67c32cd085f6660385f4650385f2bc746403d22265c3420b64b3d321e502430be401d220e515420b64b3"
+)
+
+BOND_FORM = bytes.fromhex(
+    "2fe62fd62fc62fb62fa62f962f864f2290833f0cd346604381fa64f3430b7418b6440009947ad343430b34fc9d77"
+    "e00281f83dfc68d363d3730162831f336183720271032f2263831f1173041f3257f31f7366f22f6255f11f5154f2"
+    "1f421f732f621f511f421f732f621f511f42eb3d9e56ec00d9303efc"
+)
+
+BOND_FORM_ROW = bytes.fromhex("35fc9420d215420b34fc65034a0b64e366e385fa650385f8d311430b6403")
+
+
 def word_literal(rom: bytes, pos: int) -> int:
     if rom[pos] >> 4 != 9:
         raise ValueError("Expected SH3 finance word literal")
@@ -421,5 +467,79 @@ def bind_finance_context(
     check_lit(rom, base + 0xC, locate_grid)
     check_lit(rom, base + 0x14, grid)
     form(0x8019DF38, 792, b"Bond Calculation", base + 0x1C, 0)
+    # Reuse the reviewed SH4A cost-field translations on input and result pages.
+    cost = locate(rom, COST_SETUP) + 0x14A + 0x2C
+    for pattern in (b"Cst=\x02", b"Sel=\x02", b"Mrg=\x02"):
+        use(0x800B45A4, pattern, cost, 0x16C)
+
+    for anchor, mid, original, shared, locate_off, grid_off in (
+        (SIMPLE_RESULT_TITLE, 294, b"Simple Interest  ", 0x80176180, 0x88, 0x90),
+        (DAYS_RESULT_TITLE, 300, b"Days Calculation ", 0x800B540E, 0x8C, 0x94),
+    ):
+        base = locate(rom, anchor)
+        check_word(rom, base + 0x10, mid)
+        check_lit(rom, base + 0x14, getter)
+        check_lit(rom, base + locate_off, locate_grid)
+        check_lit(rom, base + grid_off, grid)
+        suffix_form(shared, mid, original, base + len(anchor), 0x34, (b"365", b"360"))
+
+    base = locate(rom, COST_RESULT_TITLE)
+    check_word(rom, base + 4, 299)
+    check_lit(rom, base + 6, getter)
+    check_lit(rom, base + 0xC, locate_grid)
+    check_lit(rom, base + 0x14, grid)
+    form(0x800B48C6, 299, b"Cost/Sel/Margin      ", base + len(COST_RESULT_TITLE), 0)
+
+    for anchor, buffer_off, buffer, locate_off, grid_off, shared, patterns in (
+        (SIMPLE_RESULT_ROW, 0xC, 0x170, 0x34, 0x3C, 0x801763B0, (b"SI =\x02", b"SFV=\x02")),
+        (
+            COST_RESULT_ROW,
+            2,
+            0x16C,
+            0x2A,
+            0x32,
+            0x800B481C,
+            (b"Cst=\x02", b"Sel=\x02", b"Mrg=\x02"),
+        ),
+    ):
+        base = locate(rom, anchor)
+        check_word(rom, base + buffer_off, buffer)
+        check_lit(rom, base + locate_off, locate_grid)
+        check_lit(rom, base + grid_off, grid)
+        for pattern in patterns:
+            use(shared, pattern, base + len(anchor), buffer)
+
+    # The same verified calendar row formatter is used by the DAYS input
+    # and result pages and the BOND input form. Transfer the complete date
+    # rule provenance (including date reordering) rather than duplicating
+    # the seven weekday translations or modifying the formatted source.
+    def dates(source: int, caller: int, buffer: int) -> None:
+        known = [row for row in catalog if row.caller == source and row.date_layout]
+        if len(known) != 14:
+            raise ValueError("Missing reviewed SH4A date rules")
+        for row in known:
+            translated = replace(row, caller=BASE + caller, date_origin=row.caller)
+            if not translated.date_layout:
+                raise ValueError("Unverified SH3 date layout")
+            rows.append(translated)
+        guards[caller] = ContextGuard(BASE + caller, buffer)
+
+    if rom.count(DAYS_SETUP) == 1:
+        base = locate(rom, DAYS_SETUP) + 0x1FC + 0x16
+        result_anchor = DAYS_RESULT_ROW
+    else:
+        base = locate(rom, DAYS_LATE_SETUP) + 0x1C2 + 0x2E
+        result_anchor = DAYS_LATE_RESULT_ROW
+    dates(0x800B540E, base, 0x168)
+    base = locate(rom, result_anchor)
+    check_word(rom, base + 0x26, 0x178)
+    check_lit(rom, base + 0x48, locate_grid)
+    check_lit(rom, base + 0x50, grid)
+    dates(0x800B5F38, base + len(result_anchor), 0x178)
+    base = locate(rom, BOND_FORM)
+    check_word(rom, base + 0x70, 0x16C)
+    match_at(rom, base + 0x22E, BOND_FORM_ROW)
+    check_lit(rom, base + 0x22E + 0x18, BASE + helper)
+    dates(0x8019D378, base + 0x22E + len(BOND_FORM_ROW), 0x16C)
     validate_rows(rows, locale)
     return rows, list(guards.values())

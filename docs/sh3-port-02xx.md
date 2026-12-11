@@ -607,3 +607,56 @@ policy changes.
 
     PYTHONPATH=python/src python tools/sh3-app-context-integration.py --harness /tmp/sh3-render local.bin
     PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_program_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental
+
+
+## Shared FINANCE result and date rendering (2026-12-11)
+
+The new SH3 bindings reuse the original SH4A context catalog for simple
+interest result titles (365/360), SI/SFV result fields, cost/selling
+price/margin fields and result title, and day calculation result titles
+(365/360). All three calendar row paths (DAYS input, DAYS result, and
+BOND input) reuse the existing 42 exact weekday/date rules and the common
+native date renderer. Its relocated binding retains the reviewed source
+caller as date-layout provenance; external catalog rows cannot set this
+field. Native code anchors, decoded Grid and getter destinations, stack
+buffer offsets and message IDs must match before admitting any binding.
+The later calendar formatter's distinct instruction sequence is verified
+separately. The original date buffers are not modified. The native
+renderer rearranges ASCII month/day/year glyphs into 年/月/日(周X) form,
+including the reverse-video selected input row. Non-digit or unmatched
+rows fall back to the original rendering. The MEMORY folder-name entry
+title now uses the existing shared translation (文件夹名称).
+
+55 FINANCE rules and one MEMORY rule bring the SH3 totals to 796–799
+(83 FINANCE rules at 24 callers, 27 MEMORY rules at 13 callers). Across
+all eight SH3 samples the combined LINK/MEMORY/FINANCE/PRGM native Grid
+fixtures pass 2,392 positive cases, including 1,344 date cases in normal
+and reverse video, and 5,520 negative cases (18,216 CPU executions).
+The tests verify digit pixels after date reordering, Chinese glyph pixels,
+untranslated areas, original renderer state, wrong-source rejection and
+malformed date rejection. Both title suffixes are covered by fixtures.
+
+All eight original SH3 archive prefixes were independently initialized
+and staged through the original Bfile import, cold readback and native
+language selection. Strict-MMIO whole-machine replay in Emu98 6dca7bf
+passes 20 menu/form/result/folder-name frames per sample (160 total), with
+exact stock/patched/restored English LCD equality, reviewed Chinese LCD
+hashes, original financial result digits and unaffected input data. The
+calculation routes exercise SI, SFV, margin, day period, January 2, 1997
+and the previous year's December 31, and the bond date input. No NOR
+write, erase, rejected command, CPU exception or unknown MMIO occurs in
+these navigation/calculation replays; complete virtual flash is unchanged.
+The folder entry dialog is opened without committing a folder. These
+checks do not qualify all finance result workflows (compound interest,
+cash flow, amortization, conversion, depreciation, bond results), date
+editing dialogs, or physical installation.
+
+All 30 unique OS samples (8 SH3 and 22 SH4A) compose and reverse exactly.
+All 30 G1L/G1N hashes and all 22 SH4A composed image hashes match the prior
+checkpoint when comparing identical source images; Slim remains at
+65,130 bytes. The local unit suite passes 141 tests with one skipped,
+Ruff/mypy pass and CTest passes both installer suites. No changes to
+Emu98 or the installer admission policy.
+
+    PYTHONPATH=python/src python tools/sh3-app-context-integration.py --harness /tmp/sh3-render local.bin
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_finance_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental

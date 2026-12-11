@@ -55,6 +55,36 @@ class NativeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             pack_native(entries, "message", identity=identity)
 
+    def test_slim_shared_offsets_preserve_slots_and_protected_entries(self) -> None:
+        identity = SLIM_MESSAGE_IDENTITY
+        count = SLIM_MESSAGE_COUNT
+        entries: Entries = [b"Chinese-Z10\0"] + [None] * (count - 1)
+        for i in (1, 3, 5, 900, 6024):
+            entries[i] = b"A\x7f\0B\0"
+        entries[4] = b"B\0"
+        packed = pack_native(entries, "message", identity=identity, share_except=frozenset({3, 5}))
+        raw = pack_native(entries, "message", identity=identity)
+        self.assertEqual(len(raw) - len(packed), 10)
+        self.assertEqual(
+            read_native(packed, 0, "message", count, identity=identity, shared_offsets=True),
+            (entries, len(packed)),
+        )
+        offsets = struct.unpack_from(f">{count}H", packed, 14)
+        self.assertEqual(offsets[1], offsets[900])
+        self.assertEqual(offsets[1], offsets[6024])
+        self.assertEqual(len({offsets[1], offsets[3], offsets[5]}), 3)
+        with self.assertRaises(ValueError):
+            read_native(packed, 0, "message", count, identity=identity)
+        with self.assertRaises(ValueError):
+            pack_native([b"Name\0"], "message", share_except=frozenset())
+        for offset in (0, offsets[1] + 1, 0xFFFE):
+            broken = bytearray(packed)
+            struct.pack_into(">H", broken, 14 + 2 * 900, offset)
+            with self.assertRaises(ValueError):
+                read_native(
+                    bytes(broken), 0, "message", count, identity=identity, shared_offsets=True
+                )
+
     def test_menu_roundtrip(self) -> None:
         entries: Entries = [b"Chinese\0", bytes(range(24)), None]
         payload = pack_native(entries, "menu")

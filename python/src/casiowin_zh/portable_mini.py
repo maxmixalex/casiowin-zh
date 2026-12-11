@@ -29,7 +29,14 @@ from casiowin_zh.mini import (
     Sh3SensorLabel,
     compile_mini,
 )
-from casiowin_zh.native import HEADER_SIZE, NATIVE_HEADER, sha256, unpack_resource, wrap_resource
+from casiowin_zh.native import (
+    HEADER_SIZE,
+    NATIVE_HEADER,
+    sha256,
+    token_message_table,
+    unpack_resource,
+    wrap_resource,
+)
 from casiowin_zh.portable_context import aligned, build_context_experiment
 from casiowin_zh.portable_grid_mini import build_grid_mini_experiment
 from casiowin_zh.portable_raw_menu import SPAN, build_raw_menu_experiment
@@ -660,6 +667,7 @@ class MiniExperiment:
     raw_menu_labels: int = 0
     stat_context_sites: int = 0
     stat_context_rules: int = 0
+    detached_index_bytes: int = 0
 
 
 def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
@@ -685,17 +693,25 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
     magic, major, minor, _, high = NATIVE_HEADER.unpack_from(result.language, HEADER_SIZE)
     count = high + 1
     identity = (magic, major, minor)
+    compact = token_message_table("message", identity, count)
+    if compact and not mini.sh3:
+        raise ValueError("Slim compact language requires SH3 Mini ABI")
     native = replace(
         native_layout(rom, result.abi, NATIVE_HEADER.size + 2 * count, result.base),
         context_text=text_start,
     )
-    base = allocate_erased(result.image, mini.code_limit, raw.base + SPAN, 0x240000)
-    if base + mini.code_limit > (base & ~0xFFFF) + 0x10000:
-        base = allocate_erased(result.image, mini.code_limit, (base + 0xFFFF) & ~0xFFFF, 0x240000)
-    if base + mini.code_limit > (base & ~0xFFFF) + 0x10000:
+    # The Slim G1L file class has a 16-bit size limit. Keep every native
+    # entry, glyph and translated help line; move immutable Mini indices to
+    # the same bounded virtual ROM allocation as the native Mini wrapper.
+    reserve = mini.code_limit + (0x1000 if compact else 0)
+    base = allocate_erased(result.image, reserve, raw.base + SPAN, 0x240000)
+    if base + reserve > (base & ~0xFFFF) + 0x10000:
+        base = allocate_erased(result.image, reserve, (base + 0xFFFF) & ~0xFFFF, 0x240000)
+    if base + reserve > (base & ~0xFFFF) + 0x10000:
         raise ValueError("Mini virtual allocation crosses sector")
     mini = replace(mini, code=base)
-    code, trailer, mini_text, mini_glyph, glyphs, docs, lines = compile_mini(
+    index_at = base + mini.code_limit
+    code, trailer, mini_text, mini_glyph, glyphs, docs, lines, index = compile_mini(
         rom,
         locale / "help-text.json",
         load_glyphs(locale / "glyphs.json"),
@@ -703,14 +719,33 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
         selection=selection,
         layout=mini,
         native_layout=native,
+        index_address=BASE + index_at if compact else 0,
     )
+    if len(index) > reserve - mini.code_limit:
+        raise ValueError("Detached Mini index exceeds reservation")
     language = wrap_resource(result.language[HEADER_SIZE:] + trailer)
+    if compact and len(language) > 0xFFFF:
+        raise ValueError("Slim language resource exceeds native file class limit")
     if unpack_resource(
-        language, "message", count=count, identity=identity, expected_trailer=trailer
-    ) != unpack_resource(result.language, "message", count=count, identity=identity):
+        language,
+        "message",
+        count=count,
+        identity=identity,
+        expected_trailer=trailer,
+        shared_offsets=compact,
+    ) != unpack_resource(
+        result.language, "message", count=count, identity=identity, shared_offsets=compact
+    ):
         raise ValueError("Extended portable language changed native entries")
+    tag = struct.unpack_from(">II", trailer, aligned(length) - length + 8) if compact else ()
     painter = pixel_painter(
-        length + len(trailer), len(pool), mini_text, aligned(length), mini_glyph, layout=native
+        length + len(trailer),
+        len(pool),
+        mini_text,
+        aligned(length),
+        mini_glyph,
+        layout=native,
+        mini_tag=tag,
     )
     if len(painter) > 0x400:
         raise ValueError("Extended pixel painter exceeds reservation")
@@ -722,6 +757,8 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
     if len(hook) > 16:
         raise ValueError("Mini wrapper hook exceeds displaced instructions")
     patches = {native.code: painter, mini.entry: hook, base: code}
+    if index:
+        patches[index_at] = index
     image = bytearray(result.image)
     ranges = []
     for offset, before, after in result.ranges:
@@ -734,7 +771,7 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
     for offset, after in sorted(patches.items()):
         before = rom[offset : offset + len(after)]
         if image[offset : offset + len(after)] != before or (
-            offset in (base, native.code) and any(x != 255 for x in before)
+            offset in (base, native.code, index_at) and any(x != 255 for x in before)
         ):
             raise ValueError("Mini overlaps existing code or occupied data")
         image[offset : offset + len(after)] = after
@@ -777,4 +814,5 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
         raw.translated,
         context.stat_sites,
         context.stat_rules,
+        len(index),
     )

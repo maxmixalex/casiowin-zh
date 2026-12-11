@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START, ROM_SIZE
 from casiowin_zh.catalog import load_glyphs, text_value, text_width
-from casiowin_zh.mini import MINI_MAGIC, native_help_lines
+from casiowin_zh.mini import MINI_DETACHED_MAGIC, MINI_MAGIC, native_help_lines
 from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_messages import compile_messages
 from casiowin_zh.portable_mini import build_mini_experiment, discover_sh3_viewer, select_sources
@@ -65,7 +65,8 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
 
         native_length = len(compile_messages(rom).language) - HEADER_SIZE
         trailer = (native_length + 3) & ~3
-        if resource[trailer : trailer + 4] != MINI_MAGIC:
+        detached = bool(result.detached_index_bytes)
+        if resource[trailer : trailer + 4] != (MINI_DETACHED_MAGIC if detached else MINI_MAGIC):
             raise ValueError("Missing expected language trailer")
         damaged = bytearray(localized)
         damaged[0x270000 + trailer] ^= 1
@@ -73,6 +74,15 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
         damaged = bytearray(localized)
         damaged[0x270000 + trailer + 7] ^= 1
         (work / "bad-length.bin").write_bytes(damaged)
+
+        bad_tags = ["bad-magic", "bad-length"]
+        if detached:
+            for delta in (8, 12):
+                damaged = bytearray(localized)
+                damaged[0x270000 + trailer + delta] ^= 1
+                tag = f"bad-tag-{delta}"
+                (work / f"{tag}.bin").write_bytes(damaged)
+                bad_tags.append(tag)
 
         def run(tag: str, source: int, top: int) -> tuple[bytes, int, int, int]:
             table = BASE + stock_table.offset if tag in ("stock", "en") else 0xA0270000
@@ -98,7 +108,7 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
         if run("stock", unknown, 1) != run("zh", unknown, 1):
             raise ValueError("Unknown document was translated")
         first = next(iter(selected.documents.values()))[0]
-        for tag in ("bad-magic", "bad-length"):
+        for tag in bad_tags:
             if run("stock", first, 1) != run(tag, first, 1):
                 raise ValueError("Corrupt help trailer changed native rendering")
 
@@ -161,10 +171,10 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
                 cases += 1
     return {
         "sample": path.name, "documents": result.documents, "line_records": result.lines,
-        "viewports": cases, "one_line_shifts": shifts, "cpu_runs": 3 * cases + 12,
+        "viewports": cases, "one_line_shifts": shifts, "cpu_runs": 3 * cases + 12 + (4 if detached else 0),
         "glyph_pixels": glyph_pixels, "row_gap_pixels": row_gap_pixels,
         "english_matches": cases, "eof_checks": cases, "exact_inverse": True,
-        "fallback_checks": 6,
+        "fallback_checks": 6 + (2 if detached else 0),
         "whole_machine_boot_tested": False,
     }
 

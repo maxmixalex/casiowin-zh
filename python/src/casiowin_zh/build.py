@@ -352,7 +352,10 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         mini_glyphs,
         help_documents,
         help_lines,
+        detached_index,
     ) = compile_mini(rom, locale / "help-text.json", glyphs, table_len)
+    if detached_index:
+        raise ValueError("Unexpected detached Mini index in fixed build")
     mini_trailer_start = (table_len + 3) & ~3
     native_entries = unpack_resource(language, "message")
     language = wrap_resource(language[HEADER_SIZE:] + trailer)

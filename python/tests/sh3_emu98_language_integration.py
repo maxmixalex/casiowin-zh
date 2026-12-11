@@ -141,6 +141,54 @@ def verify(emu: Path, path: Path, model: str, work: Path) -> dict[str, object]:
             )
     require((work / "stock-final.bin").read_bytes() == staged, "Stock replay wrote flash")
     require((work / "localized-final.bin").read_bytes() == localized, "Language replay wrote flash")
+    basic = False
+    if model == "fx-sh3-slim-experimental":
+        # Exercise the extended token resource in the real Slim editor.
+        # Separate fresh boots prevent previous program names or editor state
+        # from making the token and calculation scenarios dependent.
+        editor = press("MENU", "B", "F3", "1", "EXE", "2", "+", "3")
+        for tag, image, setup in (("stock", "staged.bin", []), ("zh", "localized.bin", choose)):
+            run(
+                image,
+                [
+                    "wait 25000000",
+                    *setup,
+                    *editor,
+                    f"frame {tag}-editor.raw",
+                    *press("SHIFT", "VARS", "F1"),
+                    f"frame {tag}-token-menu.raw",
+                    *press("F1"),
+                    f"frame {tag}-if-token.raw",
+                ],
+            )
+            run(
+                image,
+                [
+                    "wait 25000000",
+                    *setup,
+                    *editor,
+                    *press("EXIT", "F1"),
+                    f"frame {tag}-basic-result.raw",
+                ],
+            )
+        stock_editor, zh_editor = (
+            (work / f"{tag}-editor.raw").read_bytes() for tag in ("stock", "zh")
+        )
+        require(stock_editor[:896] == zh_editor[:896], "BASIC editor text changed")
+        require(stock_editor[896:] != zh_editor[896:], "BASIC editor menu not localized")
+        for page, golden in (
+            ("token-menu", "4cfaf40b6f7ab1a2c86838b37ccfc6495deb33189303d6900e0ba38d138c28ba"),
+            ("if-token", "fc4c35733ff41990075cf8c851bae411b27a38d28381843b17909c8dac061894"),
+            ("basic-result", "c8dd5ebfce62464a041fd8ed24162d23e0cc6cc5d1a7e24d9dcefa39afe8eb0a"),
+        ):
+            stock_frame, zh_frame = (
+                (work / f"{tag}-{page}.raw").read_bytes() for tag in ("stock", "zh")
+            )
+            require(
+                stock_frame == zh_frame and sha256(zh_frame) == golden,
+                f"BASIC token or result frame changed: {page}",
+            )
+        basic = True
     require(path.read_bytes() == archive, "Original archive changed")
     return {
         "model": model,
@@ -155,6 +203,7 @@ def verify(emu: Path, path: Path, model: str, work: Path) -> dict[str, object]:
         },
         "flash_unchanged": True,
         "exact_inverse": True,
+        "slim_basic_editor_and_result": basic,
         "hardware_tested": False,
     }
 

@@ -74,6 +74,41 @@ int main(int argc, char** argv) {
         bus.rom = load(argv[2]);
         const u32 entry = n(3), stop = n(4), active = n(5), table = n(6), cursor = n(7),
                   vram = n(8), source = n(9), mode = n(10), cells = n(11);
+        if (kind == "message-inventory") {
+            if (argc != 13 || !source || source > 6025)
+                throw Fault("invalid native message inventory count");
+            constexpr u32 output = ram_base + 0x10000, size = 1024, margin = 16;
+            constexpr u32 stack = ram_end - 0x100;
+            bus.write(active, 4, table);
+            std::ofstream out(argv[12], std::ios::binary);
+            for (u32 id = 0; id < source; ++id) {
+                const auto begin = bus.ram.begin() + output - ram_base - margin;
+                std::fill_n(begin, size + 2 * margin, 0xa5);
+                CpuState get;
+                CpuPipeline pipe;
+                get.sr = MD;
+                get.pc = entry;
+                get.pr = returned;
+                get.r[15] = stack;
+                get.r[4] = id;
+                get.r[5] = output;
+                Sh4Executor<FlatPort> executor(get, pipe, bus);
+                while (get.pc != returned && get.cycles < 3000000)
+                    executor.execute_next();
+                if (get.pc != returned || get.exceptions || get.illegal || get.r[15] != stack)
+                    throw Fault("native getter failed at ID " + std::to_string(id));
+                if (!std::all_of(begin, begin + margin, [](u8 b) { return b == 0xa5; }) ||
+                    !std::all_of(begin + margin + size, begin + 2 * margin + size,
+                                 [](u8 b) { return b == 0xa5; }))
+                    throw Fault("native getter exceeded output buffer");
+                out.write(reinterpret_cast<const char*>(bus.ram.data() + output - ram_base), size);
+                for (int shift = 24; shift >= 0; shift -= 8)
+                    out.put(char(get.r[0] >> shift));
+            }
+            if (!out)
+                throw Fault("message inventory output write failed");
+            return 0;
+        }
         const bool setup = kind == "context-setup" || kind == "context-setup-wrong-buffer";
         const bool error = kind == "context-error" || kind == "context-error-wrong-buffer" ||
                            kind == "context-error-wrong-caller";

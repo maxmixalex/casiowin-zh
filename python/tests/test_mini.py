@@ -154,9 +154,10 @@ class MiniTest(unittest.TestCase):
         language = build_localization(rom).language
         entries, end = read_native(language, HEADER_SIZE, "message", COUNTS["message"])
         table_len = end - HEADER_SIZE
-        code, trailer, text, glyphs, count, documents, lines = compile_mini(
+        code, trailer, text, glyphs, count, documents, lines, detached = compile_mini(
             rom, LOCALE / "help-text.json", load_glyphs(), table_len
         )
+        self.assertEqual(detached, b"")
         self.assertLessEqual(len(code), MINI_LIMIT)
         self.assertEqual(trailer.lstrip(b"\0")[:4], MINI_MAGIC)
         self.assertEqual((count, documents, lines), (101, 14, 359))

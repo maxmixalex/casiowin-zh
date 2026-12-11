@@ -21,6 +21,8 @@ MINI_PRINT = 0x14C438
 MINI_CODE = 0x224600
 MINI_LIMIT = 0x300
 MINI_MAGIC = b"ZHM5"
+MINI_DETACHED_MAGIC = b"ZHM6"
+MINI_DETACHED_HEADER = 16
 MINI_TRAILER_LIMIT = 0x3000
 MINI_LABEL = struct.Struct(">IIBBBBH2x")
 # SH3 Mini returns the original next pixel column. These values are from
@@ -296,6 +298,8 @@ def sh3_help_renderer(
     layout: MiniLayout,
     native: NativeLayout,
     interval_rows: tuple[tuple[bytes, int, bytes, int, int], ...] = (),
+    index_address: int = 0,
+    index_tag: tuple[int, ...] = (),
 ) -> bytes:
     """Render the audited SH3 viewer's original source line and row state.
 
@@ -314,13 +318,18 @@ def sh3_help_renderer(
     literal(0, trailer_base)
     emit(0x310C)
     emit(0x6012)
-    literal(2, int.from_bytes(MINI_MAGIC, "big"))
+    literal(2, int.from_bytes(MINI_DETACHED_MAGIC if index_address else MINI_MAGIC, "big"))
     emit(0x3020)
     branch("bf", "fallback")
     emit(0x5011)
     literal(2, table_len - trailer_base)
     emit(0x3020)
     branch("bf", "fallback")
+    for i, tag in enumerate(index_tag):
+        emit(0x5012 + i)
+        literal(2, tag)
+        emit(0x3020)
+        branch("bf", "fallback")
     emit(0x022A)  # native PR
     for caller in (*layout.help_callers, layout.padding_caller):
         literal(0, caller)
@@ -349,11 +358,15 @@ def sh3_help_renderer(
     emit(0x3600)
     branch("bf", "fallback")
     emit(0x54FA)  # immutable document pointer at original SP+28
-    emit(0x6133)
-    literal(0, group_base)
-    emit(0x310C)
-    literal(0, line_base)
-    emit(0x330C)
+    if index_address:
+        literal(1, group_base)
+        literal(3, line_base)
+    else:
+        emit(0x6133)
+        literal(0, group_base)
+        emit(0x310C)
+        literal(0, line_base)
+        emit(0x330C)
     label("group")
     emit(0x3132)
     branch("bt", "fallback")
@@ -399,10 +412,13 @@ def sh3_help_renderer(
     emit(0x203B)
     emit(0xC803)
     branch("bf", "miss")
-    literal(1, native.active)
-    emit(0x6112)
-    literal(0, line_base)
-    emit(0x310C)
+    if index_address:
+        literal(1, line_base)
+    else:
+        literal(1, native.active)
+        emit(0x6112)
+        literal(0, line_base)
+        emit(0x310C)
     emit(0x321C)
     emit(0x331C)
     label("line")
@@ -481,7 +497,10 @@ def sh3_help_renderer(
         emit(0x402B)
         emit(0x0009)
         label("ordinary_labels")
-    emit(0x7108)
+    if index_address:
+        literal(1, index_address)
+    else:
+        emit(0x7108)
     if layout.sensor_caller:
         literal(0, layout.sensor_caller)
         emit(0x3200)
@@ -490,8 +509,11 @@ def sh3_help_renderer(
         emit(0x0009)
     label("fixed_lookup")
     emit(0x6763)
-    literal(0, group_base)
-    emit(0x330C)
+    if index_address:
+        literal(3, group_base)
+    else:
+        literal(0, group_base)
+        emit(0x330C)
     label("label_record")
     emit(0x3132)
     branch("bt", "label_miss")
@@ -587,8 +609,11 @@ def sh3_help_renderer(
         emit(0x2778)
         branch("bt", "sensor_miss")
         label("sensor_id_ready")
-        literal(0, group_base)
-        emit(0x330C)
+        if index_address:
+            literal(3, group_base)
+        else:
+            literal(0, group_base)
+            emit(0x330C)
         label("sensor_record")
         emit(0x3132)
         branch("bt", "sensor_miss")
@@ -1216,8 +1241,11 @@ def compile_mini(
     selection: MiniSelection | None = None,
     layout: MiniLayout = DEFAULT_MINI_LAYOUT,
     native_layout: NativeLayout = DEFAULT_LAYOUT,
-) -> tuple[bytes, bytes, int, int, int, int, int]:
+    index_address: int = 0,
+) -> tuple[bytes, bytes, int, int, int, int, int, bytes]:
     """Compile pointer-bound labels and help line offsets from verified stock text."""
+    if index_address and (not layout.sh3 or index_address % 4):
+        raise ValueError("Detached Mini index requires an aligned SH3 ROM address")
     catalog = load_object(path)
     labels, documents = catalog["labels"], catalog["documents"]
     if not isinstance(labels, list) or not isinstance(documents, list):
@@ -1384,9 +1412,11 @@ def compile_mini(
     )
     padding = bytes((-native_table_len) % 4)
     trailer_base = native_table_len + len(padding)
-    group_base = trailer_base + 8 + len(label_table)
+    index_data = label_table + group_table + line_table
+    group_base = (index_address or trailer_base + 8) + len(label_table)
     line_base = group_base + len(group_table)
-    glyph_base = line_base + len(line_table)
+    header_size = MINI_DETACHED_HEADER if index_address else 8
+    glyph_base = trailer_base + header_size + (0 if index_address else len(index_data))
     compact = bytearray()
     auxiliary_glyphs = {char for char in used_glyphs if glyphs[char].scope == "help"}
     for char in sorted(auxiliary_glyphs):
@@ -1397,8 +1427,13 @@ def compile_mini(
         compact.extend(glyph.rows)  # exact shared Fusion Pixel 7x7 raster
     compact.extend(bytes(10))
     text_base = glyph_base + len(compact)
-    data = label_table + group_table + line_table + compact + pool
-    trailer = MINI_MAGIC + struct.pack(">I", len(data) + 8) + data
+    data = (bytearray() if index_address else index_data) + compact + pool
+    # A detached index belongs to this exact generated Mini payload. Bind
+    # both sides with an asset tag; this is not a stock OS admission hash.
+    tag_bytes = bytes.fromhex(sha256(bytes(index_data + data)))[:8] if index_address else b""
+    index_tag = struct.unpack(">II", tag_bytes) if index_address else ()
+    magic = MINI_DETACHED_MAGIC if index_address else MINI_MAGIC
+    trailer = magic + struct.pack(">I", len(data) + header_size) + tag_bytes + data
     if len(trailer) > MINI_TRAILER_LIMIT:
         raise ValueError("Mini text data exceeds its target allocation")
     table_len = trailer_base + len(trailer)
@@ -1412,6 +1447,8 @@ def compile_mini(
             len(line_table),
             layout=layout,
             native=native_layout,
+            index_address=index_address,
+            index_tag=index_tag,
             interval_rows=tuple(
                 (suffix, text_base + offset, encoded, stock_width, width)
                 for suffix, offset, encoded, stock_width, width in interval_pool
@@ -1437,4 +1474,5 @@ def compile_mini(
         len(auxiliary_glyphs),
         len(seen_documents),
         len(line_table) // HELP_LINE.size,
+        bytes(index_data) if index_address else b"",
     )

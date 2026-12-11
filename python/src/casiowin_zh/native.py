@@ -48,14 +48,17 @@ def read_native(
     count: int,
     *,
     identity: tuple[bytes, int, int] = (b"PowerUSB", 2, 5),
+    shared_offsets: bool = False,
 ) -> tuple[Entries, int]:
-    """Read a canonical offset table, preserving absent entries."""
+    """Read a canonical table, or explicitly admitted Slim backward aliases."""
     if start < 0 or start + NATIVE_HEADER.size > len(data):
         raise ValueError("Truncated native resource header")
     name, major, minor, low, high = NATIVE_HEADER.unpack_from(data, start)
     if (name, major, minor, low, high) != (*identity, 0, count - 1):
         raise ValueError("Unsupported resource table")
     tokens = token_message_table(kind, identity, count)
+    if shared_offsets and not tokens:
+        raise ValueError("Shared offsets require the Slim message layout")
     if not 1 <= count <= 4096 and not tokens:
         raise ValueError("Invalid entry count")
     index_start = start + NATIVE_HEADER.size
@@ -64,12 +67,16 @@ def read_native(
         raise ValueError("Truncated offset table")
     entries: Entries = []
     cursor = base
+    seen: dict[int, bytes] = {}
     for index in range(count):
         offset = struct.unpack_from(">H", data, index_start + 2 * index)[0]
         if offset == 0xFFFF:
             if index == 0:
                 raise ValueError("Missing language name")
             entries.append(None)
+            continue
+        if shared_offsets and offset in seen:
+            entries.append(seen[offset])
             continue
         if base + offset != cursor or cursor >= len(data):
             raise ValueError(f"Noncanonical or invalid offset at entry {index}")
@@ -83,19 +90,29 @@ def read_native(
             end = cursor + 24
         if end > len(data) or end > base + 0xFFFF:
             raise ValueError(f"Truncated resource at entry {index}")
-        entries.append(data[cursor:end])
+        entry = data[cursor:end]
+        entries.append(entry)
+        if shared_offsets and index != 0:
+            seen[offset] = entry
         cursor = end
     return entries, cursor
 
 
 def pack_native(
-    entries: Entries, kind: Kind, *, identity: tuple[bytes, int, int] = (b"PowerUSB", 2, 5)
+    entries: Entries,
+    kind: Kind,
+    *,
+    identity: tuple[bytes, int, int] = (b"PowerUSB", 2, 5),
+    share_except: frozenset[int] | None = None,
 ) -> bytes:
     tokens = token_message_table(kind, identity, len(entries))
     if (not 1 <= len(entries) <= 4096 and not tokens) or not entries or not entries[0]:
         raise ValueError("Invalid resource table")
+    if share_except is not None and not tokens:
+        raise ValueError("Shared offsets require the Slim message layout")
     offsets = bytearray()
     pool = bytearray()
+    seen: dict[bytes, int] = {}
     for index, entry in enumerate(entries):
         if entry is None:
             offsets.extend(b"\xff\xff")
@@ -105,6 +122,13 @@ def pack_native(
                 raise ValueError(f"Invalid string at entry {index}")
         elif len(entry) != 24:
             raise ValueError(f"Invalid bitmap at entry {index}")
+        # Keep the language name and renderer-matched translations at unique
+        # offsets. Share only byte-identical, complete untranslated strings.
+        if share_except is not None and index != 0 and index not in share_except:
+            if entry in seen:
+                offsets.extend(struct.pack(">H", seen[entry]))
+                continue
+            seen[entry] = len(pool)
         if len(pool) >= 0xFFFF or len(pool) + len(entry) > 0xFFFF:
             raise ValueError("Resource pool overflow")
         offsets.extend(struct.pack(">H", len(pool)))
@@ -131,6 +155,7 @@ def unpack_resource(
     expected_trailer: bytes = b"",
     count: int | None = None,
     identity: tuple[bytes, int, int] = (b"PowerUSB", 2, 5),
+    shared_offsets: bool = False,
 ) -> Entries:
     if len(data) < HEADER_SIZE:
         raise ValueError("Truncated resource container")
@@ -145,7 +170,12 @@ def unpack_resource(
     ):
         raise ValueError("Invalid resource container")
     entries, end = read_native(
-        data, HEADER_SIZE, kind, COUNTS[kind] if count is None else count, identity=identity
+        data,
+        HEADER_SIZE,
+        kind,
+        COUNTS[kind] if count is None else count,
+        identity=identity,
+        shared_offsets=shared_offsets,
     )
     if (expected_trailer and kind != "message") or data[end:] != expected_trailer:
         raise ValueError("Unexpected trailing resource data")

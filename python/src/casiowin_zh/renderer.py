@@ -123,6 +123,7 @@ def pixel_painter(
     mini_glyph_start: int = 0,
     *,
     layout: NativeLayout = DEFAULT_LAYOUT,
+    mini_tag: tuple[int, ...] = (),
 ) -> bytes:
     a = Assembler(BASE + layout.code)
     emit = a.op
@@ -174,9 +175,16 @@ def pixel_painter(
         literal(0, mini_trailer_start)
         emit(0x303C)
         emit(0x6002)
-        literal(1, 0x5A484D35)
+        literal(1, 0x5A484D36 if mini_tag else 0x5A484D35)
         emit(0x3010)
         branch("bf", "fallback")
+        for i, tag in enumerate(mini_tag):
+            literal(0, mini_trailer_start + 8 + 4 * i)
+            emit(0x303C)
+            emit(0x6002)
+            literal(1, tag)
+            emit(0x3010)
+            branch("bf", "fallback")
         literal(1, mini_glyph_start)
         emit(0x313C)
         literal(0, mini_text_start)

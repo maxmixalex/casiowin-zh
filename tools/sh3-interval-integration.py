@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 
 from casiowin_zh.build import OS_END, OS_START, ROM_SIZE
 from casiowin_zh.catalog import encode_text, load_glyphs, text_width
-from casiowin_zh.mini import HELP_GROUP, HELP_LINE, MINI_LABEL, SH3_INTERVAL_UNITS
+from casiowin_zh.mini import HELP_GROUP, HELP_LINE, MINI_DETACHED_HEADER, MINI_LABEL, SH3_INTERVAL_UNITS
 from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_messages import compile_messages
 from casiowin_zh.portable_mini import build_mini_experiment, discover_layout
@@ -202,6 +202,7 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
             + (result.documents + 1) * HELP_GROUP.size
             + result.lines * HELP_LINE.size
             + (result.glyphs + 1) * 10
+            + (MINI_DETACHED_HEADER - 8 - result.detached_index_bytes if result.detached_index_bytes else 0)
         )
         for suffix, text, _ in SH3_INTERVAL_UNITS:
             encoded = encode_text(text, glyphs, context=True, help_text=True)

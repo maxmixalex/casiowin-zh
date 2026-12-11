@@ -234,6 +234,7 @@ def inspect_firmware(
                 "grid_mini": mini.grid_mini_labels,
                 "raw_menu": mini.raw_menu_labels,
                 "mini_labels": mini.labels,
+                "detached_mini_index_bytes": mini.detached_index_bytes,
                 "help_documents": mini.documents,
                 "help_lines": mini.lines,
                 "auxiliary_glyphs": mini.glyphs,

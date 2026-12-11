@@ -15,7 +15,14 @@ from casiowin_zh.catalog import (
     text_value,
     text_width,
 )
-from casiowin_zh.native import NATIVE_HEADER, pack_native, sha256, unpack_resource, wrap_resource
+from casiowin_zh.native import (
+    NATIVE_HEADER,
+    pack_native,
+    sha256,
+    token_message_table,
+    unpack_resource,
+    wrap_resource,
+)
 from casiowin_zh.porting import discover_tables, english_table
 
 # Hash only the 41 replaced message entries, with explicit IDs and lengths.
@@ -80,7 +87,13 @@ def compile_messages(data: bytes, locale: Path = LOCALE) -> MessageResource:
             raise ValueError(f"Message {index} exceeds native field")
         entries[index] = encode_text(text, glyphs)
         widths[index] = cells
-    native = pack_native(entries, "message", identity=table.identity)
+    compact = token_message_table("message", table.identity, count)
+    native = pack_native(
+        entries,
+        "message",
+        identity=table.identity,
+        share_except=frozenset(ids) if compact else None,
+    )
     matches = b"".join(
         struct.pack(
             ">HBB",
@@ -91,6 +104,11 @@ def compile_messages(data: bytes, locale: Path = LOCALE) -> MessageResource:
         for i in ids
     )
     resource = wrap_resource(native)
-    if unpack_resource(resource, "message", count=count, identity=table.identity) != entries:
+    if (
+        unpack_resource(
+            resource, "message", count=count, identity=table.identity, shared_offsets=compact
+        )
+        != entries
+    ):
         raise ValueError("Message resource round-trip mismatch")
     return MessageResource(resource, matches, len(native), NATIVE_HEADER.size + 2 * count, len(ids))

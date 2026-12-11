@@ -78,9 +78,12 @@ int main(int argc, char** argv) {
         const bool error = kind == "context-error" || kind == "context-error-wrong-buffer" ||
                            kind == "context-error-wrong-caller";
         const bool error_site = error && kind != "context-error-wrong-caller";
-        const bool site = kind == "context-site" || setup || error_site;
+        const bool stat = kind == "context-stat" || kind == "context-stat-wrong-buffer" ||
+                          kind == "context-stat-wrong-caller";
+        const bool stat_site = stat && kind != "context-stat-wrong-caller";
+        const bool site = kind == "context-site" || setup || error_site || stat_site;
         const bool econ = kind == "context-econ" || kind == "context-econ-ram";
-        const bool context = site || econ || error || kind == "context-grid" || kind == "context-ram";
+        const bool context = site || econ || error || stat || kind == "context-grid" || kind == "context-ram";
         const bool preview = kind == "mini-preview" || kind == "mini-preview-bad" ||
                              kind == "mini-preview-ram";
         const bool interval = kind == "mini-interval" || kind == "mini-interval-ram";
@@ -146,6 +149,26 @@ int main(int argc, char** argv) {
             cpu.r[5] = error_buffer;
             cpu.r[6] = 0;
             cpu.r[13] = n(14);
+        } else if (stat) {
+            if (argc != 14 || (n(13) != 0x18 && n(13) != 0x44 && n(13) != 0x64 && n(13) != 0x3c))
+                throw Fault("invalid STAT fixture buffer offset");
+            interval_buffer = stack + n(13) + (kind == "context-stat-wrong-buffer" ? 4 : 0);
+            unsigned len = 0;
+            while (len < interval_before.size() && bus.read(source + len, 1)) {
+                bus.write(interval_buffer + len, 1, bus.read(source + len, 1));
+                ++len;
+            }
+            if (len == interval_before.size())
+                throw Fault("unterminated STAT row");
+            bus.write(interval_buffer + len, 1, 0);
+            std::copy_n(bus.ram.begin() + interval_buffer - ram_base, interval_before.size(),
+                        interval_before.begin());
+            cpu.r[14] = interval_buffer;
+            if (!stat_site) {
+                cpu.r[4] = mode;
+                cpu.r[5] = interval_buffer;
+                cpu.r[6] = bound;
+            }
         } else if (setup) {
             if (argc != 16 || (n(13) != 0x208 && n(13) != 0x1d4))
                 throw Fault("setup fixture needs buffer offset, original label pointer and native copy");
@@ -377,7 +400,7 @@ int main(int argc, char** argv) {
                 if (cpu.r[i] != saved[unsigned(i - 8)])
                     throw Fault("callee register clobbered");
         }
-        if ((interval || integral) && !std::equal(interval_before.begin(), interval_before.end(),
+        if ((interval || integral || stat) && !std::equal(interval_before.begin(), interval_before.end(),
                                      bus.ram.begin() + interval_buffer - ram_base))
             throw Fault("dynamic source buffer modified");
         if (econ && bus.read(sensor_out + 0x100, 4) != 4)

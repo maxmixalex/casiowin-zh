@@ -180,6 +180,8 @@ def inspect_firmware(
                 "econ_context_rules": ctx.econ_rules,
                 "error_context_sites": ctx.error_sites,
                 "error_context_rules": ctx.error_rules,
+                "stat_context_sites": ctx.stat_sites,
+                "stat_context_rules": ctx.stat_rules,
                 "bound_context_rules": (
                     ctx.mapped_rules
                     + ctx.legacy_rules
@@ -187,6 +189,7 @@ def inspect_firmware(
                     + ctx.setup_rules
                     + ctx.econ_rules
                     + ctx.error_rules
+                    + ctx.stat_rules
                 ),
                 "raw_menu": raw.translated,
             }
@@ -213,6 +216,8 @@ def inspect_firmware(
                 "econ_context_rules": mini.econ_context_rules,
                 "error_context_sites": mini.error_context_sites,
                 "error_context_rules": mini.error_context_rules,
+                "stat_context_sites": mini.stat_context_sites,
+                "stat_context_rules": mini.stat_context_rules,
                 "fixed_context_sites": mini.fixed_context_sites,
                 "fixed_context_coordinate_rules": mini.fixed_context_rules,
                 "context_rules": mini.shared_context_rules,
@@ -224,6 +229,7 @@ def inspect_firmware(
                     + mini.setup_context_rules
                     + mini.econ_context_rules
                     + mini.error_context_rules
+                    + mini.stat_context_rules
                 ),
                 "grid_mini": mini.grid_mini_labels,
                 "raw_menu": mini.raw_menu_labels,
@@ -252,6 +258,8 @@ def inspect_firmware(
                 "econ_context_rules": grid.context.econ_rules,
                 "error_context_sites": grid.context.error_sites,
                 "error_context_rules": grid.context.error_rules,
+                "stat_context_sites": grid.context.stat_sites,
+                "stat_context_rules": grid.context.stat_rules,
                 "bound_context_rules": (
                     grid.context.mapped_rules
                     + grid.context.legacy_rules
@@ -259,6 +267,7 @@ def inspect_firmware(
                     + grid.context.setup_rules
                     + grid.context.econ_rules
                     + grid.context.error_rules
+                    + grid.context.stat_rules
                 ),
                 "grid_mini": grid.labels,
                 "integral_bounds": grid.bounds,

@@ -43,6 +43,7 @@ from casiowin_zh.sh3_context import (
     bind_econ_context,
     bind_fixed_context,
     bind_setup_context,
+    bind_stat_context,
     compile_context_guards,
     discover_error_rows,
     pointer_guard,
@@ -69,6 +70,8 @@ class ContextExperiment:
     econ_rules: int = 0
     error_sites: int = 0
     error_rules: int = 0
+    stat_sites: int = 0
+    stat_rules: int = 0
 
 
 def aligned(n: int) -> int:
@@ -135,6 +138,8 @@ def build_context_experiment(
     econ_rule_count = 0
     error_count = 0
     error_rule_count = 0
+    stat_count = 0
+    stat_rule_count = 0
     pixel_rules: list[PixelLabel]
     groups = {rule.caller for rule in source}
     if fixed:
@@ -170,6 +175,15 @@ def build_context_experiment(
         selected.extend(row.rule for row in error_rows)
         callers.update({caller: caller for caller in error_callers})
         guards.extend(ContextGuard(caller, ERROR_BUFFER) for caller in sorted(error_callers))
+        stat_rules, stat_guards = bind_stat_context(rom, result.abi, locale)
+        stat_callers = {rule.caller for rule in stat_rules}
+        if set(callers) & stat_callers:
+            raise ValueError("Overlapping SH3 STAT call sites")
+        stat_count = len(stat_callers)
+        stat_rule_count = len(stat_rules)
+        selected.extend(stat_rules)
+        callers.update({caller: caller for caller in stat_callers})
+        guards.extend(stat_guards)
         fixed_table = compile_context_guards(guards)
         pixel_rules = []
         legacy_count = 0
@@ -339,4 +353,6 @@ def build_context_experiment(
         econ_rule_count,
         error_count,
         error_rule_count,
+        stat_count,
+        stat_rule_count,
     )

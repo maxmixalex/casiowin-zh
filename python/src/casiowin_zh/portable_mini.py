@@ -658,6 +658,8 @@ class MiniExperiment:
     context_catalog_rules: int = 0
     grid_mini_labels: int = 0
     raw_menu_labels: int = 0
+    stat_context_sites: int = 0
+    stat_context_rules: int = 0
 
 
 def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
@@ -773,4 +775,6 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
         context.total_rules,
         grid.labels,
         raw.translated,
+        context.stat_sites,
+        context.stat_rules,
     )

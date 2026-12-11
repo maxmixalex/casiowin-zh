@@ -868,6 +868,164 @@ def discover_error_rows(rom: bytes, abi: NativeABI) -> list[ErrorRow]:
     return rows
 
 
+# Native STAT dialogs: graph configuration, graph selection and calculation
+# settings. Each group has its own verified R14 = SP + immediate buffer.
+# The original caller assembles the complete row in that buffer; only label
+# pixels (and explicitly reviewed enumeration values) may be repainted.
+STAT_BUFFERS = (0x44, 0x18, 0x64, 0x3C, 0x3C)
+STAT_FRAMES = (
+    bytes.fromhex("6b532fa62f962f864f22da377f88d5376ef32f427e441f710dfe1f324a0b64e3e60ad334"),
+    bytes.fromhex("d513d314430be400d214420be400d8136ef3dc13eb016ab37e18a0756db3ff60008000a0"),
+    bytes.fromhex("6143721071141f296343d8386cf3dd396ef31f1a6243db3625587318721c1f3361431f24"),
+    bytes.fromhex("6c732fb62fa62f962f864f227f90d9256ef32f520bfe903a2bb8da230dfe1f318d147e3c"),
+    bytes.fromhex("6c732fb62fa62f962f864f227f90d9316ef32f520afe905d2aa8db2f0dfe1f318d147e3c"),
+)
+# Delta from each frame anchor; native instruction bytes before/after PR;
+# PC-relative target load (relative to PR), reverse flag and row family.
+STAT_CALLS = (
+    (0, 0x4C, "e515d22e420b64e3904903fe23388907", -6, True, "title"),
+    (0, 0x64, "e515d229420b64e32dd88d0364e3d527", -6, False, "title"),
+    (0, 0x94, "e515d31c430b64e3902502fe22288907", -6, True, "type"),
+    (0, 0xAC, "e515d217420b64e3901b04fe60438806", -6, False, "type"),
+    (0, 0x196, "d211e515420b64e3901500fe88068b08", -8, True, "x"),
+    (0, 0x1E2, "d227e515420b64e3d426d0272f029046", -8, False, "x"),
+    (0, 0x328, "e515d211420b64e3901400fe88028909", -6, True, "y"),
+    (0, 0x3B4, "e515d31c430b64e3903400fe8802890b", -6, False, "y"),
+    (0, 0x48E, "d21fe515420b64e3902d03fe2338890e", -8, True, "frequency"),
+    (0, 0x4B4, "e515d216420b64e3901b00fe8802890b", -6, False, "frequency"),
+    (0, 0x538, "e515d33b430b64e3906a02fe2228890b", -6, True, "mark"),
+    (0, 0x558, "e515d334430b64e3e507d230420be401", -6, False, "mark"),
+    (1, 0xDA, "d209e515420b64e3a0140009", -8, True, "select"),
+    (1, 0x106, "d238e515420b64e37d01e3033d378bab", -8, False, "select"),
+    (2, 0x226, "d30ae515430b64e3d4094b0b65e3a015", -8, True, "calc"),
+    (2, 0x25A, "d33be515430b64e362f2e30772013237", -8, False, "calc"),
+    (3, 0x72, "d20be515420b64e32bb88903e2041f21", -8, True, "pie_data"),
+    (3, 0xC2, "d364e515430b64e32bb889132dd88920", -8, False, "pie_data"),
+    (3, 0x122, "d252e515420b64e32bb88903e2051f21", -8, True, "pie_display"),
+    (3, 0x140, "e515d344430b64e32bb88911d549490b", -6, False, "pie_display"),
+    (3, 0x1A2, "d232e515420b64e32bb88901a001e40e", -8, True, "pie_store"),
+    (3, 0x1BC, "e515d225420b64e32bb8d42d89182cc8", -6, False, "pie_store"),
+    (4, 0x88, "e515d21b420b64e32aa88903e2041f21", -6, True, "bar1"),
+    (4, 0xA6, "d315e515430b64e32aa889292dd88939", -8, False, "bar1"),
+    (4, 0x138, "e515d254420b64e32aa88903e2071f21", -6, True, "bar2"),
+    (4, 0x156, "d34ee515430b64e32aa889132dd88923", -8, False, "bar2"),
+    (4, 0x1BC, "e515d233420b64e32aa88903e2081f21", -6, True, "bar3"),
+    (4, 0x1DA, "d32de515430b64e32aa889132dd88920", -8, False, "bar3"),
+    (4, 0x23A, "d214e515420b64e32aa88903e2091f21", -8, True, "bar_style"),
+    (4, 0x258, "e515d30d430b64e3d513490b64e32aa8", -6, False, "bar_style"),
+)
+STAT_TYPE_NAMES = bytes.fromhex(
+    "536361747465720078794c696e650048697374004d6564426f78004e2d446973740042726f6b656e004c696e656172004d65642d4d65640051756164004375626963005175617274004c6f67004578702861e6aa655e62782900506f77657200"
+)
+STAT_TYPE_EXTRA = b"NPPlot\0Sinusoidal\0SinReg\0Logistic\0LogisticReg\0Pie\0Bar\0"
+
+
+@dataclass(frozen=True)
+class StatSite:
+    caller: int
+    start: int
+    buffer: int
+    mode: int
+    family: str
+
+
+def discover_stat_sites(rom: bytes, abi: NativeABI) -> list[StatSite]:
+    """Verify original frame setup, row calls and native Grid destinations."""
+    if abi.architecture != "sh3" or discover_abi(rom) != abi:
+        raise ValueError("Expected audited SH3 grid ABI")
+    frames = [locate(rom, frame) for frame in STAT_FRAMES]
+    # Calc's buffer adjustment is separated from the SP copy by a branch.
+    if rom[frames[2] + 46 : frames[2] + 52] != bytes.fromhex("8f027e64a11a"):
+        raise ValueError("Unverified SH3 STAT calculation buffer")
+    sites = []
+    for frame, delta, anchor, literal, reverse, family in STAT_CALLS:
+        pos = frames[frame] + delta
+        expected = bytes.fromhex(anchor)
+        if rom[pos - 8 : pos - 8 + len(expected)] != expected:
+            raise ValueError("Unverified SH3 STAT row call")
+        if read_literal(rom, pos + literal) != BASE + abi.grid + (0x13E if reverse else 0x12E):
+            raise ValueError("Unverified SH3 STAT Grid target")
+        sites.append(
+            StatSite(BASE + pos, BASE + pos - 8, STAT_BUFFERS[frame], 11 if reverse else 1, family)
+        )
+    return sites
+
+
+def bind_stat_context(
+    rom: bytes, abi: NativeABI, locale: Path = LOCALE
+) -> tuple[list[ContextRule], list[ContextGuard]]:
+    """Bind reviewed STAT rows, retaining numeric and user-selected values."""
+    sites = discover_stat_sites(rom, abi)
+    # These contiguous native name tables distinguish actual STAT vocabulary
+    # from coincidental occurrences of the same ASCII words elsewhere.
+    for table in (STAT_TYPE_NAMES, STAT_TYPE_EXTRA):
+        if rom.count(table, OS_START, OS_END) != 1:
+            raise ValueError("Missing or ambiguous SH3 STAT name table")
+    type_names = set((STAT_TYPE_NAMES + STAT_TYPE_EXTRA).split(b"\0"))
+    catalog = load_context(locale / "context.tsv")
+    prefixes = {
+        "x": (b"XList       :",),
+        "y": (b"YList       :", b"Frequency   :", b"Mark Type   :"),
+        "frequency": (b"Frequency   :", b"Outliers    :"),
+        "mark": (b"Mark Type   :",),
+        "calc": (
+            b"1Var XList  :",
+            b"1Var Freq   :",
+            b"2Var XList  :",
+            b"2Var YList  :",
+            b"2Var Freq   :",
+        ),
+        "pie_data": (b"Data        :",),
+        "pie_display": (b"Display     :",),
+        "pie_store": (b"% Sto Mem   :",),
+        "bar1": (b"Data1       :",),
+        "bar2": (b"Data2       :",),
+        "bar3": (b"Data3       :",),
+        "bar_style": (b"Stick Style :",),
+    }
+    groups: dict[str, list[ContextRule]] = defaultdict(list)
+    for family, allowed in prefixes.items():
+        seen: dict[bytes, ContextRule] = {}
+        for rule in catalog:
+            if rule.x != 0 or rule.bound != 21 or rule.start != 0 or rule.end != 12:
+                continue
+            if not any(rule.pattern.startswith(prefix) for prefix in allowed):
+                continue
+            if rule.pattern.endswith(b"\x02") or any(
+                rule.pattern == prefix + value + b"\0"
+                for prefix in allowed
+                for value in (b"On", b"Off", b"None", b"Length", b"Horiz")
+            ):
+                if rule.pattern in seen and seen[rule.pattern] != replace(rule, caller=0):
+                    raise ValueError("Conflicting STAT field translation")
+                seen[rule.pattern] = replace(rule, caller=0)
+        groups[family] = sorted(seen.values(), key=lambda rule: rule.pattern.endswith(b"\x02"))
+    for family, source_caller in (
+        ("title", 0x80187F12),
+        ("type", 0x80187FA4),
+        ("select", 0x80187C0A),
+    ):
+        for rule in catalog:
+            if rule.caller != source_caller or rule.x != 0 or rule.bound != 21:
+                continue
+            if family == "type":
+                prefix = b"Graph Type  :"
+                if not rule.pattern.startswith(prefix):
+                    continue
+                tail = rule.pattern[len(prefix) :]
+                if tail != b"\x02" and (not tail.endswith(b"\0") or tail[:-1] not in type_names):
+                    continue
+            groups[family].append(rule)
+    # An exact enum translation must take priority over the label-only fallback.
+    groups["type"].sort(key=lambda rule: rule.pattern.endswith(b"\x02"))
+    rules: list[ContextRule] = []
+    for site in sites:
+        if not groups[site.family]:
+            raise ValueError("Missing reviewed SH3 STAT translations")
+        rules.extend(replace(rule, caller=site.caller) for rule in groups[site.family])
+    return rules, [ContextGuard(site.caller, site.buffer) for site in sites]
+
+
 def compile_context_guards(guards: list[ContextGuard]) -> bytes:
     """Index guards by native caller so unrelated Grid calls skip option lists."""
     groups: dict[int, list[ContextGuard]] = defaultdict(list)
@@ -882,7 +1040,7 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
             raise ValueError("Ambiguous context guard source")
         source = sources.pop()
         if (
-            source not in (0, SETUP_LEFT, SETUP_RIGHT, ERROR_BUFFER)
+            source not in (0, SETUP_LEFT, SETUP_RIGHT, ERROR_BUFFER, *STAT_BUFFERS)
             and not BASE + OS_START <= source < BASE + OS_END
         ):
             raise ValueError("Invalid context guard source")

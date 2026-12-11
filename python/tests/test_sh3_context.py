@@ -12,6 +12,7 @@ from casiowin_zh.sh3_context import (
     ERROR_BUFFER,
     SETUP_LEFT,
     SETUP_RIGHT,
+    STAT_BUFFERS,
     ContextGuard,
     FixedSite,
     bind_dialog_rows,
@@ -113,6 +114,16 @@ class Sh3ContextTest(unittest.TestCase):
             compile_context_guards([*rows, ContextGuard(right, SETUP_LEFT)])
         with self.assertRaisesRegex(ValueError, "Invalid or duplicate"):
             compile_context_guards([ContextGuard(right, SETUP_RIGHT, label, 0)])
+
+    def test_stat_frame_guards(self) -> None:
+        for offset in set(STAT_BUFFERS):
+            caller = BASE + 0x11000
+            self.assertEqual(
+                compile_context_guards([ContextGuard(caller, offset)]),
+                struct.pack(">3I", caller, offset, 0) + bytes(12),
+            )
+            with self.assertRaisesRegex(ValueError, "Invalid context guard source"):
+                compile_context_guards([ContextGuard(caller, offset + 2)])
 
     def test_error_frame_guard(self) -> None:
         caller = BASE + 0x11000

@@ -384,3 +384,40 @@ Chinese language import or native application acceptance. No physical writes
 or Emu98 source changes.
 
     PYTHONPATH=python/src python tools/sh3-error-integration.py --harness /tmp/sh3-render local.bin
+
+## Native STAT settings (2026-12-11)
+
+The original classic 02.00 STAT app was exercised with Emu98 b6c3c1b
+using GRAPH/SET, GRAPH/SEL, CALC/SET, the Pie and Bar graph choices, and
+normal/reverse selection of the rows. Native Grid breakpoints identify
+five independent functions and four original SP-relative row buffers
+(0x44, 0x18, 0x64 and 0x3c). The compiler verifies the local frame setup,
+all 30 original call instruction sequences and their native Grid targets,
+plus the contiguous native graph-name tables. It does not match a whole
+firmware digest. It reuses reviewed catalog rows for the graph names,
+graph enable/disable, list assignments, frequency, mark type, outliers,
+calculation settings, pie data/display/percent storage and bar data/style.
+The Y-list call also handles the shifted frequency and mark rows of other
+graph types. Exact enumerations precede prefix-only rules; untranslated
+suffixes, list numbers and native symbols retain their original pixels.
+The hooks check the native caller and the original stack buffer, leave the
+formatting and calculation logic untouched, and fail compilation on an
+unrecognized layout rather than claiming the STAT stage is supported.
+
+Each of the eight samples binds 104 additional context rules at 30 sites.
+The combined bound context count is 489 for six early samples and 492 for
+02.04/02.08. `firmware_matrix --compile-mini` and the other context builds
+report the STAT counts separately. `tools/sh3-stat-integration.py` executes
+the actual native argument loads, call and delay slot with seeded row
+strings. The 1,152 positive and 2,544 negative cases pass (8,544 CPU
+executions), with 290,304 glyph checks and 8,562,432 unchanged outside-field
+pixels. The original cursor/return state, registers, source buffer, and
+complete image inverse are preserved. The fixture includes both observed
+and synthetic alternate row values; not every catalog enum was selected in
+the whole machine. The three regional SH4A image/resource hashes are
+unchanged. All eleven local archive combinations build successfully.
+Native Chinese resource import, complete STAT results/tests/distributions,
+LINK, remaining UI coverage, and physical installation remain unqualified.
+No changes were made to Emu98.
+
+    PYTHONPATH=python/src python tools/sh3-stat-integration.py --harness /tmp/sh3-render local.bin

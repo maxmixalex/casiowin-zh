@@ -38,13 +38,17 @@ from casiowin_zh.sh3_context import (
     ERROR_PREFIX,
     SETUP_FRAME,
     SETUP_TAIL,
+    STAT_CALLS,
+    STAT_FRAMES,
     bind_dialog_rows,
     bind_econ_context,
     bind_setup_context,
+    bind_stat_context,
     discover_econ_sites,
     discover_error_rows,
     discover_fixed_sites,
     discover_setup_sites,
+    discover_stat_sites,
 )
 
 
@@ -192,7 +196,28 @@ class PortableMiniTest(unittest.TestCase):
         self.assertIn(len(errors), (56, 59))
         self.assertIn(len({row.rule.caller for row in errors}), (7, 8))
         self.assertEqual(combined["error_context_rules"], len(errors))
-        self.assertEqual(combined["bound_context_rules"], 329 + len(errors))
+        stat_rules, stat_guards = bind_stat_context(rom, result.render.abi)
+        self.assertEqual((len(stat_rules), len(stat_guards)), (104, 30))
+        self.assertEqual(combined["stat_context_sites"], 30)
+        self.assertEqual(combined["stat_context_rules"], 104)
+        self.assertEqual(combined["bound_context_rules"], 433 + len(errors))
+        stat = discover_stat_sites(rom, result.render.abi)
+        self.assertEqual({site.buffer for site in stat}, {0x18, 0x3C, 0x44, 0x64})
+        for site in stat:
+            rows = [r for r in stat_rules if r.caller == site.caller]
+            if site.family == "type":
+                self.assertEqual(rows[-1].pattern, b"Graph Type  :\x02")
+                self.assertTrue(any(r.secondary_translation == "散点图" for r in rows[:-1]))
+        frame, delta, _, literal, _, _ = STAT_CALLS[0]
+        pos = locate(rom, STAT_FRAMES[frame]) + delta
+        damaged = bytearray(rom)
+        damaged[literal_address(rom, pos + literal) + 3] ^= 2
+        with self.assertRaisesRegex(ValueError, "Unverified SH3 STAT Grid target"):
+            discover_stat_sites(bytes(damaged), result.render.abi)
+        damaged = bytearray(rom)
+        damaged[pos - 1] ^= 1
+        with self.assertRaisesRegex(ValueError, "Unverified SH3 STAT row call"):
+            discover_stat_sites(bytes(damaged), result.render.abi)
         self.assertEqual(combined["fixed_context_coordinate_rules"], 101)
         self.assertEqual(combined["grid_mini"], 19)
         self.assertEqual(combined["raw_menu"], 34)

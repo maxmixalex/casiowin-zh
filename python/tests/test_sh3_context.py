@@ -9,6 +9,7 @@ from casiowin_zh.build import ROM_SIZE
 from casiowin_zh.portable_renderer import NativeABI
 from casiowin_zh.renderer import BASE
 from casiowin_zh.sh3_context import (
+    ERROR_BUFFER,
     SETUP_LEFT,
     SETUP_RIGHT,
     ContextGuard,
@@ -112,6 +113,15 @@ class Sh3ContextTest(unittest.TestCase):
             compile_context_guards([*rows, ContextGuard(right, SETUP_LEFT)])
         with self.assertRaisesRegex(ValueError, "Invalid or duplicate"):
             compile_context_guards([ContextGuard(right, SETUP_RIGHT, label, 0)])
+
+    def test_error_frame_guard(self) -> None:
+        caller = BASE + 0x11000
+        self.assertEqual(
+            compile_context_guards([ContextGuard(caller, ERROR_BUFFER)]),
+            struct.pack(">3I", caller, ERROR_BUFFER, 0) + bytes(12),
+        )
+        with self.assertRaisesRegex(ValueError, "Invalid unconditional"):
+            compile_context_guards([ContextGuard(caller, ERROR_BUFFER, value=BASE + 0x12000)])
 
     def test_shared_rom_pointer_guard(self) -> None:
         caller, source = BASE + 0x11000, BASE + 0x12000

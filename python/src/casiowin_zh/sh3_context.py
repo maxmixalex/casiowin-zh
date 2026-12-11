@@ -19,6 +19,7 @@ from casiowin_zh.build import OS_END, OS_START
 from casiowin_zh.catalog import LOCALE, ContextRule, load_context, load_glyphs, text_width
 from casiowin_zh.native import sha256
 from casiowin_zh.portable_renderer import NativeABI, discover_abi, locate, read_literal
+from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
 
 # Short, fixed native labels. Exclude diagnostics, mathematical symbols,
@@ -687,6 +688,186 @@ def bind_econ_context(
     return rules, guards
 
 
+# The original exception dispatcher uses a 50/52-row table of error numbers
+# and three native message IDs, followed by the standard EXIT prompt. Only
+# the exact English resource rows below may be repainted; the resource table,
+# error numbers, expression input and native key loop remain untouched.
+ERROR_BUFFER = 0x20
+ERROR_PREFIX = bytes.fromhex("2fe62fd62fc62fb62fa62f966943d2344f22d3347fa861f37104430be0022998")
+ERROR_LOCALS = bytes.fromhex("dc2ee5024c0be401db2d6ef3dd2d6093881b8f227e20")
+ERROR_ROWS = bytes.fromhex(
+    "4b0b54a14d0b6403e5034c0be40165e34b0b54a24d0b6403e5044c0be40165e34b0b54a3"
+)
+ERROR_LAST = bytes.fromhex("64e34d0b0009e5054c0be40165e34b0be4014d0b6403")
+ERROR_TEXT = {
+    b"Break": "中断",
+    b"Syntax ERROR": "语法错误",
+    b"Ma ERROR": "数学错误",
+    b"Memory ERROR": "内存错误",
+    b"Go ERROR": "跳转错误",
+    b"Nesting ERROR": "嵌套错误",
+    b"Stack ERROR": "堆栈错误",
+    b"Argument ERROR": "参数错误",
+    b"Dimension ERROR": "维数错误",
+    b"Com ERROR": "通信错误",
+    b"Transmit ERROR": "发送错误",
+    b"Receive ERROR": "接收错误",
+    b"Memory Full": "内存已满",
+    b"Undefined": "未定义",
+    b"Overflow ERROR": "溢出错误",
+    b"Domain ERROR": "定义域错误",
+    b"Non-Real ERROR": "非实数错误",
+    b"No Solution": "无解",
+    b"Mismatch": "不匹配",
+    b"No Variable": "无变量",
+    b"Not Found": "未找到",
+    b"Application ERROR": "应用错误",
+    b"System ERROR": "系统错误",
+    b"Already Exists": "已存在",
+    b"Complex Number": "复数",
+    b"In List": "位于列表中",
+    b"In Matrix": "位于矩阵中",
+    b"In Data": "位于数据中",
+    b"In Vector": "位于向量中",
+    b"In Matrix or": "位于矩阵或",
+    b"Vector": "向量中",
+    b"Range ERROR": "范围错误",
+    b"Time Out": "超时",
+    b"Condition ERROR": "条件错误",
+    b"Circular ERROR": "循环引用错误",
+    b"No Real Roots": "无实根",
+    b"Version ERROR": "版本错误",
+    b"Card ERROR": "存储卡错误",
+    b"Invalid Card": "无效存储卡",
+    b"No Card": "无存储卡",
+    b"SD Card Full": "SD卡已满",
+    b"Storage Memory": "存储区",
+    b"Full": "已满",
+    b"Data ERROR": "数据错误",
+    b"Invalid file name": "无效的文件名",
+    b"or folder name.": "或文件夹名",
+    b"Data is protected": "数据受保护",
+    b"Too Many Data": "数据量过多",
+    b"Too Much Data": "数据量过多",
+    b"Conversion ERROR": "转换错误",
+    b"Can't Simplify": "无法化简",
+    b"Invalid Data Size": "数据大小无效",
+    b"Invalid": "无效的",
+    b"Data Number": "数据数量",
+    b"Card is protected": "存储卡受保护",
+    b"Can't Solve!": "无法求解!",
+    b"Adjust initial": "更改初始值",
+    b"value or bounds.": "或上下限.",
+    b"Then try again.": "请重试.",
+    b"Press:[EXIT]": "按[EXIT]键",
+}
+
+
+@dataclass(frozen=True)
+class ErrorRow:
+    rule: ContextRule
+    message_id: int
+    getter: int
+    grid: int
+
+
+def discover_error_rows(rom: bytes, abi: NativeABI) -> list[ErrorRow]:
+    """Bind only the original exception dialog's verified native frame and table."""
+    if abi.architecture != "sh3" or discover_abi(rom) != abi:
+        raise ValueError("Expected audited SH3 grid ABI")
+    start = locate(rom, ERROR_PREFIX)
+    for delta, code in ((0x3A, ERROR_LOCALS), (0xAA, ERROR_ROWS), (0x15E, ERROR_LAST)):
+        if rom[start + delta : start + delta + len(code)] != code:
+            raise ValueError("Unverified SH3 error dialog row instructions")
+    if (
+        read_literal(rom, start + 0x3A) != BASE + abi.grid - 0x34
+        or read_literal(rom, start + 0x46) != BASE + abi.grid + 0xD2
+    ):
+        raise ValueError("Unverified SH3 error dialog display target")
+    getter = read_literal(rom, start + 0x42)
+    if not BASE + OS_START <= getter <= BASE + OS_END - 72:
+        raise ValueError("SH3 error message getter outside OS")
+    # Early and late variants use different native copy implementations.
+    # Match every non-relocatable instruction in the complete getter.
+    getter_words = struct.unpack_from(">36H", rom, getter - BASE)
+    shape = tuple(w & 0xFF00 if w >> 12 == 13 else w for w in getter_words)
+    shapes = (
+        "2fe66e53d3004f227ff81f41430b65f320088914d300430b64f2e23030278b05d500d100410b64e3a004000965f2d300430b64e360e37f084f26000b6ef6e0007f084f26000b6ef6",
+        "2fe66e532fd64f22dd007ff8d5001f414d0b64e3d30065f3430b54f12008890ed300430b64f2e23030278f0364e3d500a001000965f24d0b0009a00160e3e0007f084f266df6000b",
+    )
+    if shape not in tuple(
+        tuple(w for (w,) in struct.iter_unpack(">H", bytes.fromhex(s))) for s in shapes
+    ):
+        raise ValueError("Unverified SH3 error message getter")
+    table_code = rom[start + 0x94 : start + 0xAA]
+    if table_code not in (
+        bytes.fromhex("d21b420be404d41ae632e5006a43634233908b3065e3"),
+        bytes.fromhex("d21b420be404d41ae634e5006a43634233908b3065e3"),
+    ):
+        raise ValueError("Unverified SH3 error message table loop")
+    table = read_literal(rom, start + 0x9A) - BASE
+    count = table_code[9]  # immediate bound of the original table loop
+    if not OS_START <= table <= OS_END - count * 16 or table % 4:
+        raise ValueError("SH3 error table outside OS")
+    messages = english_table(discover_tables(rom), "message").entries
+    rows: list[ErrorRow] = []
+    seen: set[tuple[int, bytes]] = set()
+
+    def bind(delta: int, message_id: int) -> None:
+        if not 0 < message_id < len(messages) or messages[message_id] is None:
+            raise ValueError("Invalid SH3 error message ID")
+        pattern = messages[message_id]
+        assert pattern is not None
+        if not pattern.startswith(b"\xf9\xc9\xf9\xc9") or not pattern.endswith(b"\0"):
+            return
+        body = pattern[4:-1]
+        text = ERROR_TEXT.get(body.strip(b" "))
+        if text is None or not all(32 <= ch <= 126 for ch in body):
+            return
+        caller = BASE + start + delta
+        if (caller, pattern) in seen:
+            return
+        # Keep the two original padding tokens and avoid repainting beyond
+        # the native string's field (including short old-version messages).
+        end = 2 + len(body)
+        if end > 19 or text_width(text) > (end - 2) * 6:
+            return
+        seen.add((caller, pattern))
+        rows.append(
+            ErrorRow(
+                ContextRule(caller, 0, 0, 2, end, pattern, text, 0, 0, ""),
+                message_id,
+                getter,
+                BASE + abi.grid,
+            )
+        )
+
+    codes: set[int] = set()
+    for i in range(count):
+        error, *ids = struct.unpack_from(">4I", rom, table + i * 16)
+        if error in codes or not 0 < error < 256:
+            raise ValueError("Invalid or duplicate SH3 error number")
+        codes.add(error)
+        for delta, message_id in zip((0xB2, 0xC2, 0x164), ids, strict=True):
+            bind(delta, message_id)
+    # The four-row solver error is a separate branch of the same function.
+    solver = bytes.fromhex(
+        "943c4b0b65e34d0b6403e5034c0be40194354b0b65e34d0b6403e5044c0be401942e4b0b65e34d0b6403e5054c0be40194274b0b65e34d0b6403"
+    )
+    if rom[start + 0x56 : start + 0x56 + len(solver)] == solver:
+        for i in range(4):
+            pos = start + 0x56 + i * 16
+            address = pos + 4 + 2 * rom[pos + 1]
+            message_id = int.from_bytes(rom[address : address + 2], "big")
+            if message_id != 147 + i:
+                raise ValueError("SH3 solver message literal differs")
+            bind(0x60 + 16 * i, message_id)
+    bind(0x174, 1)
+    if not rows:
+        raise ValueError("No reviewed SH3 error messages")
+    return rows
+
+
 def compile_context_guards(guards: list[ContextGuard]) -> bytes:
     """Index guards by native caller so unrelated Grid calls skip option lists."""
     groups: dict[int, list[ContextGuard]] = defaultdict(list)
@@ -701,7 +882,7 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
             raise ValueError("Ambiguous context guard source")
         source = sources.pop()
         if (
-            source not in (0, SETUP_LEFT, SETUP_RIGHT)
+            source not in (0, SETUP_LEFT, SETUP_RIGHT, ERROR_BUFFER)
             and not BASE + OS_START <= source < BASE + OS_END
         ):
             raise ValueError("Invalid context guard source")

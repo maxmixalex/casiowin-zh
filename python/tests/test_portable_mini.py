@@ -35,12 +35,14 @@ from casiowin_zh.portable_mini import (
 )
 from casiowin_zh.portable_renderer import literal_address, locate
 from casiowin_zh.sh3_context import (
+    ERROR_PREFIX,
     SETUP_FRAME,
     SETUP_TAIL,
     bind_dialog_rows,
     bind_econ_context,
     bind_setup_context,
     discover_econ_sites,
+    discover_error_rows,
     discover_fixed_sites,
     discover_setup_sites,
 )
@@ -186,6 +188,28 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["setup_context_rules"], 174)
         self.assertEqual(combined["econ_context_sites"], 4)
         self.assertEqual(combined["econ_context_rules"], 54)
+        errors = discover_error_rows(rom, result.render.abi)
+        self.assertIn(len(errors), (56, 59))
+        self.assertIn(len({row.rule.caller for row in errors}), (7, 8))
+        self.assertEqual(combined["error_context_rules"], len(errors))
+        self.assertEqual(combined["bound_context_rules"], 329 + len(errors))
+        self.assertEqual(combined["fixed_context_coordinate_rules"], 101)
+        self.assertEqual(combined["grid_mini"], 19)
+        self.assertEqual(combined["raw_menu"], 34)
+        self.assertEqual(next(r.rule.translation for r in errors if r.message_id == 82), "数学错误")
+        self.assertEqual(next(r.rule.translation for r in errors if r.message_id == 79), "语法错误")
+        self.assertEqual(
+            next(r.rule.translation for r in errors if r.message_id == 1), "按[EXIT]键"
+        )
+        error_start = locate(rom, ERROR_PREFIX)
+        damaged = bytearray(rom)
+        damaged[error_start + 0x4F] ^= 1  # native stack offset
+        with self.assertRaisesRegex(ValueError, "Unverified SH3 error dialog row"):
+            discover_error_rows(bytes(damaged), result.render.abi)
+        damaged = bytearray(rom)
+        damaged[literal_address(rom, error_start + 0x46) + 3] ^= 2
+        with self.assertRaisesRegex(ValueError, "Unverified SH3 error dialog display target"):
+            discover_error_rows(bytes(damaged), result.render.abi)
         econ = discover_econ_sites(rom, result.render.abi)
         econ_rules, econ_guards = bind_econ_context(rom, result.render.abi)
         self.assertEqual(len(econ_rules), 54)

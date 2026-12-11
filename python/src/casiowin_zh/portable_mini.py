@@ -650,6 +650,14 @@ class MiniExperiment:
     setup_context_rules: int = 0
     econ_context_sites: int = 0
     econ_context_rules: int = 0
+    error_context_sites: int = 0
+    error_context_rules: int = 0
+    fixed_context_sites: int = 0
+    fixed_context_rules: int = 0
+    shared_context_rules: int = 0
+    context_catalog_rules: int = 0
+    grid_mini_labels: int = 0
+    raw_menu_labels: int = 0
 
 
 def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
@@ -757,4 +765,12 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
         context.setup_rules,
         context.econ_sites,
         context.econ_rules,
+        context.error_sites,
+        context.error_rules,
+        context.fixed_sites,
+        context.fixed_rules,
+        context.mapped_rules,
+        context.total_rules,
+        grid.labels,
+        raw.translated,
     )

@@ -75,9 +75,12 @@ int main(int argc, char** argv) {
         const u32 entry = n(3), stop = n(4), active = n(5), table = n(6), cursor = n(7),
                   vram = n(8), source = n(9), mode = n(10), cells = n(11);
         const bool setup = kind == "context-setup" || kind == "context-setup-wrong-buffer";
-        const bool site = kind == "context-site" || setup;
+        const bool error = kind == "context-error" || kind == "context-error-wrong-buffer" ||
+                           kind == "context-error-wrong-caller";
+        const bool error_site = error && kind != "context-error-wrong-caller";
+        const bool site = kind == "context-site" || setup || error_site;
         const bool econ = kind == "context-econ" || kind == "context-econ-ram";
-        const bool context = site || econ || kind == "context-grid" || kind == "context-ram";
+        const bool context = site || econ || error || kind == "context-grid" || kind == "context-ram";
         const bool preview = kind == "mini-preview" || kind == "mini-preview-bad" ||
                              kind == "mini-preview-ram";
         const bool interval = kind == "mini-interval" || kind == "mini-interval-ram";
@@ -114,7 +117,36 @@ int main(int argc, char** argv) {
         cpu.r[15] = stack;
         for (int i = 8; i <= 14; ++i)
             cpu.r[i] = 0x12345000u + unsigned(i);
-        if (setup) {
+        u32 error_buffer = 0;
+        std::array<u8, 48> error_before{};
+        if (error) {
+            if (argc != 15 || source > 65535)
+                throw Fault("error fixture needs native getter and Grid wrapper");
+            error_buffer = stack + (kind == "context-error-wrong-buffer" ? 64 : 32);
+            CpuState get;
+            CpuPipeline get_pipeline;
+            get.sr = MD;
+            get.pc = n(13);
+            get.pr = returned;
+            get.r[15] = stack;
+            get.r[4] = source; // original native message ID
+            get.r[5] = error_buffer;
+            Sh4Executor<FlatPort> get_executor(get, get_pipeline, bus);
+            while (get.pc != returned && get.cycles < 3000000)
+                get_executor.execute_next();
+            if (get.pc != returned || get.exceptions || get.illegal || get.r[15] != stack ||
+                get.r[0] != error_buffer)
+                throw Fault("native error message getter failed");
+            std::copy_n(bus.ram.begin() + error_buffer - ram_base, error_before.size(),
+                        error_before.begin());
+            // R13 holds the original Grid tail target. The real row call's
+            // delay slot moves R0 to R4 (or NOP for the third ordinary row).
+            cpu.r[0] = error_buffer;
+            cpu.r[4] = error_site ? error_buffer : 0;
+            cpu.r[5] = error_buffer;
+            cpu.r[6] = 0;
+            cpu.r[13] = n(14);
+        } else if (setup) {
             if (argc != 16 || (n(13) != 0x208 && n(13) != 0x1d4))
                 throw Fault("setup fixture needs buffer offset, original label pointer and native copy");
             const u32 offset = n(13);
@@ -350,6 +382,9 @@ int main(int argc, char** argv) {
             throw Fault("dynamic source buffer modified");
         if (econ && bus.read(sensor_out + 0x100, 4) != 4)
             throw Fault("native E-CON row counter changed");
+        if (error && !std::equal(error_before.begin(), error_before.end(),
+                                 bus.ram.begin() + error_buffer - ram_base))
+            throw Fault("native error message buffer modified");
         if (setup && !std::equal(setup_before.begin(), setup_before.end(), bus.ram.begin() + stack - ram_base))
             throw Fault("native setup buffer modified");
         std::ofstream out(argv[12], std::ios::binary);
@@ -372,6 +407,8 @@ int main(int argc, char** argv) {
             if (context)
                 out.write(reinterpret_cast<const char*>(bus.ram.data() + cursor - ram_base), 5);
         }
+        if (error)
+            out.write(reinterpret_cast<const char*>(error_before.data()), error_before.size());
         if (help) {
             const auto eof = bus.read(stack + 32, 4);
             const auto index = bus.read(stack + 8, 4);

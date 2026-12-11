@@ -350,3 +350,37 @@ The original classic/Slim 02.00 images and complete ported images also
 pass the external Emu98 b6c3c1b cold-boot replay (four boots, 16 English
 LCD checks, unchanged Flash). Three SH4A baseline image and resource
 hashes remain identical. No emulator changes or hardware writes.
+
+## Shared native exception dialogs (2026-12-11)
+
+The original classic 02.00 RUN-MAT `1/0` and incomplete `1+` key routes
+were traced in the external Emu98 CLI at the stock exception dispatcher.
+The localization compiler checks the local dispatcher, native Locate/Grid
+function targets, message getter instruction shape, and 50/52-entry error
+number/message-ID table. It binds reviewed exact English message rows,
+including the original padding tokens, and requires the native caller and
+SP+0x20 message buffer. The native message getter, expression, error number,
+key handling and return values remain unchanged. Four solver-error rows and
+the EXIT prompt are also included. Unknown, blank, or unsupported rows
+retain the original display.
+
+Six early samples bind 56 additional coordinate rules at seven sites; the
+02.04 and 02.08 samples bind 59 at eight sites. Together with the existing
+101 fixed, 174 SET UP and 54 E-CON rules, the totals are 385 or 388 per SH3
+sample. These are bound rendering rules, not unique strings or a percentage
+of the original OS. `firmware_matrix --compile-mini` now reports each context
+component, their combined `bound_context_rules`, raw and Grid Mini counts.
+
+`tools/sh3-error-integration.py` executes the native message getter and the
+original drawing call instructions with seeded native frame state. Across
+eight archives: 454 positive, 966 fallback cases (including wrong buffer,
+wrong caller and blank messages), 6,588 CPU executions, 100,464 glyph-pixel
+comparisons and 3,354,464 unchanged outside-field pixels. Message buffers,
+English frames, return/cursor state, preserved registers, and exact inverse
+all pass. The 808 fixed-context, 1,856 SET UP and 432 E-CON positive cases
+also pass again. Three SH4A reference image/language digests remain unchanged.
+The two stock whole-machine traces establish the original error path, not
+Chinese language import or native application acceptance. No physical writes
+or Emu98 source changes.
+
+    PYTHONPATH=python/src python tools/sh3-error-integration.py --harness /tmp/sh3-render local.bin

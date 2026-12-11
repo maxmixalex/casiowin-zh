@@ -38,11 +38,13 @@ from casiowin_zh.portable_renderer import RenderExperiment, grid_jump, native_la
 from casiowin_zh.relocation import allocate_erased
 from casiowin_zh.renderer import BASE, context_code, date_code, pixel_label_code, pixel_painter
 from casiowin_zh.sh3_context import (
+    ERROR_BUFFER,
     ContextGuard,
     bind_econ_context,
     bind_fixed_context,
     bind_setup_context,
     compile_context_guards,
+    discover_error_rows,
     pointer_guard,
 )
 
@@ -65,6 +67,8 @@ class ContextExperiment:
     setup_rules: int = 0
     econ_sites: int = 0
     econ_rules: int = 0
+    error_sites: int = 0
+    error_rules: int = 0
 
 
 def aligned(n: int) -> int:
@@ -129,6 +133,8 @@ def build_context_experiment(
     setup_rule_count = 0
     econ_count = 0
     econ_rule_count = 0
+    error_count = 0
+    error_rule_count = 0
     pixel_rules: list[PixelLabel]
     groups = {rule.caller for rule in source}
     if fixed:
@@ -155,6 +161,15 @@ def build_context_experiment(
         selected.extend(econ_rules)
         callers.update({rule.caller: rule.caller for rule in econ_rules})
         guards.extend(econ_guards)
+        error_rows = discover_error_rows(rom, result.abi)
+        error_callers = {row.rule.caller for row in error_rows}
+        if set(callers) & error_callers:
+            raise ValueError("Overlapping SH3 error dialog call sites")
+        error_count = len(error_callers)
+        error_rule_count = len(error_rows)
+        selected.extend(row.rule for row in error_rows)
+        callers.update({caller: caller for caller in error_callers})
+        guards.extend(ContextGuard(caller, ERROR_BUFFER) for caller in sorted(error_callers))
         fixed_table = compile_context_guards(guards)
         pixel_rules = []
         legacy_count = 0
@@ -322,4 +337,6 @@ def build_context_experiment(
         setup_rule_count,
         econ_count,
         econ_rule_count,
+        error_count,
+        error_rule_count,
     )

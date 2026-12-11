@@ -23,9 +23,11 @@ transfer. This includes SD, AU, Slim and their regional equivalents.
 Native reduced fx-9750G/Graph 35+ OSes without Add-in support, fx-7400G
 variants without PC transfer, 01.xx and 03.xx/GIII are excluded. A machine
 already running a full compatible OS is judged by that OS, not its case label.
-SH3 02.00, 02.01, 02.04 and 02.08 have native body, main-menu and special
-soft-key function-level evidence, including Slim 02.00; 02.06 needs a sample.
-See [SH3 evidence](docs/sh3-port-02xx.md) for the separate context, Mini and
+Eight SH3 02.00, 02.01, 02.04 and 02.08 archives, including Slim 02.00,
+pass full virtual composition and native function-level body, menu, Mini,
+help, and 385–388 bound context-rule checks. 02.06 needs a sample.
+Classic and Slim 02.00 also pass English cold-boot checks in external Emu98.
+See [SH3 evidence](docs/sh3-port-02xx.md) for remaining translation and
 whole-machine qualification gaps.
 
 The portable virtual-image compiler uses verified local instructions,

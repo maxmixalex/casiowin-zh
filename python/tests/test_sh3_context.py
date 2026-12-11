@@ -73,3 +73,18 @@ class Sh3ContextTest(unittest.TestCase):
             compile_context_guards([*rows, ContextGuard(right, SETUP_LEFT)])
         with self.assertRaisesRegex(ValueError, "Invalid or duplicate"):
             compile_context_guards([ContextGuard(right, SETUP_RIGHT, label, 0)])
+
+    def test_shared_rom_pointer_guard(self) -> None:
+        caller, source = BASE + 0x11000, BASE + 0x12000
+        rows = [ContextGuard(caller, 0, value=source + 4), ContextGuard(caller, 0, value=source)]
+        self.assertEqual(
+            compile_context_guards(rows),
+            struct.pack(">5I", caller, 0, 8, source, source + 4) + bytes(12),
+        )
+        for invalid in (
+            [*rows, rows[0]],
+            [ContextGuard(caller, 0, value=0)],
+            [ContextGuard(caller, 0, left=source, value=source)],
+        ):
+            with self.assertRaisesRegex(ValueError, "Invalid or duplicate shared ROM source"):
+                compile_context_guards(invalid)

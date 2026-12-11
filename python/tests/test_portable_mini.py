@@ -33,11 +33,13 @@ from casiowin_zh.portable_mini import (
     select_sources,
     source_offsets,
 )
-from casiowin_zh.portable_renderer import locate
+from casiowin_zh.portable_renderer import literal_address, locate
 from casiowin_zh.sh3_context import (
     SETUP_FRAME,
     SETUP_TAIL,
+    bind_econ_context,
     bind_setup_context,
+    discover_econ_sites,
     discover_setup_sites,
 )
 
@@ -180,6 +182,18 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["integral_bound_sites"], 6)
         self.assertEqual(combined["setup_context_sites"], 4)
         self.assertEqual(combined["setup_context_rules"], 168)
+        self.assertEqual(combined["econ_context_sites"], 4)
+        self.assertEqual(combined["econ_context_rules"], 54)
+        econ = discover_econ_sites(rom, result.render.abi)
+        econ_rules, econ_guards = bind_econ_context(rom, result.render.abi)
+        self.assertEqual(len(econ_rules), 54)
+        self.assertEqual(len(econ_guards), 54)
+        self.assertEqual({site.mode for site in econ}, {0, 1, 10, 11})
+        damaged = bytearray(rom)
+        address = literal_address(rom, econ[0].entry - 0x80000000 + 0x20)
+        damaged[address + 3] ^= 2
+        with self.assertRaisesRegex(ValueError, "Unverified SH3 E-CON row target"):
+            discover_econ_sites(bytes(damaged), result.render.abi)
         sites = discover_setup_sites(rom, result.render.abi)
         rules, guards = bind_setup_context(rom, result.render.abi)
         self.assertEqual(len(rules), 168)

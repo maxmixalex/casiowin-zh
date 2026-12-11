@@ -278,3 +278,34 @@ Three SH4A reference image/language hashes are unchanged. No physical Flash
 or whole-machine qualification is implied.
 
     PYTHONPATH=python/src python tools/sh3-setup-integration.py --harness /tmp/sh3-render local.bin
+
+## Shared E-CON row helpers (2026-12-11)
+
+The two original SH3 E-CON row functions preserve R7's source pointer on
+entry, call native Locate with column 1 or 3, select a normal/reverse Grid
+wrapper and increment the original row counter. The exact local instruction
+sequence and all six PC-relative function targets are verified. No whole-ROM
+fingerprint is involved. Both functions share exact catalog rules across
+normal/reverse modes where the translation is unambiguous. Only exact ROM
+strings referenced by aligned OS pointer words are admitted; dynamic string
+patterns, unknown ROM pointers and RAM copies stay native. Seven older
+submenu rows retain their numeric prefixes and receive SH3-specific Chinese
+labels. The pointer guard indexes per caller and supports a bounded list of
+exact ROM source addresses without changing the SET UP pair representation.
+
+Each of the eight observed builds admits 27 different source strings and 54
+mode-specific rules across four Grid call sites. This increases SH3's fixed,
+SET UP and E-CON rule count to 312, not 312 distinct strings. The matrix
+reports the E-CON count separately from SH4A catalog groups and SET UP.
+
+`tools/sh3-econ-integration.py` executes both complete native row functions
+with seeded source pointers and row/selection state. Across eight archives:
+432 positive cases, 896 fallback cases (RAM copies, wrong callers, unknown
+ROM strings), 3,088 native CPU executions, 76,160 Chinese glyph-pixel checks,
+and 3,222,528 unchanged outside-field pixels. English frames, native return
+and cursor state, row increment, preserved registers, OS boundaries and exact
+inverse all pass. These tests do not prove each ROM pointer's complete
+upstream UI route or that all E-CON dynamic messages are localized. They are
+not whole-machine or physical Flash acceptance.
+
+    PYTHONPATH=python/src python tools/sh3-econ-integration.py --harness /tmp/sh3-render local.bin

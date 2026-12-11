@@ -648,6 +648,8 @@ class MiniExperiment:
     integral_bound_sites: int = 0
     setup_context_sites: int = 0
     setup_context_rules: int = 0
+    econ_context_sites: int = 0
+    econ_context_rules: int = 0
 
 
 def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
@@ -753,4 +755,6 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
         grid.bound_sites,
         context.setup_sites,
         context.setup_rules,
+        context.econ_sites,
+        context.econ_rules,
     )

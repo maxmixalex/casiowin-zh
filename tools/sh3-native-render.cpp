@@ -76,7 +76,8 @@ int main(int argc, char** argv) {
                   vram = n(8), source = n(9), mode = n(10), cells = n(11);
         const bool setup = kind == "context-setup" || kind == "context-setup-wrong-buffer";
         const bool site = kind == "context-site" || setup;
-        const bool context = site || kind == "context-grid" || kind == "context-ram";
+        const bool econ = kind == "context-econ" || kind == "context-econ-ram";
+        const bool context = site || econ || kind == "context-grid" || kind == "context-ram";
         const bool preview = kind == "mini-preview" || kind == "mini-preview-bad" ||
                              kind == "mini-preview-ram";
         const bool interval = kind == "mini-interval" || kind == "mini-interval-ram";
@@ -151,6 +152,29 @@ int main(int argc, char** argv) {
             } else {
                 copy_text(stack + 0x208, n(14));
                 cpu.r[13] = target;
+            }
+        } else if (econ) {
+            // Execute the complete original row helper, including Locate,
+            // selection branch, Grid call, and increment of the row counter.
+            constexpr u32 row = sensor_out + 0x100;
+            bus.write(row, 4, 3);
+            cpu.r[4] = row;
+            cpu.r[5] = 1;
+            cpu.r[6] = (mode & 8) ? 1 : 2;
+            cpu.r[7] = source;
+            if (kind == "context-econ-ram") {
+                bool terminated = false;
+                for (unsigned i = 0; i < 22; ++i) {
+                    const u32 ch = bus.read(source + i, 1);
+                    bus.write(sensor_out + i, 1, ch);
+                    if (!ch) {
+                        terminated = true;
+                        break;
+                    }
+                }
+                if (!terminated)
+                    throw Fault("unterminated E-CON fixture label");
+                cpu.r[7] = sensor_out;
             }
         } else if (site) {
             // Execute the actual native argument loads, JSR and delay slot.
@@ -324,6 +348,8 @@ int main(int argc, char** argv) {
         if ((interval || integral) && !std::equal(interval_before.begin(), interval_before.end(),
                                      bus.ram.begin() + interval_buffer - ram_base))
             throw Fault("dynamic source buffer modified");
+        if (econ && bus.read(sensor_out + 0x100, 4) != 4)
+            throw Fault("native E-CON row counter changed");
         if (setup && !std::equal(setup_before.begin(), setup_before.end(), bus.ram.begin() + stack - ram_base))
             throw Fault("native setup buffer modified");
         std::ofstream out(argv[12], std::ios::binary);

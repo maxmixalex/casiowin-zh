@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Audited fixed-label calls on SH3; never match arbitrary user strings.
 
-Recognize immediate PC-relative native calls and the audited SET UP drawing
-frame. Require caller and source identity plus exact text, column and bound;
-right-hand SET UP options also require a reviewed left-label/value pair.
+Recognize immediate PC-relative native calls, the audited SET UP drawing
+frame, and the original E-CON row helpers. Require caller and source identity
+plus exact text, column and bound; right-hand SET UP options also require a
+reviewed left-label/value pair.
 Arbitrary generated labels and user strings are not admitted.
 """
 
+import re
 import struct
 from collections import defaultdict
 from dataclasses import dataclass, replace
@@ -340,7 +342,7 @@ def setup_table(rom: bytes) -> dict[bytes, int]:
 @dataclass(frozen=True)
 class ContextGuard:
     caller: int
-    source: int  # ROM pointer or positive original stack offset
+    source: int  # ROM pointer, positive original stack offset, or 0 for ROM pointer list
     left: int = 0  # exact native label pointer for enumerated value fields
     value: int = 0  # exact native option pointer
 
@@ -418,6 +420,133 @@ def bind_setup_context(
     return rules, guards
 
 
+# Two original E-CON row helpers, including both highlight branches. The
+# source is the saved original R7, not a synthesized copy on the caller stack.
+ECON_ROWS = bytes.fromhex(
+    "4f227ff0d3401f411f531f622f7255f16552430be40152f253f333208b05e515d33a430b64f2"
+    "a0040009e515d338430b64f252f16322730122327f104f26000b00094f22d3307ff01f411f53"
+    "1f622f7255f16552430be40352f253f333208b04d32c430b64f2a0030009d32b430b64f2"
+    "52f16322730122327f104f26000b0009"
+)
+ECON_INDENT = {
+    b"     1:sec       \0": (7, "秒"),
+    b"     2:min       \0": (7, "分钟"),
+    b"     3:hour      \0": (7, "小时"),
+    b"     4:day       \0": (7, "天"),
+    b"1:Start Setup    \0": (2, "开始设置"),
+    b"2:Save Setup-MEM \0": (2, "保存设置"),
+    b"3:Convert Program\0": (2, "转换程序"),
+}
+
+
+@dataclass(frozen=True)
+class EconSite:
+    entry: int
+    caller: int
+    mode: int
+    x: int
+    bound: int
+
+
+def discover_econ_sites(rom: bytes, abi: NativeABI) -> list[EconSite]:
+    if abi.architecture != "sh3" or discover_abi(rom) != abi:
+        raise ValueError("Expected audited SH3 grid ABI")
+    start = locate(rom, ECON_ROWS)
+    # Both Locate calls and the four Grid tails must resolve to their native
+    # functions. Match the instructions and local targets, not the whole ROM.
+    for delta, target in (
+        (4, -0x34),
+        (0x44, -0x34),
+        (0x20, 0x13E),
+        (0x2C, 0x12E),
+        (0x60, 0xDE),
+        (0x6A, 0xD2),
+    ):
+        if read_literal(rom, start + delta) != BASE + abi.grid + target:
+            raise ValueError("Unverified SH3 E-CON row target")
+    return [
+        EconSite(BASE + start, BASE + start + 0x26, 11, 0, 21),
+        EconSite(BASE + start, BASE + start + 0x32, 1, 0, 21),
+        EconSite(BASE + start + 0x42, BASE + start + 0x66, 10, 2, 0),
+        EconSite(BASE + start + 0x42, BASE + start + 0x70, 0, 2, 0),
+    ]
+
+
+def bind_econ_context(
+    rom: bytes, abi: NativeABI, locale: Path = LOCALE
+) -> tuple[list[ContextRule], list[ContextGuard]]:
+    """Reuse exact, ROM-referenced rows of the two native E-CON helpers.
+
+    The paired branches share the same R7 input. Never admit a wildcard,
+    generated buffer, or an arbitrary RAM copy of a translated string.
+    """
+    sites = discover_econ_sites(rom, abi)
+    source = load_context(locale / "context.tsv")
+    candidates: dict[int, dict[bytes, set[ContextRule]]] = {
+        0: defaultdict(set),
+        2: defaultdict(set),
+    }
+    for rule in source:
+        if rule.caller not in (0x800CEEB0, 0x800CEEBC, 0x800CEEFC):
+            continue
+        if (
+            rule.x not in candidates
+            or rule.bound != (21 if rule.x == 0 else 0)
+            or not rule.pattern.endswith(b"\0")
+            or not all(32 <= b <= 126 for b in rule.pattern[:-1])
+            or rule.date_layout
+            or rule.duration_layout
+            or rule.numeric_unit_gap
+        ):
+            continue
+        candidates[rule.x][rule.pattern].add(replace(rule, caller=0))
+    for pattern, (prefix, text) in ECON_INDENT.items():
+        candidates[2][pattern].add(
+            ContextRule(0, 2, 0, 2 + prefix, 2 + len(pattern) - 1, pattern, text, 0, 0, "")
+        )
+    # Only addresses referenced by aligned native pointers are eligible.
+    # Byte matches alone (including suffixes inside other strings) are not.
+    pointers = {
+        ptr
+        for (ptr,) in struct.iter_unpack(">I", rom[OS_START:OS_END])
+        if BASE + OS_START <= ptr < BASE + OS_END
+    }
+    glyphs = load_glyphs(locale / "glyphs.json")
+    rules: list[ContextRule] = []
+    guards: list[ContextGuard] = []
+    for site in sites:
+        for pattern, matches in sorted(candidates[site.x].items()):
+            if len(matches) != 1:
+                continue
+            rule = next(iter(matches))
+            limit = site.bound or min(21, site.x + len(pattern) - 1)
+            if not site.x <= rule.start < rule.end <= limit or (
+                rule.secondary_translation
+                and not site.x <= rule.secondary_start < rule.secondary_end <= limit
+            ):
+                continue
+            texts = (rule.translation, rule.secondary_translation)
+            if any(
+                ch not in glyphs or glyphs[ch].code is None or glyphs[ch].scope == "help"
+                for text in texts
+                for ch in text
+                if ord(ch) >= 128
+            ):
+                continue
+            refs = [
+                BASE + m.start()
+                for m in re.finditer(re.escape(pattern), rom, re.S)
+                if BASE + m.start() in pointers and m.end() <= OS_END
+            ]
+            if not refs:
+                continue
+            rules.append(replace(rule, caller=site.caller))
+            guards.extend(ContextGuard(site.caller, 0, value=ptr) for ptr in refs)
+    if len({r.caller for r in rules}) != len(sites):
+        raise ValueError("Incomplete SH3 E-CON row binding")
+    return rules, guards
+
+
 def compile_context_guards(guards: list[ContextGuard]) -> bytes:
     """Index guards by native caller so unrelated Grid calls skip option lists."""
     groups: dict[int, list[ContextGuard]] = defaultdict(list)
@@ -432,11 +561,20 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
             raise ValueError("Ambiguous context guard source")
         source = sources.pop()
         if (
-            source not in (SETUP_LEFT, SETUP_RIGHT)
+            source not in (0, SETUP_LEFT, SETUP_RIGHT)
             and not BASE + OS_START <= source < BASE + OS_END
         ):
             raise ValueError("Invalid context guard source")
-        if source == SETUP_RIGHT:
+        if source == 0:
+            refs = {row.value for row in rows}
+            if (
+                len(refs) != len(rows)
+                or any(row.left for row in rows)
+                or any(not BASE + OS_START <= ptr < BASE + OS_END for ptr in refs)
+            ):
+                raise ValueError("Invalid or duplicate shared ROM source")
+            payload = b"".join(struct.pack(">I", ptr) for ptr in sorted(refs))
+        elif source == SETUP_RIGHT:
             pairs = {(row.left, row.value) for row in rows}
             if len(pairs) != len(rows) or any(
                 not BASE + OS_START <= ptr < BASE + OS_END for pair in pairs for ptr in pair
@@ -454,7 +592,7 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
 
 
 def pointer_guard(base: int, table: int, context: int, fallback: int) -> bytes:
-    """Match native PR/source and, for SET UP values, the exact label/option pair."""
+    """Match native PR/source, ROM pointer lists, or SET UP label/option pairs."""
     a = Assembler(BASE + base)
     a.op(0x012A)  # sts pr,r1
     a.lit(2, BASE + table)
@@ -466,6 +604,8 @@ def pointer_guard(base: int, table: int, context: int, fallback: int) -> bytes:
     a.op(0x6026)  # source specification
     a.op(0x6326)  # length of the optional pair list
     a.branch("bf", "skip_group")  # MOV does not modify T
+    a.op(0x2008)  # zero denotes an exact ROM pointer list
+    a.branch("bt", "rom_sources")
     a.op(0x4011)  # cmp/pz r0: nonnegative means original stack offset
     a.branch("bf", "source")
     a.op(0x30FC)  # add r15,r0
@@ -511,6 +651,16 @@ def pointer_guard(base: int, table: int, context: int, fallback: int) -> bytes:
     for r in reversed(range(4, 8)):
         a.op(0x60F6 | r << 8)
     a.op(0x402B)
+    a.op(9)
+    a.label("rom_sources")
+    a.op(0x332C)  # r3 = exclusive pointer list end
+    a.label("rom_source")
+    a.op(0x3232)  # cmp/hs r3,r2
+    a.branch("bt", "fallback")
+    a.op(0x6026)
+    a.op(0x3050)  # exact native source pointer
+    a.branch("bt", "match")
+    a.branch("bra", "rom_source")
     a.op(9)
     a.label("skip_group")
     a.op(0x323C)

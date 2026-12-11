@@ -39,6 +39,7 @@ from casiowin_zh.relocation import allocate_erased
 from casiowin_zh.renderer import BASE, context_code, date_code, pixel_label_code, pixel_painter
 from casiowin_zh.sh3_context import (
     ContextGuard,
+    bind_econ_context,
     bind_fixed_context,
     bind_setup_context,
     compile_context_guards,
@@ -62,6 +63,8 @@ class ContextExperiment:
     fixed_rules: int = 0
     setup_sites: int = 0
     setup_rules: int = 0
+    econ_sites: int = 0
+    econ_rules: int = 0
 
 
 def aligned(n: int) -> int:
@@ -124,6 +127,8 @@ def build_context_experiment(
     fixed_rule_count = 0
     setup_count = 0
     setup_rule_count = 0
+    econ_count = 0
+    econ_rule_count = 0
     pixel_rules: list[PixelLabel]
     groups = {rule.caller for rule in source}
     if fixed:
@@ -142,6 +147,14 @@ def build_context_experiment(
         callers.update({rule.caller: rule.caller for rule in setup_rules})
         guards = [ContextGuard(caller, site.source) for caller, site in sorted(bindings.items())]
         guards.extend(setup_guards)
+        econ_rules, econ_guards = bind_econ_context(rom, result.abi, locale)
+        econ_count = len({rule.caller for rule in econ_rules})
+        econ_rule_count = len(econ_rules)
+        if set(callers) & {rule.caller for rule in econ_rules}:
+            raise ValueError("Overlapping SH3 E-CON call sites")
+        selected.extend(econ_rules)
+        callers.update({rule.caller: rule.caller for rule in econ_rules})
+        guards.extend(econ_guards)
         fixed_table = compile_context_guards(guards)
         pixel_rules = []
         legacy_count = 0
@@ -305,4 +318,6 @@ def build_context_experiment(
         fixed_rule_count,
         setup_count,
         setup_rule_count,
+        econ_count,
+        econ_rule_count,
     )

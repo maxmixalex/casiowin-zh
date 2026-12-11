@@ -176,6 +176,8 @@ def inspect_firmware(
                 "fixed_context_coordinate_rules": ctx.fixed_rules,
                 "setup_context_sites": ctx.setup_sites,
                 "setup_context_rules": ctx.setup_rules,
+                "econ_context_sites": ctx.econ_sites,
+                "econ_context_rules": ctx.econ_rules,
                 "raw_menu": raw.translated,
             }
         elif compile_mini:
@@ -197,6 +199,8 @@ def inspect_firmware(
                 "integral_bound_sites": mini.integral_bound_sites,
                 "setup_context_sites": mini.setup_context_sites,
                 "setup_context_rules": mini.setup_context_rules,
+                "econ_context_sites": mini.econ_context_sites,
+                "econ_context_rules": mini.econ_context_rules,
                 "mini_labels": mini.labels,
                 "help_documents": mini.documents,
                 "help_lines": mini.lines,
@@ -218,6 +222,8 @@ def inspect_firmware(
                 "fixed_context_coordinate_rules": grid.context.fixed_rules,
                 "setup_context_sites": grid.context.setup_sites,
                 "setup_context_rules": grid.context.setup_rules,
+                "econ_context_sites": grid.context.econ_sites,
+                "econ_context_rules": grid.context.econ_rules,
                 "grid_mini": grid.labels,
                 "integral_bounds": grid.bounds,
                 "integral_bound_sites": grid.bound_sites,

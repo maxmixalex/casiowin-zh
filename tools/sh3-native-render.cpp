@@ -78,13 +78,16 @@ int main(int argc, char** argv) {
         const bool error = kind == "context-error" || kind == "context-error-wrong-buffer" ||
                            kind == "context-error-wrong-caller";
         const bool error_site = error && kind != "context-error-wrong-caller";
-        const bool stat_title = kind == "context-stat-title";
+        const bool result_title = kind == "context-stat-result-title";
+        const bool stat_title = kind == "context-stat-title" || result_title;
+        const bool stat_tail = kind == "context-stat-result-tail";
+        const bool stat_first = kind == "context-stat-result-first" || stat_tail;
         const bool stat_direct = kind == "context-stat-direct" ||
                                  kind == "context-stat-direct-wrong-buffer" ||
                                  kind == "context-stat-wrong-caller";
         const bool stat = kind == "context-stat" || kind == "context-stat-wrong-buffer" || stat_direct;
         const bool stat_site = stat && !stat_direct;
-        const bool site = kind == "context-site" || setup || error_site || stat_site;
+        const bool site = kind == "context-site" || setup || error_site || stat_site || stat_first;
         const bool econ = kind == "context-econ" || kind == "context-econ-ram";
         const bool context = site || econ || error || stat || stat_title || kind == "context-grid" || kind == "context-ram";
         const bool preview = kind == "mini-preview" || kind == "mini-preview-bad" ||
@@ -109,7 +112,7 @@ int main(int argc, char** argv) {
         bus.write(active, 4, table);
         if (cursor) {
             bus.write(cursor, 1, column);
-            bus.write(cursor + 1, 1, 2);
+            bus.write(cursor + 1, 1, stat_first ? 0 : 2);
             bus.write(cursor + 2, 2, 0);
             bus.write(cursor + 4, 1, 0);
         }
@@ -157,8 +160,21 @@ int main(int argc, char** argv) {
             if (argc != 13 || !source || source > 255)
                 throw Fault("invalid STAT title type");
             cpu.r[4] = source; // run complete native message-ID title helper
+        } else if (stat_first) {
+            if (argc != 15)
+                throw Fault("result title fixture needs native getter and Grid wrapper");
+            if (stat_tail) {
+                cpu.r[4] = source; // Mode/1-Variable: native result count is not seeded
+                cpu.r[5] = stack + 4;
+                cpu.r[12] = n(13);
+                cpu.r[13] = n(14);
+            } else {
+                cpu.r[8] = stack + 4;
+                cpu.r[9] = n(13);
+                cpu.r[12] = n(14);
+            }
         } else if (stat) {
-            if (argc != 14 || (n(13) != 0 && n(13) != 0x98 && n(13) != 0x18 && n(13) != 0x44 && n(13) != 0x64 && n(13) != 0x3c))
+            if (argc != 14 || (n(13) != 0 && n(13) != 4 && n(13) != 0x68 && n(13) != 0x50 && n(13) != 0x98 && n(13) != 0x18 && n(13) != 0x44 && n(13) != 0x64 && n(13) != 0x3c))
                 throw Fault("invalid STAT fixture buffer offset");
             interval_buffer = stack + n(13) + ((kind == "context-stat-wrong-buffer" || kind == "context-stat-direct-wrong-buffer") ? 4 : 0);
             unsigned len = 0;
@@ -442,7 +458,9 @@ int main(int argc, char** argv) {
                 out.write(reinterpret_cast<const char*>(bus.ram.data() + cursor - ram_base), 5);
         }
         if (stat_title)
-            out.write(reinterpret_cast<const char*>(bus.ram.data() + stack - 0x40 - ram_base), 32);
+            out.write(reinterpret_cast<const char*>(bus.ram.data() + stack - (result_title ? 0x48 : 0x40) - ram_base), 32);
+        if (stat_first)
+            out.write(reinterpret_cast<const char*>(bus.ram.data() + stack + 4 - ram_base), 32);
         if (error)
             out.write(reinterpret_cast<const char*>(error_before.data()), error_before.size());
         if (help) {

@@ -455,3 +455,32 @@ build, and the three SH4A image/language hashes remain unchanged. No emulator
 hardware changes or physical writes.
 
     PYTHONPATH=python/src python tools/sh3-stat-integration.py --inference-only --harness /tmp/sh3-render local.bin
+
+## Native STAT result pages (2026-12-11)
+
+The unmodified Emu98 CLI replay of classic 02.00 STAT with two numeric
+lists reached single-variable, two-variable and linear regression results.
+The shared result title function contains a native BRAF dispatch table;
+its full reviewed instruction sequence and relative message loads are
+verified, including the two-variable and Mode titles. Twelve separate
+initial regression title calls use the original message getter and native
+Grid wrapper with a verified SP+4 buffer. The single- and two-variable
+row frames use SP+0x68 and SP+0x50 respectively. Eight reviewed numeric
+prefixes translate median, mode and X/Y extrema without changing the
+native equal sign, displayed number or statistical symbols. The existing
+regression title translations are reused; Mode and LogisticReg gain two
+reviewed labels. No whole-ROM fingerprint or emulator hardware changes.
+
+All eight archives bind 35 new rules at 15 sites, for 254 STAT rules at
+48 sites and 639–642 total SH3 context rules. With `--result-only`, the
+fixture executes the 13 complete shared title variants, the original
+message-getter/print tail for the two variants that depend on live result
+objects (Mode and 1-Variable), all 12 first regression title sequences,
+and both original result-row calls with four synthetic numeric suffixes.
+Across eight archives: 472 positive cases, 1,064 negative cases, 3,544
+CPU executions, 77,952 glyph pixels and 3,616,640 unchanged outside-field
+pixels. English frames, native return/cursor state, source buffers and
+exact inverse pass. This is not a complete Chinese-language STAT workflow
+or statistical-calculation correctness test. SH4A code paths are unchanged.
+
+    PYTHONPATH=python/src python tools/sh3-stat-integration.py --result-only --harness /tmp/sh3-render local.bin

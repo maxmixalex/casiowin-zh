@@ -14,7 +14,7 @@ from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
-from casiowin_zh.sh3_context import bind_stat_context, discover_stat_sites, discover_inference_titles
+from casiowin_zh.sh3_context import bind_stat_context, discover_stat_sites, discover_inference_titles, result_titles, discover_error_rows
 
 
 def pixel(frame: bytes, x: int, y: int) -> bool:
@@ -31,6 +31,8 @@ def source_rows(rule: ContextRule) -> list[bytes]:
         suffixes = (b"\xe5\xa5", b"\xe5\xa6", b"\xe5\xa7")
     elif prefix.startswith(b"Display"):
         suffixes = (b"%", b"Data")
+    elif prefix.endswith(b"="):
+        suffixes = (b"1         ", b"-123.456  ", b"0.81649658", b"1.2345E-20")
     elif prefix.startswith((b"Lower", b"Upper", b"Area", b"C-Level")):
         suffixes = (b"0         ", b"0.975      ")
     elif prefix.startswith((b"n:df", b"d:df", b"df", b"Numtrial", b"How Many")):
@@ -52,7 +54,7 @@ def source_rows(rule: ContextRule) -> list[bytes]:
     return [prefix + suffix + b"\0" for suffix in suffixes]
 
 
-def verify_sample(path: Path, harness: Path, inference_only: bool = False) -> dict[str, object]:
+def verify_sample(path: Path, harness: Path, inference_only: bool = False, result_only: bool = False) -> dict[str, object]:
     raw = path.read_bytes()
     if len(raw) not in (OS_END, 0x270000, ROM_SIZE):
         raise ValueError("Unexpected archive layout")
@@ -61,13 +63,18 @@ def verify_sample(path: Path, harness: Path, inference_only: bool = False) -> di
     abi = result.abi
     sites = {site.caller: site for site in discover_stat_sites(rom, abi)}
     rules, _ = bind_stat_context(rom, abi)
-    if inference_only:
+    if result_only:
+        sites = {caller: site for caller, site in sites.items() if site.family.startswith("result_")}
+        rules = [rule for rule in rules if rule.caller in sites]
+    elif inference_only:
         sites = {caller: site for caller, site in sites.items() if site.family.startswith("inference_")}
         rules = [rule for rule in rules if rule.caller in sites]
     else:
-        sites = {caller: site for caller, site in sites.items() if not site.family.startswith("inference_")}
+        sites = {caller: site for caller, site in sites.items() if not site.family.startswith(("inference_", "result_"))}
         rules = [rule for rule in rules if rule.caller in sites]
     titles = {title.pattern: title for title in discover_inference_titles(rom, abi)}
+    results = {(title.site.caller, title.pattern): title for title in result_titles(rom, abi)} if result_only else {}
+    getter = discover_error_rows(rom, abi)[0].getter
     glyphs = load_glyphs(supplement=LOCALE / "glyphs-sh3.json")
     table = english_table(discover_tables(rom), "message")
     restored = bytearray(result.image)
@@ -110,7 +117,11 @@ def verify_sample(path: Path, harness: Path, inference_only: bool = False) -> di
             site = sites[caller]
             active = BASE + table.offset if tag != "zh" else 0xA0270000
             title = site.family == "inference_title" and kind == "context-stat" and text in titles
-            if title:
+            result = results.get((caller, text)) if kind == "context-stat" else None
+            if result is not None:
+                kind = ("context-stat-result-tail" if result.code in (19, 20) else
+                        "context-stat-result-title" if result.code is not None else "context-stat-result-first")
+            elif title:
                 kind = "context-stat-title"
             elif site.family.startswith("inference_") and kind in ("context-stat-wrong-buffer", "context-stat"):
                 # The actual form call computes SP+0x98; a synthetic wrong
@@ -119,23 +130,29 @@ def verify_sample(path: Path, harness: Path, inference_only: bool = False) -> di
                     kind = "context-stat-direct-wrong-buffer"
                 elif site.family == "inference_title":
                     kind = "context-stat-direct"
+            elif site.family.startswith("result_") and kind == "context-stat-wrong-buffer":
+                kind = "context-stat-direct-wrong-buffer"
+            elif site.family in ("result_title", "result_first") and kind == "context-stat":
+                kind = "context-stat-direct"
             wrong_caller = kind == "context-stat-wrong-caller"
             direct = wrong_caller or kind in ("context-stat-direct", "context-stat-direct-wrong-buffer")
-            entry = BASE + abi.grid if direct else site.start
-            stop = 0xDEAD0000 if title else caller + 2 if wrong_caller else caller
+            entry = BASE + abi.grid if direct else caller - 10 if kind == "context-stat-result-tail" else site.start
+            stop = 0xDEAD0000 if title or kind == "context-stat-result-title" else caller + 2 if wrong_caller else caller
             cmd = [str(harness), kind, str(work / f"{tag}.bin"),
                    *map(hex, [entry, stop, abi.active, active, abi.cursor, abi.vram,
-                              titles[text].code if title else pointers[text], site.mode, site.bound]),
+                              result.message_id if kind == "context-stat-result-tail" and result is not None else result.code if kind == "context-stat-result-title" and result is not None else titles[text].code if title else pointers[text], site.mode, site.bound]),
                    str(work / "frame.bin")]
-            if not title:
+            if result is not None and kind in ("context-stat-result-first", "context-stat-result-tail"):
+                cmd.extend(map(hex, (getter, BASE + abi.grid + 0x12E)))
+            elif result is None and not title:
                 cmd.append(hex(site.buffer))
             done = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
             if done.returncode:
                 raise ValueError((path.name, hex(caller), tag, kind, text, done.stderr))
             frame = (work / "frame.bin").read_bytes()
-            if len(frame) != (1065 if title else 1033):
+            if len(frame) != (1065 if title or result is not None else 1033):
                 raise ValueError("Invalid STAT frame")
-            if title and not frame[1033:].startswith(text):
+            if (title or result is not None) and not frame[1033:].startswith(text):
                 raise ValueError((path.name, text, "Native title getter differs", frame[1033:]))
             runs += 1
             return frame
@@ -150,7 +167,7 @@ def verify_sample(path: Path, harness: Path, inference_only: bool = False) -> di
                 fields.append((rule.secondary_start, rule.secondary_end, rule.secondary_translation))
             for start, end, translation in fields:
                 x = start * 6
-                draw_y = 0 if sites[rule.caller].family == "inference_title" else 16
+                draw_y = 0 if sites[rule.caller].family in ("inference_title", "result_title", "result_first") else 16
                 for char in translation:
                     if ord(char) >= 128:
                         for y, raster in enumerate(glyphs[char].rows[:7]):
@@ -164,7 +181,7 @@ def verify_sample(path: Path, harness: Path, inference_only: bool = False) -> di
                     raise ValueError("Translation exceeds its field")
             for y in range(64):
                 for x in range(128):
-                    if (0 if sites[rule.caller].family == "inference_title" else 16) <= y < (8 if sites[rule.caller].family == "inference_title" else 24) and any(lo * 6 <= x < hi * 6 for lo, hi, _ in fields):
+                    if (0 if sites[rule.caller].family in ("inference_title", "result_title", "result_first") else 16) <= y < (8 if sites[rule.caller].family in ("inference_title", "result_title", "result_first") else 24) and any(lo * 6 <= x < hi * 6 for lo, hi, _ in fields):
                         continue
                     if pixel(stock, x, y) != pixel(chinese, x, y):
                         raise ValueError((path.name, rule, text, "outside field", x, y))
@@ -188,11 +205,13 @@ def verify_sample(path: Path, harness: Path, inference_only: bool = False) -> di
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--harness", type=Path, required=True)
-    parser.add_argument("--inference-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--inference-only", action="store_true")
+    mode.add_argument("--result-only", action="store_true")
     parser.add_argument("images", type=Path, nargs="+")
     args = parser.parse_args()
     with ThreadPoolExecutor(max_workers=4) as pool:
-        for row in pool.map(lambda path: verify_sample(path, args.harness.resolve(), args.inference_only), args.images):
+        for row in pool.map(lambda path: verify_sample(path, args.harness.resolve(), args.inference_only, args.result_only), args.images):
             print(json.dumps(row), flush=True)
 
 

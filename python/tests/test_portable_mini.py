@@ -39,6 +39,10 @@ from casiowin_zh.sh3_context import (
     INFERENCE_FIELDS,
     INFERENCE_FORM,
     INFERENCE_TITLE,
+    REGRESSION_FRAME,
+    REGRESSION_HEADERS,
+    RESULT_ONE_FRAME,
+    RESULT_TITLE,
     SETUP_FRAME,
     SETUP_TAIL,
     STAT_CALLS,
@@ -53,6 +57,7 @@ from casiowin_zh.sh3_context import (
     discover_inference_titles,
     discover_setup_sites,
     discover_stat_sites,
+    result_titles,
 )
 
 
@@ -201,12 +206,14 @@ class PortableMiniTest(unittest.TestCase):
         self.assertIn(len({row.rule.caller for row in errors}), (7, 8))
         self.assertEqual(combined["error_context_rules"], len(errors))
         stat_rules, stat_guards = bind_stat_context(rom, result.render.abi)
-        self.assertEqual((len(stat_rules), len(stat_guards)), (219, 33))
-        self.assertEqual(combined["stat_context_sites"], 33)
-        self.assertEqual(combined["stat_context_rules"], 219)
-        self.assertEqual(combined["bound_context_rules"], 548 + len(errors))
+        self.assertEqual((len(stat_rules), len(stat_guards)), (254, 48))
+        self.assertEqual(combined["stat_context_sites"], 48)
+        self.assertEqual(combined["stat_context_rules"], 254)
+        self.assertEqual(combined["bound_context_rules"], 583 + len(errors))
         stat = discover_stat_sites(rom, result.render.abi)
-        self.assertEqual({site.buffer for site in stat}, {0, 0x18, 0x3C, 0x44, 0x64, 0x98})
+        self.assertEqual(
+            {site.buffer for site in stat}, {0, 4, 0x18, 0x3C, 0x44, 0x50, 0x64, 0x68, 0x98}
+        )
         for site in stat:
             rows = [r for r in stat_rules if r.caller == site.caller]
             if site.family == "type":
@@ -250,6 +257,26 @@ class PortableMiniTest(unittest.TestCase):
         damaged = bytearray(rom)
         damaged[locate(rom, INFERENCE_FIELDS)] ^= 1
         with self.assertRaises(ValueError):
+            discover_stat_sites(bytes(damaged), result.render.abi)
+        outputs = result_titles(rom, result.render.abi)
+        self.assertEqual(len(outputs), 27)
+        self.assertEqual(len({t.site.caller for t in outputs}), 13)
+        self.assertEqual(len({t.pattern for t in outputs}), 15)
+        self.assertEqual(sum(t.code is None for t in outputs), 12)
+        self.assertEqual(sum(r.translation == "中位数" for r in stat_rules), 1)
+        self.assertEqual(sum(r.translation == "Y最大" for r in stat_rules), 1)
+        damaged = bytearray(rom)
+        damaged[literal_address(rom, locate(rom, RESULT_TITLE) + 0x20) + 3] ^= 2
+        with self.assertRaisesRegex(ValueError, "Unverified SH3 STAT result title helper"):
+            result_titles(bytes(damaged), result.render.abi)
+        damaged = bytearray(rom)
+        pos = locate(rom, REGRESSION_FRAME) + REGRESSION_HEADERS[0][0]
+        damaged[pos + 4 + 2 * rom[pos + 1] + 1] ^= 1
+        with self.assertRaisesRegex(ValueError, "Unverified SH3 regression title message"):
+            result_titles(bytes(damaged), result.render.abi)
+        damaged = bytearray(rom)
+        damaged[locate(rom, RESULT_ONE_FRAME) + 0x1B0 + 7] ^= 1
+        with self.assertRaisesRegex(ValueError, "Unverified SH3 STAT result row call"):
             discover_stat_sites(bytes(damaged), result.render.abi)
         self.assertEqual(combined["fixed_context_coordinate_rules"], 101)
         self.assertEqual(combined["grid_mini"], 19)

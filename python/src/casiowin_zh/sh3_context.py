@@ -874,7 +874,7 @@ def discover_error_rows(rom: bytes, abi: NativeABI) -> list[ErrorRow]:
 # pixels (and explicitly reviewed enumeration values) may be repainted.
 STAT_STACK_BASE = 1  # reserved encoding for the aligned SP+0 buffer
 STAT_INFERENCE_BUFFER = 0x98
-STAT_BUFFERS = (0x44, 0x18, 0x64, 0x3C, 0x3C, STAT_STACK_BASE, STAT_INFERENCE_BUFFER)
+STAT_BUFFERS = (0x44, 0x18, 0x64, 0x3C, 0x3C, STAT_STACK_BASE, STAT_INFERENCE_BUFFER, 4, 0x68, 0x50)
 STAT_FRAMES = (
     bytes.fromhex("6b532fa62f962f864f22da377f88d5376ef32f427e441f710dfe1f324a0b64e3e60ad334"),
     bytes.fromhex("d513d314430be400d214420be400d8136ef3dc13eb016ab37e18a0756db3ff60008000a0"),
@@ -1065,6 +1065,178 @@ def bind_inference_rules(rom: bytes, abi: NativeABI, locale: Path) -> dict[str, 
     return {"inference_title": title_rules, "inference_fields": fields}
 
 
+# STAT result viewer title, native row frames and first regression headers.
+RESULT_TITLE = bytes.fromhex(
+    "2fe6e501d30d2fd62fc62fb64f227fc82f42430b6453e604dc096ef360f2e506dd08e4057e0470f7e112301289674000"
+    "6103c705001d00230009"
+)
+RESULT_TITLE_BODY = bytes.fromhex(
+    "005800680070007800800088009000a000a800b000420032005000c400c400c400600098d330430b00096b03944c7b0d"
+    "a03a65e3d32c430b00096b039445a03365e3eb109442a02f65e36b53943fa02b65e36b53943ca02765e3eb039439a023"
+    "65e36b539436a01f65e3eb079433a01b65e3eb089430a01765e36b43942da01365e36b43942aa00f65e36b439427a00b"
+    "65e36b439424a00765e36b639421a00365e36b63941e65e34c0b000964034d0be515a0010009eb0060b37f384f266bf6"
+    "6cf66df6000b6ef6"
+)
+RESULT_ONE_FRAME = bytes.fromhex(
+    "2fe66253908d72ff2fd62fc62fb62fa62f96ea022f864f223f0c2f42d4426343733c61431f3b71401f2363531f1a6243"
+    "73fe72441f3261431f2771481f156343d83a6cf3dd3b6ef3d9396253732c72f31f3161431f296343713073341f1c75fb"
+    "1f347c341f567e6874381f48"
+)
+RESULT_TWO_FRAME = bytes.fromhex(
+    "75fb90972fd62fc62fb62fa6eb022f962f864f22e80fd9493f0c2f426cf3d4467c1c634373401f316243724461431f23"
+    "63437148734c1f151f341f566ef3dd4074501f427e5055f16552"
+)
+REGRESSION_FRAME = bytes.fromhex(
+    "2fc62fb62fa62f966a43de1d2f864f227fc82f52e5014e0b6453d91d60a3db1d68f3dc1a8809dd1c8d22780488198936"
+    "880e893c880f8942881a89488810894e880a8957880b8b01a080000988128b01a09d0009880c8b01a0ca000988118b01"
+    "a1070009880d8b01a12f0009a1990009"
+)
+RESULT_TYPES = (
+    (9, 227),
+    (10, 228),
+    (11, 229),
+    (12, 230),
+    (13, 231),
+    (14, 232),
+    (15, 233),
+    (16, 234),
+    (17, 235),
+    (18, 236),
+    (19, 226),
+    (20, 224),
+    (21, 225),
+    (25, 804),
+    (26, 805),
+)
+# Offsets from the original regression frame, with the exact native message ID.
+REGRESSION_HEADERS = (
+    (0x70, 227),
+    (0x9E, 804),
+    (0xAE, 232),
+    (0xBE, 233),
+    (0xCE, 805),
+    (0xDE, 234),
+    (0xF4, 228),
+    (0x14C, 229),
+    (0x18E, 236),
+    (0x1F0, 230),
+    (0x272, 235),
+    (0x2CA, 231),
+)
+
+
+@dataclass(frozen=True)
+class ResultTitle:
+    site: StatSite
+    message_id: int
+    pattern: bytes
+    code: int | None
+
+
+def result_titles(rom: bytes, abi: NativeABI) -> list[ResultTitle]:
+    """Verify the native scrolling title helper and each initial regression title."""
+    entry = locate(rom, RESULT_TITLE)
+    getter = discover_error_rows(rom, abi)[0].getter
+    grid = BASE + abi.grid + 0x12E
+    if (
+        rom[entry + 0x48 : entry + 0x48 + len(RESULT_TITLE_BODY)] != RESULT_TITLE_BODY
+        or read_literal(rom, entry + 4) != BASE + abi.grid - 0x34
+        or read_literal(rom, entry + 0x18) != getter
+        or read_literal(rom, entry + 0x20) != grid
+    ):
+        raise ValueError("Unverified SH3 STAT result title helper")
+    # The BRAF table leads to the original message ID loads. Read and check
+    # each halfword rather than assuming absolute offsets or IDs from a ROM name.
+    messages = english_table(discover_tables(rom), "message").entries
+    titles: list[ResultTitle] = []
+    for code, expected in RESULT_TYPES:
+        offset = entry + 0x48 + 2 * (code - 9)
+        branch = entry + 0x3A + int.from_bytes(rom[offset : offset + 2], "big")
+        loads = [pos for pos in range(branch, branch + 16, 2) if rom[pos] == 0x94]
+        if not loads:
+            raise ValueError("Missing SH3 STAT result message ID")
+        pos = loads[0]
+        literal = pos + 4 + 2 * rom[pos + 1]
+        mid = int.from_bytes(rom[literal : literal + 2], "big")
+        pattern = messages[mid] if mid < len(messages) else None
+        if mid != expected or pattern is None or not pattern.endswith(b"\0"):
+            raise ValueError("Unverified SH3 STAT result message")
+        site = StatSite(BASE + entry + 0xFA, BASE + entry, 4, 1, "result_title")
+        titles.append(ResultTitle(site, mid, pattern, code))
+    # The first result page draws its header before entering the shared scroll
+    # helper. The frame fixes R8=SP+4, R9=getter and R12=Grid wrapper.
+    frame = locate(rom, REGRESSION_FRAME)
+    if (
+        read_literal(rom, frame + 0xA) != BASE + abi.grid - 0x34
+        or read_literal(rom, frame + 0x1A) != getter
+        or read_literal(rom, frame + 0x22) != grid
+    ):
+        raise ValueError("Unverified SH3 regression title frame")
+    for delta, expected in REGRESSION_HEADERS:
+        pos = frame + delta
+        if rom[pos] != 0x94 or rom[pos + 2 : pos + 12] != bytes.fromhex("490b658364034c0be515"):
+            raise ValueError("Unverified SH3 regression title call")
+        literal = pos + 4 + 2 * rom[pos + 1]
+        mid = int.from_bytes(rom[literal : literal + 2], "big")
+        pattern = messages[mid] if mid < len(messages) else None
+        if mid != expected or pattern is None or not pattern.endswith(b"\0"):
+            raise ValueError("Unverified SH3 regression title message")
+        site = StatSite(BASE + pos + 12, BASE + pos, 4, 1, "result_first")
+        titles.append(ResultTitle(site, mid, pattern, None))
+    return titles
+
+
+def result_sites(rom: bytes, abi: NativeABI) -> list[StatSite]:
+    sites = {title.site.caller: title.site for title in result_titles(rom, abi)}
+    for frame, delta, literal, anchor, buffer, family in (
+        (RESULT_ONE_FRAME, 0x1B0, 0, "d31ee514430b64e355fc65524d0b64c3", 0x68, "result_one"),
+        (RESULT_TWO_FRAME, 0xD4, 2, "e514d221420b64e355f165524d0b64c3", 0x50, "result_two"),
+    ):
+        start = locate(rom, frame) + delta
+        expected = bytes.fromhex(anchor)
+        if (
+            rom[start : start + len(expected)] != expected
+            or read_literal(rom, start + literal) != BASE + abi.grid + 0x12E
+        ):
+            raise ValueError("Unverified SH3 STAT result row call")
+        site = StatSite(BASE + start + 8, BASE + start, buffer, 1, family, 20)
+        sites[site.caller] = site
+    return list(sites.values())
+
+
+def bind_result_rules(rom: bytes, abi: NativeABI, locale: Path) -> list[ContextRule]:
+    catalog = load_context(locale / "context.tsv")
+    reviewed = {rule.pattern: rule for rule in catalog if rule.caller == 0x80087574}
+    rules = []
+    for title in result_titles(rom, abi):
+        rule = reviewed.get(title.pattern)
+        if rule is None:
+            translation = {
+                b"Mode                 \0": "众数",
+                b"LogisticReg          \0": "逻辑回归",
+            }.get(title.pattern)
+            if translation is None:
+                raise ValueError("Missing reviewed SH3 result title")
+            rule = ContextRule(0, 0, 21, 0, 21, title.pattern, translation, 0, 0, "")
+        rules.append(replace(rule, caller=title.site.caller))
+    for site in result_sites(rom, abi):
+        if site.family == "result_one":
+            rules.extend(
+                replace(rule, caller=site.caller) for rule in catalog if rule.caller == 0x800866F2
+            )
+        elif site.family == "result_two":
+            for prefix, text in (
+                (b" minX=", "X最小"),
+                (b" maxX=", "X最大"),
+                (b" minY=", "Y最小"),
+                (b" maxY=", "Y最大"),
+            ):
+                rules.append(
+                    ContextRule(site.caller, 0, 20, 1, 5, prefix + b"\x02", text, 0, 0, "")
+                )
+    return rules
+
+
 def discover_stat_sites(rom: bytes, abi: NativeABI) -> list[StatSite]:
     """Verify original frame setup, row calls and native Grid destinations."""
     if abi.architecture != "sh3" or discover_abi(rom) != abi:
@@ -1084,7 +1256,7 @@ def discover_stat_sites(rom: bytes, abi: NativeABI) -> list[StatSite]:
         sites.append(
             StatSite(BASE + pos, BASE + pos - 8, STAT_BUFFERS[frame], 11 if reverse else 1, family)
         )
-    return [*sites, *inference_sites(rom, abi)]
+    return [*sites, *inference_sites(rom, abi), *result_sites(rom, abi)]
 
 
 def bind_stat_context(
@@ -1157,9 +1329,12 @@ def bind_stat_context(
     groups.update(bind_inference_rules(rom, abi, locale))
     rules: list[ContextRule] = []
     for site in sites:
+        if site.family.startswith("result_"):
+            continue
         if not groups[site.family]:
             raise ValueError("Missing reviewed SH3 STAT translations")
         rules.extend(replace(rule, caller=site.caller) for rule in groups[site.family])
+    rules.extend(bind_result_rules(rom, abi, locale))
     return rules, [ContextGuard(site.caller, site.buffer or STAT_STACK_BASE) for site in sites]
 
 

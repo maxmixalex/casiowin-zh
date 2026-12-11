@@ -30,6 +30,7 @@ def build_package(rom: bytes) -> dict[str, bytes]:
         "source_sha256": sha256(rom),
         "result_sha256": sha256(result.image),
         "legacy_context_rules": built.legacy_context_rules,
+        "compat_context_rules": built.compat_context_rules,
         "pixel_labels": built.pixel_labels,
         "ranges": [
             {"offset": offset, "before": before.hex(), "after": after.hex()}

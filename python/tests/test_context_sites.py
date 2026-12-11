@@ -2,10 +2,18 @@
 """Synthetic anchor binding and directory preservation regressions."""
 
 import unittest
+from dataclasses import replace
 
 from casiowin_zh.catalog import CONTEXT_GROUP, DATA, LOCALE, ContextRule, load_context
-from casiowin_zh.context_sites import ContextAnchor, bind_index, load_anchors, masked
-from casiowin_zh.portable_context import merge_legacy_rules, remap_directory
+from casiowin_zh.context_sites import (
+    ContextAnchor,
+    SharedAlias,
+    bind_index,
+    load_anchors,
+    load_shared_aliases,
+    masked,
+)
+from casiowin_zh.portable_context import merge_legacy_rules, merge_shared_aliases, remap_directory
 
 
 class ContextSiteTests(unittest.TestCase):
@@ -65,3 +73,58 @@ class ContextSiteTests(unittest.TestCase):
         self.assertEqual(rows, [rule(1), rule(5)])
         self.assertEqual(callers, {1: 10, 5: 13})
         self.assertEqual(count, 1)
+
+    def test_shared_alias_catalog(self) -> None:
+        aliases = load_shared_aliases()
+        source = load_context()
+        self.assertEqual(len(aliases), 28)
+        for alias in aliases:
+            with self.subTest(caller=hex(alias.anchor.caller)):
+                rows = [
+                    r
+                    for r in source
+                    if r.caller == alias.source and r.pattern.startswith(alias.prefix)
+                ]
+                self.assertTrue(rows)
+                self.assertTrue(
+                    all(
+                        not r.date_layout and not r.duration_layout and not r.numeric_unit_gap
+                        for r in rows
+                    )
+                )
+
+    def test_shared_alias_merges_without_duplicate_or_conflicting_rules(self) -> None:
+        first = ContextRule(1, 0, 21, 0, 4, b"Eq:\x02", "式:", 0, 0, "")
+        second = replace(first, pattern=b"Name\x00", translation="名称")
+        source = [first, second]
+        anchor = ContextAnchor(2, 0, bytes(16))
+        alias = SharedAlias(anchor, 1, b"Name")
+        selected = [replace(first, caller=3)]
+        rows, callers, count = merge_shared_aliases(
+            selected, {3: 0x80012340}, source, [alias], {2: 0x80012340}
+        )
+        self.assertEqual(rows, [*selected, replace(second, caller=3)])
+        self.assertEqual(callers, {3: 0x80012340})
+        self.assertEqual(count, 1)
+        self.assertEqual(
+            merge_shared_aliases(rows, callers, source, [alias], {2: 0x80012340}),
+            (rows, callers, 0),
+        )
+        self.assertEqual(
+            merge_shared_aliases(selected, {3: 0x80012340}, source, [alias], {}),
+            (selected, {3: 0x80012340}, 0),
+        )
+        with self.assertRaisesRegex(ValueError, "Conflicting shared alias translation"):
+            merge_shared_aliases(
+                [*selected, replace(second, caller=3, translation="命名")],
+                callers,
+                source,
+                [alias],
+                {2: 0x80012340},
+            )
+        new_rows, new_callers, added = merge_shared_aliases(
+            selected, callers, source, [alias], {2: 0x80012342}
+        )
+        self.assertEqual(added, 1)
+        self.assertEqual(new_callers[new_rows[-1].caller], 0x80012342)
+        self.assertEqual(new_rows[-1].translation, second.translation)

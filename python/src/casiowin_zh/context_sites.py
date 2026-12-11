@@ -143,3 +143,39 @@ def bind_index(
 
 def bind_context(rom: bytes, anchors: list[ContextAnchor]) -> dict[int, int]:
     return bind_index(index_windows(rom, {a.window for a in anchors}), anchors)
+
+
+@dataclass(frozen=True)
+class SharedAlias:
+    anchor: ContextAnchor
+    source: int
+    prefix: bytes
+
+
+def load_shared_aliases(
+    path: Path = DATA / "targets" / "context-compat-aliases.tsv",
+) -> list[SharedAlias]:
+    """Additional native call-site evidence referring to the shared vocabulary."""
+    result = []
+    seen = set()
+    for line in path.read_text(encoding="ascii").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        caller, source, kind, digest, prefix = line.split("\t")
+        anchor = ContextAnchor(int(caller, 16), int(kind), bytes.fromhex(digest))
+        source_id = int(source, 16)
+        if (
+            not BASE + OS_START <= anchor.caller < BASE + OS_END
+            or anchor.caller % 2
+            or not BASE + OS_START <= source_id < BASE + OS_END
+            or source_id % 2
+            or not 0 <= anchor.window < len(WINDOWS)
+            or len(anchor.digest) != 16
+            or anchor.caller in seen
+        ):
+            raise ValueError("Invalid or duplicate shared context alias")
+        seen.add(anchor.caller)
+        result.append(
+            SharedAlias(anchor, source_id, b"" if prefix == "-" else bytes.fromhex(prefix))
+        )
+    return result

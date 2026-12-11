@@ -29,7 +29,14 @@ from casiowin_zh.catalog import (
     load_glyphs,
     load_pixel_labels,
 )
-from casiowin_zh.context_sites import ContextAnchor, bind_index, index_windows, load_anchors
+from casiowin_zh.context_sites import (
+    ContextAnchor,
+    SharedAlias,
+    bind_index,
+    index_windows,
+    load_anchors,
+    load_shared_aliases,
+)
 from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_menu import build_menu_experiment, menu_candidate_base
 from casiowin_zh.portable_pixel import SITES as PIXEL_SITES
@@ -86,6 +93,7 @@ class ContextExperiment:
     program_rules: int = 0
     math_sites: int = 0
     math_rules: int = 0
+    compat_rules: int = 0
 
 
 def aligned(n: int) -> int:
@@ -137,6 +145,58 @@ def merge_legacy_rules(
     return [*selected, *rows], combined, len(rows)
 
 
+def merge_shared_aliases(
+    selected: list[ContextRule],
+    callers: dict[int, int],
+    source: list[ContextRule],
+    aliases: list[SharedAlias],
+    matches: dict[int, int],
+) -> tuple[list[ContextRule], dict[int, int], int]:
+    """Reuse exact source rules at independently matched native calls.
+
+    An alias may extend an already bound group (e.g. STAT and SSHT share
+    a renderer). Never replace an existing conflicting rule. Synthetic
+    keys live only in the compiler directory, not in native code.
+    """
+    rows = list(selected)
+    combined = dict(callers)
+    targets = {target: key for key, target in combined.items()}
+    if len(targets) != len(combined):
+        raise ValueError("Conflicting existing context callers")
+    existing = {(r.caller, r.x, r.bound, r.pattern): r for r in rows}
+    count = 0
+    for alias in aliases:
+        target = matches.get(alias.anchor.caller)
+        if target is None:
+            continue
+        candidates = [
+            r for r in source if r.caller == alias.source and r.pattern.startswith(alias.prefix)
+        ]
+        if not candidates or any(
+            r.date_layout or r.duration_layout or r.numeric_unit_gap for r in candidates
+        ):
+            raise ValueError("Unknown or special-layout shared alias source")
+        key = targets.get(target)
+        if key is None:
+            key = 0x90000000 + target - BASE
+            if key in combined:
+                raise ValueError("Conflicting shared alias directory key")
+            combined[key] = target
+            targets[target] = key
+        for candidate in candidates:
+            row = replace(candidate, caller=key)
+            identity = (key, row.x, row.bound, row.pattern)
+            old = existing.get(identity)
+            if old is not None:
+                if old != row:
+                    raise ValueError("Conflicting shared alias translation")
+                continue
+            rows.append(row)
+            existing[identity] = row
+            count += 1
+    return rows, combined, count
+
+
 def build_context_experiment(
     rom: bytes, locale: Path = LOCALE, *, anchors: list[ContextAnchor] | None = None
 ) -> ContextExperiment:
@@ -164,6 +224,7 @@ def build_context_experiment(
     program_rule_count = 0
     math_count = 0
     math_rule_count = 0
+    compat_count = 0
     pixel_rules: list[PixelLabel]
     groups = {rule.caller for rule in source}
     if fixed:
@@ -264,7 +325,13 @@ def build_context_experiment(
             if result.abi.legacy and anchors is None
             else []
         )
-        all_anchors = [*context_anchors, *pixel_anchors, *legacy_anchors]
+        aliases = load_shared_aliases() if anchors is None else []
+        all_anchors = [
+            *context_anchors,
+            *pixel_anchors,
+            *legacy_anchors,
+            *(a.anchor for a in aliases),
+        ]
         index = index_windows(rom, {a.window for a in all_anchors})
         callers = bind_index(index, [*context_anchors, *pixel_anchors])
         pixel_rules = select_pixel_labels(
@@ -278,6 +345,9 @@ def build_context_experiment(
             selected, callers, legacy_count = merge_legacy_rules(
                 selected, callers, legacy, legacy_callers
             )
+        selected, callers, compat_count = merge_shared_aliases(
+            selected, callers, source, aliases, bind_index(index, [a.anchor for a in aliases])
+        )
     if not selected:
         raise ValueError("No uniquely matched context rules")
     glyphs = load_glyphs(
@@ -406,7 +476,7 @@ def build_context_experiment(
     return ContextExperiment(
         render,
         len(matched),
-        0 if fixed else len(selected) - legacy_count,
+        0 if fixed else len(selected) - legacy_count - compat_count,
         len(groups),
         len(source),
         base,
@@ -434,4 +504,5 @@ def build_context_experiment(
         program_rule_count,
         math_count,
         math_rule_count,
+        compat_count,
     )

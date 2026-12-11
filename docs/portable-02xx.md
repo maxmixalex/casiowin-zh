@@ -214,3 +214,43 @@ The additional context reservation varies from 10,520 to 36,364 bytes in this
 matrix, on top of the 8 KiB message and 4 KiB menu reservations. These are
 virtual erased-span candidates, not a physical flash allocation safety audit.
 No new physical installer or release package is authorized by these tests.
+
+## Shared context compatibility aliases (2026-12-12)
+
+The portable SH4A context compiler now accepts independently matched local
+instruction-window aliases that refer to existing shared context rules. The
+28 new anchors cover the legacy GRAPH/TABLE/RECUR and PRGM titles/ranges,
+LINK options, MEMORY backup labels, STAT plot settings and spreadsheet
+sequence fields, plus the Mark Type renderer in later builds. Ambiguous
+anchors are not bound; identical rules are deduplicated, conflicts fail the
+build, and special-layout rules require their own port. No whole-OS digest
+allowlist or duplicated translation catalog is introduced.
+
+Two legacy 02.02 OS builds now bind 107 additional shared rules, on top of
+467 modern and 106 legacy rules (680 combined). The 02.03 archive binds two
+additional rules (1,504 combined); six other SH4A builds bind one additional
+rule. All 17 currently available independent OS samples build and reverse
+exactly; G1L/G1N hashes remain unchanged, as do the eight SH3 output images.
+The fixed production installer is not extended or admitted to new targets.
+
+Native replay on one 02.02 and one 02.03 initialized disposable archive
+covers 16 pages each in stock English, localized English, Chinese and
+restored English. Chinese page goldens match, including actual GRAPH,
+TABLE, RECUR, PRGM, MEMORY, LINK, STAT and SSHT dialogs. Only the two exact
+states of the blinking program-name alpha indicator are normalized. Neither
+replay changes flash or introduces a CPU exception/illegal instruction.
+The unmodified Emu98 CLI's permissive MMIO mode is required for these legacy
+SH4A peripherals; the test requires no new unknown MMIO addresses relative
+to stock and is not strict-MMIO qualification. Resources were staged using
+the original guest USB protocol, not a physical installer. Soft keys retain
+the stock G1N selection. The remaining 13 updater samples have not been
+rebuilt in this pass; the additional aliases in other SH4A builds have
+static composition evidence only.
+
+```sh
+PYTHONPATH=python/src python python/tests/portable_shared_alias_integration.py --emu98 /path/to/emu98-cli --staged /path/to/initialized-stock-with-language-resources.bin
+```
+
+Use only a disposable local ROM; the test fixture is the stock English
+02.02 or 02.03 archive initialized by the native OS and staged with both
+portable-build language files. No ROM or modified image is distributed.

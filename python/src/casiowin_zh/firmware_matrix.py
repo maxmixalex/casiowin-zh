@@ -172,6 +172,7 @@ def inspect_firmware(
                 "context_rules": ctx.mapped_rules,
                 "context_total": ctx.total_rules,
                 "legacy_context_rules": ctx.legacy_rules,
+                "compat_context_rules": ctx.compat_rules,
                 "fixed_context_sites": ctx.fixed_sites,
                 "fixed_context_coordinate_rules": ctx.fixed_rules,
                 "setup_context_sites": ctx.setup_sites,
@@ -195,6 +196,7 @@ def inspect_firmware(
                 "bound_context_rules": (
                     ctx.mapped_rules
                     + ctx.legacy_rules
+                    + ctx.compat_rules
                     + ctx.fixed_rules
                     + ctx.setup_rules
                     + ctx.econ_rules
@@ -250,6 +252,7 @@ def inspect_firmware(
                 "bound_context_rules": (
                     mini.shared_context_rules
                     + mini.legacy_context_rules
+                    + mini.compat_context_rules
                     + mini.fixed_context_rules
                     + mini.setup_context_rules
                     + mini.econ_context_rules
@@ -271,6 +274,7 @@ def inspect_firmware(
                 "legacy_documents": mini.legacy_documents,
                 "pixel_labels": mini.pixel_labels,
                 "legacy_context_rules": mini.legacy_context_rules,
+                "compat_context_rules": mini.compat_context_rules,
             }
         else:
             grid = build_grid_mini_experiment(data)
@@ -304,6 +308,7 @@ def inspect_firmware(
                 "bound_context_rules": (
                     grid.context.mapped_rules
                     + grid.context.legacy_rules
+                    + grid.context.compat_rules
                     + grid.context.fixed_rules
                     + grid.context.setup_rules
                     + grid.context.econ_rules
@@ -320,6 +325,7 @@ def inspect_firmware(
                 "integral_bound_sites": grid.bound_sites,
                 "pixel_labels": grid.context.pixel_labels,
                 "legacy_context_rules": grid.context.legacy_rules,
+                "compat_context_rules": grid.context.compat_rules,
             }
         if result.image[:OS_START] != data[:OS_START] or result.image[OS_END:] != data[OS_END:]:
             raise ValueError("Virtual build modified data outside OS")

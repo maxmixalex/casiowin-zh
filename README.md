@@ -148,7 +148,12 @@ CI also checks C++ formatting and runs clang-tidy on host C++ sources, and
 cross-compiles the Add-in with a pinned fxSDK image. Set `CASIOWIN_TEST_ROM` to run
 the additional local ROM reproduction tests. Run the [opt-in Emu98 downstream
 regression](docs/build.md#opt-in-emu98-downstream-regression) with your own ROM
-and separately built Emu98 CLI. A separate opt-in [NOR recovery and guest RAM test](docs/build.md#virtual-nor-recovery-and-ram-execution) verifies virtual transactions; it is not packaged in `ZHCHK.G1A`.
+and separately built Emu98 CLI. All machine, CPU and peripheral emulation is
+owned by the separate [Emu98 project](https://github.com/maxmixalex/emu98).
+Historical emulator research patches are frozen reproduction artifacts, not a
+maintained fork. New SH3 whole-machine checks use the external CLI; the small
+native renderer fixture remains a localization-specific unit test until the
+full-machine routes cover its assertions. See [SH3 downstream boot regression](docs/build.md#sh3-downstream-boot-regression). A separate opt-in [NOR recovery and guest RAM test](docs/build.md#virtual-nor-recovery-and-ram-execution) verifies virtual transactions; it is not packaged in `ZHCHK.G1A`.
 
 ## License
 

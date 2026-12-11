@@ -39,6 +39,19 @@ model. Language selection is seeded in fixture RAM, not exercised through
 native file import. Partial archive images receive a synthetic erased tail
 only in temporary files; no patched ROM is a deployment artifact.
 
+## Whole-machine downstream ownership (2026-12-11)
+
+Emu98 `b6c3c1b` boots SH7337 classic and Slim without a local emulator patch.
+On the original 02.00 archive prefixes, the full combined localization
+image (32 patch ranges each) also boots normally with English active.
+Four strict-MMIO cold boots and sixteen LCD checkpoint comparisons pass,
+including native RUN-MAT 2+3=5; all virtual flash copies remain unchanged.
+See [the opt-in downstream replay](build.md#sh3-downstream-boot-regression).
+SH7355 GII boot and native SH3 language import are not yet qualified.
+Continue to use the isolated CPU fixture below for exact Chinese glyph and
+negative-path assertions not yet reachable via real native resource import.
+Hardware-model fixes belong upstream in Emu98.
+
 ## Reproduction
 
     c++ -std=c++20 -O2 -I/path/to/emu98/include tools/sh3-native-render.cpp /path/to/emu98/core/cpu.cpp -o /tmp/sh3-render

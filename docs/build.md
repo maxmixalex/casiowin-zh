@@ -103,6 +103,39 @@ new emulator builds can require reviewed replay updates. ROM files, generated
 localization payloads and virtual flash images remain local, not public CI inputs.
 
 
+## SH3 downstream boot regression
+
+Emulator hardware and CPU behavior belong to Emu98, not CASIOWIN zh-CN.
+Do not develop new emulator forks or hardware workarounds in this repository.
+The historical `tools/emu98-*.patch` and staging adapter remain frozen for
+reproducibility of older evidence. The isolated SH3 renderer fixture is a
+localization test using Emu98's external CPU executor; keep it until equivalent
+native UI and negative-path coverage is available in the whole-machine CLI.
+
+With Emu98 commit `b6c3c1b549fcb65153f9912dac702290731bdde5` from
+`codex/desktop-workspace`, build the unmodified external CLI and run:
+
+```sh
+PYTHONPATH=python/src python python/tests/sh3_emu98_boot_integration.py \
+  --emu98 /path/to/emu98-cli --rom /path/to/classic-2.00.bin \
+  --model fx-sh3-boot-experimental
+PYTHONPATH=python/src python python/tests/sh3_emu98_boot_integration.py \
+  --emu98 /path/to/emu98-cli --rom /path/to/slim-2.00.bin \
+  --model fx-sh3-slim-experimental
+```
+
+Only supply locally obtained 0x250000-byte OS archive prefixes without user
+storage. The test pads erased storage on a disposable copy, checks the original
+OS checksum, composes the full portable localization patch and verifies its
+exact inverse. Native key replay compares four stock and ported English LCD
+checkpoints including MAIN MENU and RUN-MAT `2+3=5`. Both 02.00 samples pass:
+four cold boots, sixteen exact LCD comparisons, no illegal instructions,
+exceptions or unknown MMIO, and unchanged flash during each replay. These are
+English fallback/boot checks, not native Chinese language selection. SH7355
+GII still has an upstream USB initialization blocker; SH3 native language
+resource import and physical installation remain unqualified. A failing
+emulator hardware test must be investigated upstream rather than bypassed.
+
 ## Virtual NOR recovery and RAM execution
 
 The `backup` command creates a private recovery archive containing both full

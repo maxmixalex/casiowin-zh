@@ -101,7 +101,7 @@ ctest --test-dir build -C Release --output-on-failure
 CI 还包含 C++ 格式检查、主机端 clang-tidy 以及固定版本 fxSDK 交叉编译。
 设置 `CASIOWIN_TEST_ROM` 可运行额外的本地逐字节资源复现测试。
 整机仿真由独立的 Emu98 项目负责。使用自己的 ROM 与独立编译的 Emu98 CLI，
-运行[整机下游回归测试](docs/build.md#opt-in-emu98-downstream-regression)。
+运行[整机下游回归测试](docs/build.md#opt-in-emu98-downstream-regression)。CPU、硬件外设及整机兼容问题由 [Emu98](https://github.com/maxmixalex/emu98) 统一维护；本仓库内历史仿真研究补丁仅用于复现旧证据，不再维护仿真器分支。SH3 整机回归使用外部 CLI；原生绘制夹具暂保留，用于整机尚未覆盖的汉化函数级断言。参见 [SH3 整机引导回归](docs/build.md#sh3-downstream-boot-regression)。
 独立的[虚拟 NOR 恢复与 RAM 执行测试](docs/build.md#virtual-nor-recovery-and-ram-execution)不链接到 `ZHCHK.G1A`。
 
 ## 许可

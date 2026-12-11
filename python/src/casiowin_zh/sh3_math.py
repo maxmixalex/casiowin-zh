@@ -9,11 +9,11 @@ Only the reviewed title/label fields are repainted, never formula/number cells.
 from dataclasses import replace
 from pathlib import Path
 
-from casiowin_zh.catalog import LOCALE, ContextRule, load_context
+from casiowin_zh.catalog import LOCALE, ContextRule, load_context, load_menus
 from casiowin_zh.portable_renderer import NativeABI, locate, read_literal
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
-from casiowin_zh.sh3_context import ContextGuard, discover_error_rows
+from casiowin_zh.sh3_context import SHEET_ROW_SOURCE, ContextGuard, discover_error_rows
 from casiowin_zh.sh3_finance import check_word
 from casiowin_zh.sh3_link import LINK_APPEND, validate_rows
 
@@ -128,6 +128,49 @@ SHEET_SEQUENCE_PREFIXES = (
     b" End    :",
     b" Incre  :",
     b"1st Cell:",
+)
+
+
+# The original Fill/Store/Recall editor shares a title and two data rows.
+# Verify the two compiler layouts, their original literal destinations and
+# stack-relative buffers; the middle normal row reuses both buffer origins.
+SHEET_TRANSFER = bytes.fromhex(
+    "eb02dd261f63d8249a413afce5014d0b6453953d35fc54f2d322430b54416403480be515"
+)
+SHEET_TRANSFER_LATE = bytes.fromhex(
+    "eb02dd251f63d8239a2f3afce5014d0b6453952b35fc54f2d321430b54416403480be515"
+)
+SHEET_TRANSFER_ROWS = bytes.fromhex(
+    "50f588018b2060c388018b0de5024d0be401d31ee515430b64a3e5034d0be401e5159426a02034fc"
+    "e5024d0be401e515480b64a3e5034d0be401941ae515d313430b34fca033000960c388018b21e5024d0be401"
+    "e515940cd20d420b34fce5034d0be401e51564a3480b0009a01f0009"
+)
+SHEET_TRANSFER_ROWS_LATE = bytes.fromhex(
+    "50f588018b3460c388018b21e5024d0be401e515d30d430b64a3e5034d0be4019403e515a03434fc"
+)
+SHEET_TRANSFER_TAIL = bytes.fromhex("e5024d0be401e515946d480b34fce5034d0be401d235e515420b64a3")
+SHEET_TRANSFER_TAIL_LATE = bytes.fromhex(
+    "e5024d0be401e515480b64a3e5034d0be401e5159466d334430b34fca022000960c388018b10e5024d0be401"
+    "945ae515d22d420b34fce5034d0be401e51564a3480b0009a00e0009e5024d0be401e5159448480b34fc"
+    "e5034d0be401d222e515420b64a3"
+)
+SHEET_TRANSFER_FIELDS = (
+    b"Cell      :",
+    b"Cell Range:",
+    b"1st Cell  :",
+    b"Var Name  :",
+    b"List[1~26]:",
+    b"File[1~6] :",
+    b"Mat Name  :",
+)
+SHEET_TRANSFER_TITLES = (
+    b"Store In Variable Mem\0",
+    b"Store In List Memory \0",
+    b"Store In File Memory \0",
+    b"Store In Mat Memory  \0",
+    b"Recall From List Mem \0",
+    b"Recall From File Mem \0",
+    b"Recall From Mat Mem  \0",
 )
 
 
@@ -364,6 +407,126 @@ def bind_math_context(
     for call, shared in ((selected, 0x801B86E6), (normal, 0x801B86F2)):
         for label in SHEET_SEQUENCE_PREFIXES:
             use(call, 0x140, shared, label + b"\x02")
+
+    # Bind the original shared Fill/Store/Recall frame, not the file or
+    # calculator model identity. R10 is SP+0x1e4; the second source is
+    # SP+0x1b0. Store and recall exchange which row owns each buffer.
+    late = rom.count(SHEET_TRANSFER) != 1
+    head = SHEET_TRANSFER_LATE if late else SHEET_TRANSFER
+    base = locate(rom, head)
+    targets(base, ((2, locate_grid), (6, grid), (0x18, getter)))
+    check_word(rom, base + 8, 0x1E4)
+    check_word(rom, base + 0x12, 0x24C)
+    transfer_title = base + len(head)
+    row_frame, tail = (
+        (SHEET_TRANSFER_ROWS_LATE, SHEET_TRANSFER_TAIL_LATE)
+        if late
+        else (SHEET_TRANSFER_ROWS, SHEET_TRANSFER_TAIL)
+    )
+    row, rest = (0x152, 0x1A2) if late else (0x12C, 0x1BE)
+    if (
+        rom[transfer_title + row : transfer_title + row + len(row_frame)] != row_frame
+        or rom[transfer_title + rest : transfer_title + rest + len(tail)] != tail
+    ):
+        raise ValueError("Unverified SH3 spreadsheet transfer row frame")
+    if late:
+        targets(
+            transfer_title,
+            (
+                (0x166, grid + 0x10),
+                (0x1B8, grid + 0x10),
+                (0x1D2, grid + 0x10),
+                (0x1FE, grid + 0x10),
+            ),
+        )
+        offsets = (0x16C, 0x1AE, 0x1BE, 0x1D8, 0x1E6, 0x1F8, 0x206)
+        words = (0x172, 0x1B6, 0x1CE, 0x1F2)
+    else:
+        targets(
+            transfer_title,
+            (
+                (0x13E, grid + 0x10),
+                (0x16A, grid + 0x10),
+                (0x184, grid + 0x10),
+                (0x1D2, grid + 0x10),
+            ),
+        )
+        offsets = (0x146, 0x160, 0x170, 0x18A, 0x198, 0x1CC, 0x1DA)
+        words = (0x14E, 0x166, 0x182, 0x1C6)
+    for offset in words:
+        check_word(rom, transfer_title + offset, 0x1B0)
+    fields = (*SHEET_TRANSFER_FIELDS, *((b"Vct Name  :",) if late else ()), b" Formula  :")
+    locate(rom, b"".join(label + b"\0" for label in fields))
+    for mid, pattern in enumerate(SHEET_TRANSFER_TITLES, 0x27A):
+        if messages[mid] != pattern:
+            raise ValueError("Unverified SH3 spreadsheet transfer title")
+        use(transfer_title, 0x24C, 0x801B9AC6, pattern)
+
+    # The shared soft-key vocabulary also supplies the Fill title; its
+    # original full message is distinct from the existing SH4A call rules.
+    menus = load_menus(locale / "menus.tsv")
+    fill = next(m.translation for m in menus if m.index == 207 and m.source == "Fill")
+    formula = next(
+        r.translation for r in catalog if r.caller == 0x8016AB2A and r.pattern == b"Formula\0"
+    )
+
+    def bind_label(
+        caller: int, buffer: int, start: int, end: int, pattern: bytes, translation: str
+    ) -> None:
+        caller += BASE
+        rules.append(ContextRule(caller, 0, 21, start, end, pattern, translation, 0, 0, ""))
+        guards[caller] = ContextGuard(caller, buffer)
+
+    if messages[0x278] != b"Fill                 \0":
+        raise ValueError("Unverified SH3 Fill title")
+    bind_label(transfer_title, 0x24C, 0, 21, messages[0x278], fill)
+    if late:
+        if (
+            messages[0x38D] != b"Recall From Vct Mem  \0"
+            or messages[0x38B] != b"Store In Vct Memory  \0"
+        ):
+            raise ValueError("Unverified SH3 vector transfer title")
+        use(transfer_title, 0x24C, 0x801B9AC6, messages[0x38D])
+        # Later SH3 has a vector store title absent from the older SH4A
+        # context rows. Compose the existing Store In and Vct vocabulary.
+        store = next(
+            r.translation
+            for r in catalog
+            if r.caller == 0x8014007E and r.pattern == b"\xf9\xc9\xf9\xc9Store In         \0"
+        )
+        vector = next(m.translation for m in menus if m.index == 1113 and m.source == "Vct")
+        bind_label(transfer_title, 0x24C, 0, 21, messages[0x38B], store + vector)
+
+    (
+        store_first,
+        store_first_normal,
+        store_second,
+        recall_first,
+        common_normal,
+        recall_first_normal,
+        recall_second,
+    ) = offsets
+    for call, shared in ((store_first, 0x801B9BE4), (store_first_normal, 0x801B9C74)):
+        for field in fields[:2]:
+            use(transfer_title + call, 0x1E4, shared, field + b"\x02")
+    for call, buffer, shared in (
+        (store_second, 0x1B0, 0x801B9BF2),
+        (common_normal, SHEET_ROW_SOURCE, 0x801B9C84),
+    ):
+        for field in fields[3:7]:
+            use(transfer_title + call, buffer, shared, field + b"\x02")
+        if late:
+            use(transfer_title + call, buffer, 0x801B9C9E, b"Vct Name  :\x02")
+    for call, shared in ((recall_first, 0x801B9C9E), (recall_first_normal, 0x801B9CBC)):
+        for field in fields[4:-1]:
+            use(transfer_title + call, 0x1B0, shared, field + b"\x02")
+        bind_label(transfer_title + call, 0x1B0, 1, 10, b" Formula  :\x02", formula)
+    for call, buffer, shared in (
+        (recall_second, 0x1E4, 0x801B9CAC),
+        (common_normal, SHEET_ROW_SOURCE, 0x801B9CCC),
+    ):
+        use(transfer_title + call, buffer, shared, b"1st Cell  :\x02")
+        use(transfer_title + call, buffer, 0x801B9BE4, b"Cell Range:\x02")
 
     validate_rows(rules, locale)
     return rules, list(guards.values())

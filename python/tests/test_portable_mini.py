@@ -93,6 +93,8 @@ from casiowin_zh.sh3_math import (
     SHEET_NAME,
     SHEET_SEQUENCE,
     SHEET_SEQUENCE_LATE,
+    SHEET_TRANSFER,
+    SHEET_TRANSFER_LATE,
     TABLE_TITLE,
     VIEW_ROW_FRAME,
     VIEW_TITLE,
@@ -257,11 +259,12 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["finance_context_rules"], 94)
         self.assertEqual(combined["program_context_sites"], 10)
         self.assertEqual(combined["program_context_rules"], 10)
-        self.assertEqual(combined["math_context_sites"], 28)
-        self.assertEqual(combined["math_context_rules"], 53)
-        self.assertEqual(combined["bound_context_rules"], 814 + len(errors))
+        transfer_rules = 38 if rom.count(SHEET_TRANSFER_LATE) == 1 else 32
+        self.assertEqual(combined["math_context_sites"], 36)
+        self.assertEqual(combined["math_context_rules"], 53 + transfer_rules)
+        self.assertEqual(combined["bound_context_rules"], 814 + len(errors) + transfer_rules)
         math_rules, math_guards = bind_math_context(rom, result.render.abi)
-        self.assertEqual((len(math_rules), len(math_guards)), (53, 28))
+        self.assertEqual((len(math_rules), len(math_guards)), (53 + transfer_rules, 36))
         abi = result.render.abi
         finance_rules, finance_guards = bind_finance_context(rom, abi)
         self.assertEqual((len(finance_rules), len(finance_guards)), (94, 34))
@@ -302,6 +305,11 @@ class PortableMiniTest(unittest.TestCase):
             (bind_math_context, RECUR_SETTINGS, 6),
             (bind_math_context, SHEET_NAME, 0xC),
             (bind_math_context, SHEET_LIST, 0xC),
+            (
+                bind_math_context,
+                SHEET_TRANSFER if rom.count(SHEET_TRANSFER) == 1 else SHEET_TRANSFER_LATE,
+                0x18,
+            ),
             (
                 bind_math_context,
                 SHEET_SEQUENCE if rom.count(SHEET_SEQUENCE) == 1 else SHEET_SEQUENCE_LATE,

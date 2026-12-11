@@ -12,18 +12,21 @@ from casiowin_zh.build import ROM_SIZE
 from casiowin_zh.catalog import LOCALE, load_glyphs, text_width
 from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_mini import build_mini_experiment
+from casiowin_zh.portable_renderer import locate
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
 from casiowin_zh.sh3_context import (
     MEMORY_HEADER_OFFSETS,
     MEMORY_HEADER_SOURCE,
+    SHEET_ROW_OFFSETS,
+    SHEET_ROW_SOURCE,
     SHEET_STAT_PREFIXES,
     STAT_STACK_BASE,
     bind_stat_context,
 )
 from casiowin_zh.sh3_finance import bind_finance_context
 from casiowin_zh.sh3_link import bind_link_context, bind_memory_context
-from casiowin_zh.sh3_math import bind_math_context
+from casiowin_zh.sh3_math import SHEET_TRANSFER, SHEET_TRANSFER_LATE, bind_math_context
 from casiowin_zh.sh3_program import bind_program_context
 
 
@@ -31,7 +34,9 @@ def pixel(frame: bytes, x: int, y: int) -> bool:
     return bool(frame[y * 16 + x // 8] & (128 >> (x % 8)))
 
 
-def verify(path: Path, harness: Path, math_only: bool = False) -> dict[str, object]:
+def verify(
+    path: Path, harness: Path, math_only: bool = False, transfer_only: bool = False
+) -> dict[str, object]:
     raw = path.read_bytes()
     rom = raw.ljust(ROM_SIZE, b"\xff")
     result = build_mini_experiment(rom).render
@@ -50,6 +55,14 @@ def verify(path: Path, harness: Path, math_only: bool = False) -> dict[str, obje
     math_guards += [g for g in stat_guards if g.caller in sheet_callers]
     rules = math if math_only else link + memory + finance + program
     selected_guards = math_guards if math_only else lg + mg + fg + pg
+    if transfer_only:
+        frame = SHEET_TRANSFER if rom.count(SHEET_TRANSFER) == 1 else SHEET_TRANSFER_LATE
+        title = BASE + locate(rom, frame) + len(frame)
+        rules = [r for r in rules if title <= r.caller <= title + 0x206]
+        callers = {r.caller for r in rules}
+        if len(callers) != 8 or len(rules) not in (32, 38):
+            raise ValueError("Missing spreadsheet transfer sites")
+        selected_guards = [g for g in selected_guards if g.caller in callers]
     guards = {g.caller: 0 if g.source == STAT_STACK_BASE else g.source for g in selected_guards}
     table = english_table(discover_tables(rom), "message")
     glyphs = load_glyphs(supplement=LOCALE / "glyphs-sh3.json")
@@ -81,9 +94,13 @@ def verify(path: Path, harness: Path, math_only: bool = False) -> dict[str, obje
                 suffixes = (b"Y=\0", b"r=\0", b"Param\0")
             elif r.pattern.startswith(b"Table Setting"):
                 suffixes = (b"n\0", b"n+1\0", b"n+2\0")
-            elif b"Cell:" in r.pattern:
+            elif b"Cell:" in r.pattern or r.pattern.startswith(
+                (b"Cell      :", b"Cell Range:", b"1st Cell  :")
+            ):
                 suffixes = (b"A1:A5\0", b"B1:B3\0", b"C12\0")
-            elif r.pattern.startswith((b" Expr", b" Var")):
+            elif r.pattern.startswith(
+                (b" Expr", b" Var", b" Formula", b"Var Name", b"Mat Name", b"Vct Name")
+            ):
                 suffixes = (b"X\0", b"X+2\0", b"A\0")
             else:
                 suffixes = (b"1         \0", b"\x872.5      \0", b"0.125     \0")
@@ -118,6 +135,8 @@ def verify(path: Path, harness: Path, math_only: bool = False) -> dict[str, obje
             buffer = guards[caller]
             if buffer == MEMORY_HEADER_SOURCE:
                 buffer = MEMORY_HEADER_OFFSETS[int(s.startswith(b"Storage Mem["))]
+            if buffer == SHEET_ROW_SOURCE:
+                buffer = SHEET_ROW_OFFSETS[int(s.startswith((b"1st Cell  :", b"Cell Range:")))]
             cmd = [
                 str(harness),
                 kind,
@@ -173,6 +192,15 @@ def verify(path: Path, harness: Path, math_only: bool = False) -> dict[str, obje
                         b"2Var XCell:",
                         b"2Var YCell:",
                         b"2Var Freq :",
+                        b"Cell      :",
+                        b"Cell Range:",
+                        b"1st Cell  :",
+                        b"Var Name  :",
+                        b"List[1~26]:",
+                        b"File[1~6] :",
+                        b"Mat Name  :",
+                        b"Vct Name  :",
+                        b" Formula  :",
                     )
                 )
             )
@@ -268,8 +296,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--harness", type=Path, required=True)
     parser.add_argument("--math-only", action="store_true")
+    parser.add_argument("--sheet-transfer-only", action="store_true")
     parser.add_argument("rom", type=Path, nargs="+")
     args = parser.parse_args()
     with ThreadPoolExecutor(max_workers=4) as pool:
-        for row in pool.map(lambda p: verify(p, args.harness.resolve(), args.math_only), args.rom):
+        for row in pool.map(
+            lambda p: verify(
+                p,
+                args.harness.resolve(),
+                args.math_only or args.sheet_transfer_only,
+                args.sheet_transfer_only,
+            ),
+            args.rom,
+        ):
             print(json.dumps(row), flush=True)

@@ -13,6 +13,7 @@ from casiowin_zh.sh3_context import (
     MEMORY_HEADER_SOURCE,
     SETUP_LEFT,
     SETUP_RIGHT,
+    SHEET_ROW_SOURCE,
     STAT_BUFFERS,
     ContextGuard,
     FixedSite,
@@ -158,5 +159,16 @@ class Sh3ContextTest(unittest.TestCase):
             struct.pack(">3I", caller, MEMORY_HEADER_SOURCE, 0) + bytes(12),
         )
         for invalid in ([guard, guard], [ContextGuard(caller, MEMORY_HEADER_SOURCE, value=1)]):
+            with self.assertRaisesRegex(ValueError, "Invalid unconditional"):
+                compile_context_guards(invalid)
+
+    def test_sheet_normal_row_guard(self) -> None:
+        caller = BASE + 0x11000
+        guard = ContextGuard(caller, SHEET_ROW_SOURCE)
+        self.assertEqual(
+            compile_context_guards([guard]),
+            struct.pack(">3I", caller, SHEET_ROW_SOURCE, 0) + bytes(12),
+        )
+        for invalid in ([guard, guard], [ContextGuard(caller, SHEET_ROW_SOURCE, value=1)]):
             with self.assertRaisesRegex(ValueError, "Invalid unconditional"):
                 compile_context_guards(invalid)

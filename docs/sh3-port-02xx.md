@@ -798,3 +798,37 @@ SSHT operations (fill, store/recall, graph configuration, deletion, etc.)
 remain separate qualification work. No Emu98 or hardware installer change.
 
     PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_sheet_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental
+
+### Native spreadsheet formula fill and memory transfers
+
+The shared native SSHT Fill/Store/Recall frame now binds 32 additional
+rules on early SH3 and 38 on the later compiler layout, at eight new call
+sites. The math binder has 85 or 91 rules at 36 sites; total SH3 bindings
+are 902 or 911. The binder verifies instruction frames, original Grid,
+Locate and message getter targets, literal stack offsets, message IDs and
+field strings. The common normal-row renderer alternates between the two
+verified sources at SP+0x1b0 and SP+0x1e4, according to transfer direction.
+Only this particular guard admits both sources. All translations reuse
+existing shared vocabulary, including the Fill soft key, Formula label
+and the composed Store In Vector title. No locale or resource changes.
+
+The opt-in integration runs original formula fill 2+3 in A1, stores A1 to
+variable A and List 1, recalls List 1 into A2, and independently reads A
+in RUN-MAT. The five result frames match reviewed stock goldens. File and
+matrix forms are visited but their data transfers are not executed. VCT
+forms are visited when the original menu exposes them (02.04); the 02.08
+archive has the later frame but no visible VCT entry. No feature is forced
+on. Across eight archives, 172 LCD checkpoints, 973,888 outside-label pixel
+comparisons, English fallback, storage equality and boot/OS preservation
+pass. The combined transfer-specific native fixture passes 1,268 positive
+and 2,600 rejection cases, with 9,004 CPU executions. All 17 available
+independent firmware samples compose and invert exactly; G1L/G1N are
+unchanged, as are all nine same-input SH4A images. Slim G1L stays at
+65,130 bytes. The 13 other extracted updater samples were not rebuilt.
+
+    PYTHONPATH=python/src python tools/sh3-app-context-integration.py --sheet-transfer-only --harness /tmp/sh3-render local.bin
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_sheet_transfer_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental
+
+Cell jumping, actual list-file/matrix/vector transfers and graph analysis
+remain to be qualified. No physical installation, emulator source changes
+or expansion of hardware installer admission.

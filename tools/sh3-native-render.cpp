@@ -211,7 +211,7 @@ int main(int argc, char** argv) {
             }
         } else if (stat) {
             if (argc != 14 || (n(13) != 0 && n(13) != 4 && n(13) != 0x10 && n(13) != 0x68 && n(13) != 0x50 && n(13) != 0x98 && n(13) != 0x18 && n(13) != 0x44 && n(13) != 0x64 && n(13) != 0x3c &&
-                                !(stat_direct && n(13) <= 0x218 && (n(13) & 3) == 0)))
+                                !(stat_direct && n(13) <= 0x24c && (n(13) & 3) == 0)))
                 throw Fault("invalid STAT fixture buffer offset");
             interval_buffer = stack + n(13) + ((kind == "context-stat-wrong-buffer" || kind == "context-stat-direct-wrong-buffer") ? 4 : 0);
             unsigned len = 0;

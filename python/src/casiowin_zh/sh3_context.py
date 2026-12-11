@@ -1373,6 +1373,8 @@ def bind_stat_context(
 
 MEMORY_HEADER_SOURCE = 2  # the shared native header function has two audited stack layouts
 MEMORY_HEADER_OFFSETS = (0x48, 0x64)
+SHEET_ROW_SOURCE = 0x7F  # shared SSHT normal row: two audited buffer origins
+SHEET_ROW_OFFSETS = (0x1B0, 0x1E4)
 APP_BUFFERS = (8, 0xC, 0x20, 0x24, 0x74, 0x8C, 0xB8, 0xDC)
 MATH_BUFFERS = (
     0x14,
@@ -1389,6 +1391,8 @@ MATH_BUFFERS = (
     0x140,
     0x1EC,
     0x218,
+    0x24C,
+    *SHEET_ROW_OFFSETS,
 )
 
 FINANCE_BUFFERS = (
@@ -1431,6 +1435,7 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
                 ERROR_BUFFER,
                 0x10,
                 MEMORY_HEADER_SOURCE,
+                SHEET_ROW_SOURCE,
                 *STAT_BUFFERS,
                 *FINANCE_BUFFERS,
                 *APP_BUFFERS,
@@ -1482,6 +1487,8 @@ def pointer_guard(base: int, table: int, context: int, fallback: int) -> bytes:
     a.branch("bt", "rom_sources")
     a.op(0x8800 | MEMORY_HEADER_SOURCE)
     a.branch("bt", "memory_header")
+    a.op(0x8800 | SHEET_ROW_SOURCE)
+    a.branch("bt", "sheet_row")
     # The aligned SP+0 buffer needs a nonzero representation: zero otherwise
     # denotes a list of exact ROM pointers. Offset 1 is reserved for SP itself.
     a.op(0x8801)
@@ -1552,6 +1559,18 @@ def pointer_guard(base: int, table: int, context: int, fallback: int) -> bytes:
     a.op(0x3050)
     a.branch("bt", "match")
     a.op(0x7000 | (MEMORY_HEADER_OFFSETS[1] - MEMORY_HEADER_OFFSETS[0]))
+    a.op(0x3050)
+    a.branch("bt", "match")
+    a.branch("bra", "fallback")
+    a.op(9)
+    a.label("sheet_row")
+    # Only the audited shared spreadsheet normal-row call admits either
+    # frame-relative buffer. The caller and exact row pattern still match.
+    a.lit(0, SHEET_ROW_OFFSETS[0])
+    a.op(0x30FC)
+    a.op(0x3050)
+    a.branch("bt", "match")
+    a.op(0x7000 | (SHEET_ROW_OFFSETS[1] - SHEET_ROW_OFFSETS[0]))
     a.op(0x3050)
     a.branch("bt", "match")
     a.branch("bra", "fallback")

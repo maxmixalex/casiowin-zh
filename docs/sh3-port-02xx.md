@@ -484,3 +484,44 @@ exact inverse pass. This is not a complete Chinese-language STAT workflow
 or statistical-calculation correctness test. SH4A code paths are unchanged.
 
     PYTHONPATH=python/src python tools/sh3-stat-integration.py --result-only --harness /tmp/sh3-render local.bin
+
+## Native LINK and MEMORY context (2026-12-11)
+
+The SH3 port now binds 37 LINK rules at three call sites and 20 MEMORY rules
+at seven call sites. The LINK frame uses its original stack row buffer, message
+IDs and native enumeration suffixes, translating cable type, wakeup, capture,
+transfer selection, progress and completion/termination dialog fields. Its
+completion panel uses a separately verified SP+0x10 buffer. MEMORY uses the
+original message getter at six individually verified root menu calls. The
+shared free-capacity formatter is checked across its native numeric branches,
+message literals and display targets. Its seven numeric/space cells are never
+repainted, and exact byte/KByte suffixes are translated. User filenames, sizes,
+button prefixes, and native path strings are not rewritten. No additional
+G1L/G1N resource bytes are required.
+
+All eight known archive samples pass 568 positive and 1,216 negative native
+Grid fixture cases (4,136 CPU executions), including wrong caller, wrong stack
+buffer, unknown string, and alternate numeric-width/value tests. Glyph pixels,
+all outside-field pixels, native cursor, return value, callee-saved registers
+and source buffer are checked. These are renderer fixtures, not a simulation
+of physical file transfers or capacity allocation. Total SH3 context rules are
+now 696–699.
+
+The opt-in Emu98 CLI test repeats the actual native language installation and
+selection, then traverses 19 LINK/MEMORY checkpoints for each of the eight
+archives. Native English, patched English and restored English frames match
+exactly at every checkpoint. Chinese frames are checked against the 17 common
+reviewed frame hashes; the MEMORY root/storage pages allow model-dependent SD
+options and capacity. List data and seven capacity cells remain unchanged,
+and complete virtual flash contents are preserved. This is navigation and
+cancellation coverage, not a completed transfer, backup, optimization, or SD
+write test. The dynamic storage-directory heading, empty-list/loading prompts,
+and other app-specific dialogs remain for further localization.
+
+All 30 unique virtual compositions (8 SH3, 22 SH4A) reverse byte-for-byte;
+G1L/G1N hashes are unchanged for all 30. The 22 SH4A composed image hashes are
+also unchanged. Slim G1L remains 65,130 bytes. No changes to Emu98, original
+language token tables, installer admission, or physical hardware.
+
+    PYTHONPATH=python/src python tools/sh3-app-context-integration.py --harness /tmp/sh3-render local.bin
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_apps_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental

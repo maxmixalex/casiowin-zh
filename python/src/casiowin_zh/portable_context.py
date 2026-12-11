@@ -48,6 +48,7 @@ from casiowin_zh.sh3_context import (
     discover_error_rows,
     pointer_guard,
 )
+from casiowin_zh.sh3_link import bind_link_context, bind_memory_context
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,10 @@ class ContextExperiment:
     error_rules: int = 0
     stat_sites: int = 0
     stat_rules: int = 0
+    link_sites: int = 0
+    link_rules: int = 0
+    memory_sites: int = 0
+    memory_rules: int = 0
 
 
 def aligned(n: int) -> int:
@@ -140,6 +145,10 @@ def build_context_experiment(
     error_rule_count = 0
     stat_count = 0
     stat_rule_count = 0
+    link_count = 0
+    link_rule_count = 0
+    memory_count = 0
+    memory_rule_count = 0
     pixel_rules: list[PixelLabel]
     groups = {rule.caller for rule in source}
     if fixed:
@@ -184,6 +193,24 @@ def build_context_experiment(
         selected.extend(stat_rules)
         callers.update({caller: caller for caller in stat_callers})
         guards.extend(stat_guards)
+        link_rules, link_guards = bind_link_context(rom, result.abi, locale)
+        link_callers = {rule.caller for rule in link_rules}
+        if set(callers) & link_callers:
+            raise ValueError("Overlapping SH3 LINK call sites")
+        link_count = len(link_callers)
+        link_rule_count = len(link_rules)
+        selected.extend(link_rules)
+        callers.update({caller: caller for caller in link_callers})
+        guards.extend(link_guards)
+        memory_rules, memory_guards = bind_memory_context(rom, result.abi, locale)
+        memory_callers = {rule.caller for rule in memory_rules}
+        if set(callers) & memory_callers:
+            raise ValueError("Overlapping SH3 MEMORY call sites")
+        memory_count = len(memory_callers)
+        memory_rule_count = len(memory_rules)
+        selected.extend(memory_rules)
+        callers.update({caller: caller for caller in memory_callers})
+        guards.extend(memory_guards)
         fixed_table = compile_context_guards(guards)
         pixel_rules = []
         legacy_count = 0
@@ -355,4 +382,8 @@ def build_context_experiment(
         error_rule_count,
         stat_count,
         stat_rule_count,
+        link_count,
+        link_rule_count,
+        memory_count,
+        memory_rule_count,
     )

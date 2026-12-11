@@ -1352,7 +1352,7 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
             raise ValueError("Ambiguous context guard source")
         source = sources.pop()
         if (
-            source not in (0, SETUP_LEFT, SETUP_RIGHT, ERROR_BUFFER, *STAT_BUFFERS)
+            source not in (0, SETUP_LEFT, SETUP_RIGHT, ERROR_BUFFER, 0x10, *STAT_BUFFERS)
             and not BASE + OS_START <= source < BASE + OS_END
         ):
             raise ValueError("Invalid context guard source")

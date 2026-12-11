@@ -668,6 +668,10 @@ class MiniExperiment:
     stat_context_sites: int = 0
     stat_context_rules: int = 0
     detached_index_bytes: int = 0
+    link_context_sites: int = 0
+    link_context_rules: int = 0
+    memory_context_sites: int = 0
+    memory_context_rules: int = 0
 
 
 def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
@@ -815,4 +819,8 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
         context.stat_sites,
         context.stat_rules,
         len(index),
+        context.link_sites,
+        context.link_rules,
+        context.memory_sites,
+        context.memory_rules,
     )

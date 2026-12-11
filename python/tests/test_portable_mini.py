@@ -59,6 +59,15 @@ from casiowin_zh.sh3_context import (
     discover_stat_sites,
     result_titles,
 )
+from casiowin_zh.sh3_link import (
+    LINK_DIALOG_FRAME,
+    LINK_FRAME,
+    MEMORY_FREE_FRAME,
+    MEMORY_FREE_TAIL,
+    MEMORY_ROOT,
+    bind_link_context,
+    bind_memory_context,
+)
 
 
 class PortableMiniTest(unittest.TestCase):
@@ -209,7 +218,26 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual((len(stat_rules), len(stat_guards)), (254, 48))
         self.assertEqual(combined["stat_context_sites"], 48)
         self.assertEqual(combined["stat_context_rules"], 254)
-        self.assertEqual(combined["bound_context_rules"], 583 + len(errors))
+        self.assertEqual(combined["link_context_sites"], 3)
+        self.assertEqual(combined["link_context_rules"], 37)
+        self.assertEqual(combined["memory_context_sites"], 7)
+        self.assertEqual(combined["memory_context_rules"], 20)
+        self.assertEqual(combined["bound_context_rules"], 640 + len(errors))
+        abi = result.render.abi
+        for binder, app_frame, literal in (
+            (bind_link_context, LINK_FRAME, 0x64),
+            (bind_link_context, LINK_DIALOG_FRAME, 0x2C),
+            (bind_memory_context, MEMORY_ROOT, 0x18),
+            (bind_memory_context, MEMORY_FREE_FRAME, 0x172),
+        ):
+            damaged = bytearray(rom)
+            damaged[literal_address(rom, locate(rom, app_frame) + literal) + 3] ^= 2
+            with self.assertRaises(ValueError):
+                binder(bytes(damaged), abi)
+        damaged = bytearray(rom)
+        damaged[locate(rom, MEMORY_FREE_TAIL)] ^= 1
+        with self.assertRaises(ValueError):
+            bind_memory_context(bytes(damaged), abi)
         stat = discover_stat_sites(rom, result.render.abi)
         self.assertEqual(
             {site.buffer for site in stat}, {0, 4, 0x18, 0x3C, 0x44, 0x50, 0x64, 0x68, 0x98}

@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Exercise actual SH3 Grid with scoped LINK/MEMORY caller and buffer fixtures."""
+
+import argparse
+import json
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from casiowin_zh.build import ROM_SIZE
+from casiowin_zh.catalog import LOCALE, load_glyphs, text_width
+from casiowin_zh.native import HEADER_SIZE
+from casiowin_zh.portable_mini import build_mini_experiment
+from casiowin_zh.porting import discover_tables, english_table
+from casiowin_zh.renderer import BASE
+from casiowin_zh.sh3_context import STAT_STACK_BASE
+from casiowin_zh.sh3_link import bind_link_context, bind_memory_context
+
+
+def pixel(frame: bytes, x: int, y: int) -> bool:
+    return bool(frame[y * 16 + x // 8] & (128 >> (x % 8)))
+
+
+def verify(path: Path, harness: Path) -> dict[str, object]:
+    raw = path.read_bytes()
+    rom = raw.ljust(ROM_SIZE, b"\xff")
+    result = build_mini_experiment(rom).render
+    abi = result.abi
+    link, lg = bind_link_context(rom, abi)
+    memory, mg = bind_memory_context(rom, abi)
+    rules = link + memory
+    guards = {g.caller: 0 if g.source == STAT_STACK_BASE else g.source for g in lg + mg}
+    table = english_table(discover_tables(rom), "message")
+    glyphs = load_glyphs(supplement=LOCALE / "glyphs-sh3.json")
+    cases = [(r, r.pattern.replace(b"\x01", b"7")) for r in rules]
+    # For both capacity units, exercise a second numeric value at every width.
+    cases.extend((r, r.pattern.replace(b"\x01", b"0")) for r in rules if b"\x01" in r.pattern)
+    unknown = b"Unrelated label\0"
+    texts = sorted({s for _, s in cases} | {unknown})
+    pointers = {s: BASE + 0x350000 + i * 64 for i, s in enumerate(texts)}
+    with TemporaryDirectory(prefix="csw-sh3-apps-") as folder:
+        work = Path(folder)
+        for tag, image in (("stock", rom), ("en", result.image), ("zh", result.image)):
+            data = bytearray(image)
+            if tag == "zh":
+                resource = result.language[HEADER_SIZE:]
+                data[0x270000 : 0x270000 + len(resource)] = resource
+            for s, addr in pointers.items():
+                data[addr - BASE : addr - BASE + len(s)] = s
+            (work / f"{tag}.bin").write_bytes(data)
+        runs = 0
+
+        def run(
+            tag: str, caller: int, bound: int, s: bytes, kind: str = "context-stat-direct"
+        ) -> bytes:
+            nonlocal runs
+            active = BASE + table.offset if tag != "zh" else 0xA0270000
+            stop = caller + 2 if kind == "context-stat-wrong-caller" else caller
+            cmd = [
+                str(harness),
+                kind,
+                str(work / f"{tag}.bin"),
+                *map(
+                    hex,
+                    (
+                        BASE + abi.grid,
+                        stop,
+                        abi.active,
+                        active,
+                        abi.cursor,
+                        abi.vram,
+                        pointers[s],
+                        int(bool(bound)),
+                        bound,
+                    ),
+                ),
+                str(work / "frame.bin"),
+                hex(guards[caller]),
+            ]
+            p = subprocess.run(cmd, capture_output=True, timeout=20)
+            if p.returncode:
+                raise ValueError((path.name, tag, hex(caller), s, kind, p.stderr))
+            runs += 1
+            return (work / "frame.bin").read_bytes()
+
+        negative = glyph_pixels = preserved_pixels = 0
+        for rule, s in cases:
+            original, en, zh = (
+                run(tag, rule.caller, rule.bound, s) for tag in ("stock", "en", "zh")
+            )
+            if len(zh) != 1033 or original != en or original[1024:] != zh[1024:] or zh == en:
+                raise ValueError((path.name, rule, s, "Native frame or state mismatch"))
+            fields = [(rule.start, rule.end, rule.translation)]
+            if rule.secondary_translation:
+                fields.append(
+                    (rule.secondary_start, rule.secondary_end, rule.secondary_translation)
+                )
+            for lo, hi, text in fields:
+                x = lo * 6
+                for char in text:
+                    if ord(char) >= 128:
+                        for y, raster in enumerate(glyphs[char].rows[:7]):
+                            for dx in range(8):
+                                if pixel(zh, x + dx, 16 + y) != bool(raster & (128 >> dx)):
+                                    raise ValueError(
+                                        (path.name, rule, s, char, "Glyph mismatch", dx, y)
+                                    )
+                                glyph_pixels += 1
+                    x += text_width(char)
+                if x > hi * 6:
+                    raise ValueError("Translation overflow")
+            for y in range(64):
+                for x in range(128):
+                    if 16 <= y < 24 and any(lo * 6 <= x < hi * 6 for lo, hi, _ in fields):
+                        continue
+                    if pixel(en, x, y) != pixel(zh, x, y):
+                        raise ValueError((path.name, rule, s, "Outside field", x, y))
+                    preserved_pixels += 1
+            for kind in ("context-stat-direct-wrong-buffer", "context-stat-wrong-caller"):
+                if run("en", rule.caller, rule.bound, s, kind) != run(
+                    "zh", rule.caller, rule.bound, s, kind
+                ):
+                    raise ValueError((path.name, rule, kind, "Invalid source translated"))
+                negative += 1
+        for caller in guards:
+            bound = next(r.bound for r in rules if r.caller == caller)
+            if run("en", caller, bound, unknown) != run("zh", caller, bound, unknown):
+                raise ValueError("Unknown string translated")
+            negative += 1
+    if raw != path.read_bytes():
+        raise ValueError("Original input modified")
+    return {
+        "sample": path.name,
+        "link_rules": len(link),
+        "memory_rules": len(memory),
+        "positive_cases": len(cases),
+        "negative_cases": negative,
+        "cpu_runs": runs,
+        "glyph_pixels": glyph_pixels,
+        "outside_pixels": preserved_pixels,
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--harness", type=Path, required=True)
+    parser.add_argument("rom", type=Path, nargs="+")
+    args = parser.parse_args()
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for row in pool.map(lambda p: verify(p, args.harness.resolve()), args.rom):
+            print(json.dumps(row), flush=True)

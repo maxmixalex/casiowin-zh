@@ -87,7 +87,9 @@ def verify(emu: Path, path: Path, model: str, work: Path) -> dict[str, object]:
         [f"storage-export {name} readback-{name}" for name in resources],
     )
     for name, payload in resources.items():
-        require((work / f"readback-{name}").read_bytes() == payload, "Cold resource readback differs")
+        require(
+            (work / f"readback-{name}").read_bytes() == payload, "Cold resource readback differs"
+        )
 
     # Compose only verified OS ranges into a disposable copy after native
     # import on the stock firmware. No storage-driver or admission bypass.
@@ -132,8 +134,7 @@ def verify(emu: Path, path: Path, model: str, work: Path) -> dict[str, object]:
             # Compare the list data grid, excluding the gutter and soft keys.
             require(
                 all(
-                    frames[0][y * 16 + 2 : y * 16 + 16]
-                    == frames[2][y * 16 + 2 : y * 16 + 16]
+                    frames[0][y * 16 + 2 : y * 16 + 16] == frames[2][y * 16 + 2 : y * 16 + 16]
                     for y in range(8, 56)
                 ),
                 f"STAT data region changed: {page}",

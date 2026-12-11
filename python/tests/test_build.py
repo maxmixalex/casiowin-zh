@@ -885,6 +885,13 @@ class BuildTest(unittest.TestCase):
             MANIFEST_SHA256,
         )
         glyphs = load_glyphs()
+        # The shared catalog may include SH3-only auxiliary glyphs. The
+        # audited SH4A manifest counts only glyphs emitted into its Mini bank.
+        self.assertEqual(result.manifest["help_only_glyph_count"], 101)
+        self.assertEqual(
+            result.manifest["help_only_glyph_count"], result.manifest["mini_glyph_count"]
+        )
+        self.assertGreater(sum(g.scope == "help" for g in glyphs.values()), 101)
         stock, _ = read_native(original, OFFSETS["menu"], "menu", COUNTS["menu"])
         localized = unpack_resource(result.menu, "menu")
         for index in PROGRAM_COMMAND_MENU_IDS:

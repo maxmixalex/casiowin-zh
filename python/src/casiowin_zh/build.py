@@ -446,7 +446,8 @@ def build_localization(rom: bytes, locale: Path = LOCALE, *, preview: bool = Fal
         mini_label_count=len(MINI_LABEL_SITES),
         mini_trailer_size=len(trailer),
         mini_glyph_count=mini_glyphs,
-        help_only_glyph_count=sum(g.scope == "help" for g in glyphs.values()),
+        # Count the emitted Mini bank, not unused glyphs in the shared catalog.
+        help_only_glyph_count=mini_glyphs,
         help_document_count=help_documents,
         help_line_count=help_lines,
         menu_sha256=sha256(menu),

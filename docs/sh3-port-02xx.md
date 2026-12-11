@@ -560,3 +560,50 @@ installer, emulator, or firmware admission changes.
 
     PYTHONPATH=python/src python tools/sh3-app-context-integration.py --harness /tmp/sh3-render local.bin
     PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_finance_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental
+
+
+## Shared native PRGM and directory contexts (2026-12-11)
+
+The SH3 program manager now binds ten existing SH4A catalog translations
+for the program list, empty list, name, search, rename, and delete dialogs.
+Native frame anchors, decoded renderer/getter destinations, message IDs,
+and audited stack buffers are verified before binding. MEMORY adds six
+rules at five callers for directory headers, the empty-directory body,
+search, and the wait prompt. The common directory-title caller admits
+only its two verified SP-relative source layouts, not arbitrary RAM text.
+The storage title translates its label without changing the directory path.
+These 16 rules bring the SH3 context totals to 740–743; no G1L/G1N growth.
+
+All eight SH3 archives pass the combined LINK/MEMORY/FINANCE/PRGM native
+Grid fixtures: 936 positive cases, 2,208 wrong-source negative cases and
+7,224 CPU executions, with exact field pixels, outside-field preservation,
+English fallback, and original renderer state. All 30 unique OS samples
+compose and reverse exactly; all 30 G1L/G1N hashes and all 22 SH4A image
+hashes match the preceding checkpoint. Slim G1L remains 65,130 bytes.
+
+The eight original SH3 samples also pass 13 program/directory navigation
+checkpoints each (104 total), using the unchanged previously imported and
+cold-read-back resources. A new BASIC program containing `2+3` returns 5
+in the original, localized English, localized Chinese and restored English
+runs; individual and all-program delete confirmations are canceled, and
+the program list/name/size remain identical. English frames match exactly
+except the original two-by-seven-pixel editor cursor's on/off phase; the
+replay validates both uniform phases and normalizes those 14 pixels only.
+No NOR write or erase occurs in this navigation replay. A separate replay
+creates a temporary empty folder on each disposable stock/localized image:
+all eight show the Chinese empty-directory label, preserve the path and
+free-byte digits, and produce identical storage bytes, with 16 native NOR
+word writes, no sector erase, and unchanged boot/OS bytes. The Slim original
+archive also passes a fresh resource import/readback, language selection,
+program and directory replay from scratch.
+
+This qualifies the tested navigation, program creation/execution, canceled
+deletion and virtual empty-folder creation, not actual program deletion or
+rename, full backup/optimization workflows, physical flash safety, or all
+remaining MEMORY prompts (the folder-name entry title still needs a port).
+The short-lived wait prompt is covered by native rendering fixtures. The
+financial result/date paths remain open. No emulator, installer or admission
+policy changes.
+
+    PYTHONPATH=python/src python tools/sh3-app-context-integration.py --harness /tmp/sh3-render local.bin
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_program_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental

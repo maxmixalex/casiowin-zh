@@ -10,6 +10,7 @@ from casiowin_zh.portable_renderer import NativeABI
 from casiowin_zh.renderer import BASE
 from casiowin_zh.sh3_context import (
     ERROR_BUFFER,
+    MEMORY_HEADER_SOURCE,
     SETUP_LEFT,
     SETUP_RIGHT,
     STAT_BUFFERS,
@@ -147,4 +148,15 @@ class Sh3ContextTest(unittest.TestCase):
             [ContextGuard(caller, 0, left=source, value=source)],
         ):
             with self.assertRaisesRegex(ValueError, "Invalid or duplicate shared ROM source"):
+                compile_context_guards(invalid)
+
+    def test_memory_header_guard(self) -> None:
+        caller = BASE + 0x11000
+        guard = ContextGuard(caller, MEMORY_HEADER_SOURCE)
+        self.assertEqual(
+            compile_context_guards([guard]),
+            struct.pack(">3I", caller, MEMORY_HEADER_SOURCE, 0) + bytes(12),
+        )
+        for invalid in ([guard, guard], [ContextGuard(caller, MEMORY_HEADER_SOURCE, value=1)]):
+            with self.assertRaisesRegex(ValueError, "Invalid unconditional"):
                 compile_context_guards(invalid)

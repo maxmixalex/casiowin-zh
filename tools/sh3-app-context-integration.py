@@ -14,9 +14,10 @@ from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
-from casiowin_zh.sh3_context import STAT_STACK_BASE
+from casiowin_zh.sh3_context import MEMORY_HEADER_OFFSETS, MEMORY_HEADER_SOURCE, STAT_STACK_BASE
 from casiowin_zh.sh3_finance import bind_finance_context
 from casiowin_zh.sh3_link import bind_link_context, bind_memory_context
+from casiowin_zh.sh3_program import bind_program_context
 
 
 def pixel(frame: bytes, x: int, y: int) -> bool:
@@ -31,11 +32,13 @@ def verify(path: Path, harness: Path) -> dict[str, object]:
     link, lg = bind_link_context(rom, abi)
     memory, mg = bind_memory_context(rom, abi)
     finance, fg = bind_finance_context(rom, abi)
-    rules = link + memory + finance
-    guards = {g.caller: 0 if g.source == STAT_STACK_BASE else g.source for g in lg + mg + fg}
+    program, pg = bind_program_context(rom, abi)
+    rules = link + memory + finance + program
+    guards = {g.caller: 0 if g.source == STAT_STACK_BASE else g.source for g in lg + mg + fg + pg}
     table = english_table(discover_tables(rom), "message")
     glyphs = load_glyphs(supplement=LOCALE / "glyphs-sh3.json")
-    cases = [(r, r.pattern.replace(b"\x01", b"7")) for r in rules]
+    cases = [(r, r.pattern.replace(b"\x01", b"7").replace(b"\x02", b"        ]\0")) for r in rules]
+    cases.extend((r, b"Storage Mem[ TEST   ]\0") for r in rules if r.pattern == b"Storage Mem[\x02")
     # For both capacity units, exercise a second numeric value at every width.
     cases.extend((r, r.pattern.replace(b"\x01", b"0")) for r in rules if b"\x01" in r.pattern)
     unknown = b"Unrelated label\0"
@@ -59,6 +62,9 @@ def verify(path: Path, harness: Path) -> dict[str, object]:
             nonlocal runs
             active = BASE + table.offset if tag != "zh" else 0xA0270000
             stop = caller + 2 if kind == "context-stat-wrong-caller" else caller
+            buffer = guards[caller]
+            if buffer == MEMORY_HEADER_SOURCE:
+                buffer = MEMORY_HEADER_OFFSETS[int(s.startswith(b"Storage Mem["))]
             cmd = [
                 str(harness),
                 kind,
@@ -78,7 +84,7 @@ def verify(path: Path, harness: Path) -> dict[str, object]:
                     ),
                 ),
                 str(work / "frame.bin"),
-                hex(guards[caller]),
+                hex(buffer),
             ]
             p = subprocess.run(cmd, capture_output=True, timeout=20)
             if p.returncode:
@@ -137,6 +143,7 @@ def verify(path: Path, harness: Path) -> dict[str, object]:
         "link_rules": len(link),
         "memory_rules": len(memory),
         "finance_rules": len(finance),
+        "program_rules": len(program),
         "positive_cases": len(cases),
         "negative_cases": negative,
         "cpu_runs": runs,

@@ -188,6 +188,8 @@ def inspect_firmware(
                 "memory_context_rules": ctx.memory_rules,
                 "finance_context_sites": ctx.finance_sites,
                 "finance_context_rules": ctx.finance_rules,
+                "program_context_sites": ctx.program_sites,
+                "program_context_rules": ctx.program_rules,
                 "bound_context_rules": (
                     ctx.mapped_rules
                     + ctx.legacy_rules
@@ -199,6 +201,7 @@ def inspect_firmware(
                     + ctx.link_rules
                     + ctx.memory_rules
                     + ctx.finance_rules
+                    + ctx.program_rules
                 ),
                 "raw_menu": raw.translated,
             }
@@ -233,6 +236,8 @@ def inspect_firmware(
                 "memory_context_rules": mini.memory_context_rules,
                 "finance_context_sites": mini.finance_context_sites,
                 "finance_context_rules": mini.finance_context_rules,
+                "program_context_sites": mini.program_context_sites,
+                "program_context_rules": mini.program_context_rules,
                 "fixed_context_sites": mini.fixed_context_sites,
                 "fixed_context_coordinate_rules": mini.fixed_context_rules,
                 "context_rules": mini.shared_context_rules,
@@ -248,6 +253,7 @@ def inspect_firmware(
                     + mini.link_context_rules
                     + mini.memory_context_rules
                     + mini.finance_context_rules
+                    + mini.program_context_rules
                 ),
                 "grid_mini": mini.grid_mini_labels,
                 "raw_menu": mini.raw_menu_labels,
@@ -285,6 +291,8 @@ def inspect_firmware(
                 "memory_context_rules": grid.context.memory_rules,
                 "finance_context_sites": grid.context.finance_sites,
                 "finance_context_rules": grid.context.finance_rules,
+                "program_context_sites": grid.context.program_sites,
+                "program_context_rules": grid.context.program_rules,
                 "bound_context_rules": (
                     grid.context.mapped_rules
                     + grid.context.legacy_rules
@@ -296,6 +304,7 @@ def inspect_firmware(
                     + grid.context.link_rules
                     + grid.context.memory_rules
                     + grid.context.finance_rules
+                    + grid.context.program_rules
                 ),
                 "grid_mini": grid.labels,
                 "integral_bounds": grid.bounds,

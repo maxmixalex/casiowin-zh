@@ -63,13 +63,18 @@ from casiowin_zh.sh3_finance import MENU_ONE, ROW_HELPER, bind_finance_context
 from casiowin_zh.sh3_link import (
     LINK_DIALOG_FRAME,
     LINK_FRAME,
+    MEMORY_EMPTY,
     MEMORY_FREE_FRAME,
     MEMORY_FREE_TAIL,
     MEMORY_ROOT,
+    MEMORY_SEARCH,
+    MEMORY_TITLE,
+    MEMORY_WAIT,
     bind_link_context,
     bind_memory_context,
     shared_main_memory,
 )
+from casiowin_zh.sh3_program import PROGRAM_DELETE, PROGRAM_LIST, bind_program_context
 
 
 class PortableMiniTest(unittest.TestCase):
@@ -222,11 +227,13 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["stat_context_rules"], 254)
         self.assertEqual(combined["link_context_sites"], 3)
         self.assertEqual(combined["link_context_rules"], 37)
-        self.assertEqual(combined["memory_context_sites"], 7)
-        self.assertEqual(combined["memory_context_rules"], 20)
+        self.assertEqual(combined["memory_context_sites"], 12)
+        self.assertEqual(combined["memory_context_rules"], 26)
         self.assertEqual(combined["finance_context_sites"], 17)
         self.assertEqual(combined["finance_context_rules"], 28)
-        self.assertEqual(combined["bound_context_rules"], 668 + len(errors))
+        self.assertEqual(combined["program_context_sites"], 10)
+        self.assertEqual(combined["program_context_rules"], 10)
+        self.assertEqual(combined["bound_context_rules"], 684 + len(errors))
         abi = result.render.abi
         finance_rules, finance_guards = bind_finance_context(rom, abi)
         self.assertEqual((len(finance_rules), len(finance_guards)), (28, 17))
@@ -242,6 +249,12 @@ class PortableMiniTest(unittest.TestCase):
             (bind_link_context, LINK_DIALOG_FRAME, 0x2C),
             (bind_memory_context, MEMORY_ROOT, 0x18),
             (bind_memory_context, MEMORY_FREE_FRAME, 0x172),
+            (bind_memory_context, MEMORY_TITLE, 0x24),
+            (bind_memory_context, MEMORY_EMPTY, 0xE),
+            (bind_memory_context, MEMORY_WAIT, 0x26),
+            (bind_memory_context, MEMORY_SEARCH, 0xC),
+            (bind_program_context, PROGRAM_LIST, 0x30),
+            (bind_program_context, PROGRAM_DELETE, 0x24),
         ):
             damaged = bytearray(rom)
             damaged[literal_address(rom, locate(rom, app_frame) + literal) + 3] ^= 2

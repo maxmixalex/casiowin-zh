@@ -50,6 +50,7 @@ from casiowin_zh.sh3_context import (
 )
 from casiowin_zh.sh3_finance import bind_finance_context
 from casiowin_zh.sh3_link import bind_link_context, bind_memory_context
+from casiowin_zh.sh3_program import bind_program_context
 
 
 @dataclass(frozen=True)
@@ -80,6 +81,8 @@ class ContextExperiment:
     memory_rules: int = 0
     finance_sites: int = 0
     finance_rules: int = 0
+    program_sites: int = 0
+    program_rules: int = 0
 
 
 def aligned(n: int) -> int:
@@ -154,6 +157,8 @@ def build_context_experiment(
     memory_rule_count = 0
     finance_count = 0
     finance_rule_count = 0
+    program_count = 0
+    program_rule_count = 0
     pixel_rules: list[PixelLabel]
     groups = {rule.caller for rule in source}
     if fixed:
@@ -225,6 +230,15 @@ def build_context_experiment(
         selected.extend(finance_rules)
         callers.update({caller: caller for caller in finance_callers})
         guards.extend(finance_guards)
+        program_rules, program_guards = bind_program_context(rom, result.abi, locale)
+        program_callers = {rule.caller for rule in program_rules}
+        if set(callers) & program_callers:
+            raise ValueError("Overlapping SH3 PRGM call sites")
+        program_count = len(program_callers)
+        program_rule_count = len(program_rules)
+        selected.extend(program_rules)
+        callers.update({caller: caller for caller in program_callers})
+        guards.extend(program_guards)
         fixed_table = compile_context_guards(guards)
         pixel_rules = []
         legacy_count = 0
@@ -402,4 +416,6 @@ def build_context_experiment(
         memory_rule_count,
         finance_count,
         finance_rule_count,
+        program_count,
+        program_rule_count,
     )

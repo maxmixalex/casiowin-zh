@@ -1338,6 +1338,10 @@ def bind_stat_context(
     return rules, [ContextGuard(site.caller, site.buffer or STAT_STACK_BASE) for site in sites]
 
 
+MEMORY_HEADER_SOURCE = 2  # the shared native header function has two audited stack layouts
+MEMORY_HEADER_OFFSETS = (0x48, 0x64)
+APP_BUFFERS = (8, 0xC, 0x20, 0x24, 0x74, 0x8C, 0xB8)
+
 FINANCE_BUFFERS = (0x8C, 0x24, 0x54, 0x19C, 0x174, 0x180, 0x34, 0x17C, 0x16C, 0x170, 0x168)
 
 
@@ -1356,7 +1360,17 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
         source = sources.pop()
         if (
             source
-            not in (0, SETUP_LEFT, SETUP_RIGHT, ERROR_BUFFER, 0x10, *STAT_BUFFERS, *FINANCE_BUFFERS)
+            not in (
+                0,
+                SETUP_LEFT,
+                SETUP_RIGHT,
+                ERROR_BUFFER,
+                0x10,
+                MEMORY_HEADER_SOURCE,
+                *STAT_BUFFERS,
+                *FINANCE_BUFFERS,
+                *APP_BUFFERS,
+            )
             and not BASE + OS_START <= source < BASE + OS_END
         ):
             raise ValueError("Invalid context guard source")
@@ -1401,6 +1415,8 @@ def pointer_guard(base: int, table: int, context: int, fallback: int) -> bytes:
     a.branch("bf", "skip_group")  # MOV does not modify T
     a.op(0x2008)  # zero denotes an exact ROM pointer list
     a.branch("bt", "rom_sources")
+    a.op(0x8800 | MEMORY_HEADER_SOURCE)
+    a.branch("bt", "memory_header")
     # The aligned SP+0 buffer needs a nonzero representation: zero otherwise
     # denotes a list of exact ROM pointers. Offset 1 is reserved for SP itself.
     a.op(0x8801)
@@ -1462,6 +1478,18 @@ def pointer_guard(base: int, table: int, context: int, fallback: int) -> bytes:
     a.op(0x3050)  # exact native source pointer
     a.branch("bt", "match")
     a.branch("bra", "rom_source")
+    a.op(9)
+    a.label("memory_header")
+    # Original MEMORY title-only call uses SP+0x48 for main memory and
+    # SP+0x64 for storage. No arbitrary stack/RAM source is admitted.
+    a.op(0x60F3)
+    a.op(0x7000 | MEMORY_HEADER_OFFSETS[0])
+    a.op(0x3050)
+    a.branch("bt", "match")
+    a.op(0x7000 | (MEMORY_HEADER_OFFSETS[1] - MEMORY_HEADER_OFFSETS[0]))
+    a.op(0x3050)
+    a.branch("bt", "match")
+    a.branch("bra", "fallback")
     a.op(9)
     a.label("skip_group")
     a.op(0x323C)

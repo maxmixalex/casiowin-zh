@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Native SH3 LINK dialog rows, with verified message and option sources."""
 
+from dataclasses import replace
 from pathlib import Path
 
 from casiowin_zh.build import OS_END, OS_START
@@ -8,7 +9,12 @@ from casiowin_zh.catalog import LOCALE, ContextRule, load_context, load_glyphs, 
 from casiowin_zh.portable_renderer import NativeABI, locate, read_literal
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
-from casiowin_zh.sh3_context import STAT_STACK_BASE, ContextGuard, discover_error_rows
+from casiowin_zh.sh3_context import (
+    MEMORY_HEADER_SOURCE,
+    STAT_STACK_BASE,
+    ContextGuard,
+    discover_error_rows,
+)
 
 # Original LINK row iterator: a message ID is loaded from the page's list,
 # the native getter writes into SP+0, and three enumerated IDs append a
@@ -238,6 +244,130 @@ def link_dialog_context(rom: bytes, abi: NativeABI) -> tuple[list[ContextRule], 
     return rows, guards
 
 
+# Native directory header, empty-list, search, and storage wait routes.
+# The call sequences exclude relocated absolute literal pools; all original
+# message IDs, source stack layouts and native renderer targets are verified.
+MEMORY_TITLE = bytes.fromhex(
+    "2fe66e53d37f2fd62fc62fb62fa62f962f864f227ff81f41430b2f62dc7ae5014c0b6453db79e5154b0b54f1d878"
+    "e029"
+)
+
+MEMORY_EMPTY = bytes.fromhex(
+    "2fe62fd62fc62fb62fa64f226a53de0e7fc82f426bf360a0600cc9f088008d047b0488108903a0200009a01e0009"
+    "9404a01d65b3"
+)
+
+MEMORY_EMPTY_TAIL = bytes.fromhex(
+    "94a265b34e0b0009de51e5014e0b6453dd50e5154d0b64f2e5024e0be401e515dc4d4d0b64c3e5034e0be401e515"
+    "4d0b64c3e5044e0be401e5154d0b64b3"
+)
+
+MEMORY_SEARCH = bytes.fromhex("da33e5014a0b645395429442d331430b35fc6403d230420be515")
+
+MEMORY_WAIT = bytes.fromhex(
+    "2fc62fb64f224f127fdc8b00645324488b2fd337430b0009d237420be405de36e5024e0be401dc356bf3dd35945c"
+    "4c0b65b34d0b6403e5034e0be40194554c0b65b34d0b6403e5044e0be401944e4c0b65b34d0b6403"
+)
+
+MEMORY_MAIN_CALL = bytes.fromhex("d825992665f37520480b64936403d32265e3430b66d3")
+
+MEMORY_STORAGE_CALL = bytes.fromhex("950c35fcd20a420b64e365e3d309960536fc430b64b3ade5")
+
+
+def bind_memory_directory_context(
+    rom: bytes, abi: NativeABI, locale: Path = LOCALE
+) -> tuple[list[ContextRule], list[ContextGuard]]:
+    if abi.architecture != "sh3":
+        raise ValueError("Expected SH3 MEMORY ABI")
+    messages = list(english_table(discover_tables(rom), "message").entries)
+    catalog = load_context(locale / "context.tsv")
+    getter = discover_error_rows(rom, abi)[0].getter
+    grid = BASE + abi.grid
+    rows: list[ContextRule] = []
+    guards: list[ContextGuard] = []
+
+    def targets(base: int, literals: tuple[tuple[int, int], ...]) -> None:
+        if any(read_literal(rom, base + off) != dest for off, dest in literals):
+            raise ValueError("Unverified SH3 directory native target")
+
+    def shared(source: int, pattern: bytes) -> ContextRule:
+        known = [r for r in catalog if r.caller == source and r.pattern == pattern]
+        if len(known) != 1:
+            raise ValueError("Missing shared directory translation")
+        return known[0]
+
+    def add(row: ContextRule, caller: int, buffer: int) -> None:
+        rows.append(replace(row, caller=BASE + caller))
+        guard = ContextGuard(BASE + caller, buffer or STAT_STACK_BASE)
+        if guard not in guards:
+            guards.append(guard)
+
+    title = locate(rom, MEMORY_TITLE)
+    targets(title, ((0x1C, grid - 0x34), (0x24, grid + 0x12E)))
+    # Verify the original main-memory message getter and storage path both
+    # pass their native title buffers to the shared title-only function.
+    main = locate(rom, MEMORY_MAIN_CALL)
+    targets(main, ((0, getter), (0xE, BASE + title)))
+    pos = main + 2  # MOV.W ...,r9; message ID 504
+    if (
+        rom[pos] != 0x99
+        or int.from_bytes(rom[pos + 4 + 2 * rom[pos + 1] : pos + 6 + 2 * rom[pos + 1]], "big")
+        != 504
+    ):
+        raise ValueError("Unverified SH3 main directory title ID")
+    storage = locate(rom, MEMORY_STORAGE_CALL)
+    targets(storage, ((0xC, BASE + title),))
+    main_text = exact_message(messages, 504, b"Main Mem             \0")
+    exact_message(messages, 505, b"Storage Mem\0")
+    add(
+        ContextRule(0, 0, 21, 0, 21, main_text, shared_main_memory(locale), 0, 0, ""),
+        title + 0x2C,
+        MEMORY_HEADER_SOURCE,
+    )
+    storage_rule = shared(0x80112958, b"Storage Mem[\x02")
+    add(storage_rule, title + 0x2C, MEMORY_HEADER_SOURCE)
+
+    empty = locate(rom, MEMORY_EMPTY)
+    tail = empty + 0x6A
+    if rom[tail : tail + len(MEMORY_EMPTY_TAIL)] != MEMORY_EMPTY_TAIL:
+        raise ValueError("Unverified SH3 empty-directory frame")
+    targets(empty, ((0xE, getter), (0x72, grid - 0x34), (0x7A, grid + 0x12E)))
+    if message_id(rom, tail) != 672:
+        raise ValueError("Unverified SH3 empty-directory message ID")
+    no_data = exact_message(messages, 672, b"       No Data       \0")
+    translated = shared(0x80113562, b"\xf9\xc9\xf9\xc9     No Data     \0").translation.strip()
+    add(ContextRule(0, 0, 21, 0, 21, no_data, "        " + translated, 0, 0, ""), tail + 0x3E, 4)
+    add(storage_rule, tail + 0x18, 0x8C)
+
+    search = locate(rom, MEMORY_SEARCH)
+    targets(search, ((0, grid - 0x34), (0xC, getter), (0x14, grid + 0x12E)))
+    pos = search + 8  # MOV.W ...,r5; stack offset 0xb8
+    if (
+        rom[pos] != 0x95
+        or int.from_bytes(rom[pos + 4 + 2 * rom[pos + 1] : pos + 6 + 2 * rom[pos + 1]], "big")
+        != 0xB8
+        or message_id(rom, search + 0xA) != 544
+    ):
+        raise ValueError("Unverified SH3 directory search buffer")
+    add(
+        shared(0x80112E20, exact_message(messages, 544, b"Search               \0")),
+        search + len(MEMORY_SEARCH),
+        0xB8,
+    )
+
+    wait = locate(rom, MEMORY_WAIT)
+    targets(wait, ((0x1E, grid - 0x34), (0x26, getter), (0x2A, grid + 0xD2)))
+    if message_id(rom, wait + 0x3C) != 508:
+        raise ValueError("Unverified SH3 directory wait message ID")
+    add(
+        shared(0x8010E23C, exact_message(messages, 508, b"\xf9\xc9\xf9\xc9One Moment Please\0")),
+        wait + 0x46,
+        0,
+    )
+    validate_rows(rows, locale)
+    return rows, guards
+
+
 def bind_memory_context(
     rom: bytes, abi: NativeABI, locale: Path = LOCALE
 ) -> tuple[list[ContextRule], list[ContextGuard]]:
@@ -282,6 +412,6 @@ def bind_memory_context(
                 )
             )
     validate_rows(rows, locale)
-    return rows, [
-        ContextGuard(caller, STAT_STACK_BASE) for caller in sorted({r.caller for r in rows})
-    ]
+    guards = [ContextGuard(caller, STAT_STACK_BASE) for caller in sorted({r.caller for r in rows})]
+    directory_rows, directory_guards = bind_memory_directory_context(rom, abi, locale)
+    return rows + directory_rows, guards + directory_guards

@@ -290,3 +290,23 @@ All 17 available independent OS samples build and reverse exactly; all
 G1L/G1N resources and the other 15 complete output images remain identical
 to the prior build. The missing 13 updater samples and physical installer
 qualification are still outstanding. No physical admission is widened.
+
+## Legacy finance result headings and USB replay (2026-12-12)
+
+Three independently observed legacy 02.02 result-rendering callers now reuse
+only the existing Cash Flow, Conversion and Depreciation heading rules.
+The initialized 2011.0801.1932 full ROM binds 152 compatibility rules
+(725 combined). The input forms already render correctly and are not changed.
+Native calculation routes cover NPV/PBP/NFV/IRR, EFF/APR and SL/SYD/DB/FP.
+All ten reviewed Chinese result goldens match, and all 71,680 pixels outside
+those ten title rows are identical to stock, including numerical results and
+soft keys. All 18 earlier page goldens remain identical; English fallback,
+exact inverse and whole-flash identity pass.
+
+The replay now enables the existing disconnected USB controller model for
+both stock and localized runs. This removes A4D80000 from the additional
+unknown-MMIO set without a whitelist. No additional unknown address is
+accepted. Six stock unknown MMIO addresses remain, so this is still
+permissive-MMIO evidence, not strict-MMIO or physical qualification.
+Only one independent ROM was requalified in this pass; the broader sample
+matrix and physical installer remain outstanding. No physical admission is widened.

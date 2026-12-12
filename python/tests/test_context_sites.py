@@ -77,7 +77,7 @@ class ContextSiteTests(unittest.TestCase):
     def test_shared_alias_catalog(self) -> None:
         aliases = load_shared_aliases()
         source = load_context()
-        self.assertEqual(len(aliases), 40)
+        self.assertEqual(len(aliases), 43)
         self.assertEqual(sum(a.allow_date for a in aliases), 2)
         for alias in aliases:
             with self.subTest(caller=hex(alias.anchor.caller)):

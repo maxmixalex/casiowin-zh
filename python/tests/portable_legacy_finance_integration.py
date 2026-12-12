@@ -16,6 +16,7 @@ from casiowin_zh.native import sha256
 from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.porting import build_menu_only
 from emu98_integration import keys, replay, require
+from sh3_emu98_finance_results_integration import ROUTES as RESULT_ROUTES
 
 simple = ("C", "F1", "1", "0", "0", "EXE", "5", "EXE", "1", "0", "0", "0", "EXE")
 root2 = ("C", "F6")
@@ -83,13 +84,41 @@ def normalize_cursor(frame: bytes, name: str) -> bytes:
     return bytes(result)
 
 
+# Exercise the original native calculation routes rather than synthesizing LCD text.
+RESULT_GOLDENS = {
+    "cash-irr": "cf831db96f9f9d5b0cb563e2faf5c0cecf627530ab2b39bbd85be486bdb8125c",
+    "cash-nfv": "fa1f211b6174566afa7f610d67f3c91f7ab76129c5dde9c3c4e0e5d4b2fb4688",
+    "cash-npv": "e418c55d87ed7e980b11ced001e7a3f69709a30209a121ae404fb55d7fcd133d",
+    "cash-pbp": "ff33895bc256aadd79835c93b6ada0e706a340b3c0b6c3245bc4e52afe701be0",
+    "conversion-apr": "8e89064fcce8d87147a91592bd701d61f4620ba489e97b30e82bcc5c79b6caac",
+    "conversion-eff": "8e122b2d2c514ce4a84c73911db24e2c0a880a5cce342ba7a4bef394ef7188eb",
+    "depreciation-db": "8d419380c570c48d2c91dc512796062718312963ada5f6fa0b59b0d0dcad0167",
+    "depreciation-fp": "49ba6ba2344b2f44401f6050cf3ed62f7b25a9afe59f080bd12b3ed4d0a5b0ff",
+    "depreciation-sl": "3c2fd6f536fb85c4923591e9f57fed0281f17b2f0ed536feeb90410dcd9c3cf5",
+    "depreciation-syd": "27c32bd1e0c452341b62bfe59ec00b20673bccad0530dbabf1ac018555372fb4",
+}
+
+
+def result_pages(tag: str) -> list[str]:
+    commands = []
+    for scenario in ("tvm", "cash"):
+        commands.append(f"snapshot-load {tag}.snap")
+        for i, (name, route) in enumerate(RESULT_ROUTES[scenario]):
+            # The shared routes start from a cold boot. Here the snapshot is already
+            # at the application menu, so skip the first MENU key only.
+            commands.extend(keys(*(route[1:] if i == 0 else route)))
+            if name in RESULT_GOLDENS:
+                commands.extend([f"frame {tag}-{name}.raw", "status"])
+    return [*commands, f"snapshot-load {tag}.snap"]
+
+
 def pages(tag: str) -> list[str]:
     commands = [f"snapshot-save {tag}.snap"]
     for name, route in ROUTES.items():
         commands.extend(
             [f"snapshot-load {tag}.snap", *keys(*route), f"frame {tag}-{name}.raw", "status"]
         )
-    return [*commands, f"snapshot-load {tag}.snap"]
+    return [*commands, *result_pages(tag)]
 
 
 def pixels(frame: bytes, x: int, y: int, width: int, height: int) -> tuple[int, ...]:
@@ -118,7 +147,7 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
     require(bytes(inverse) == original, "Reverse differs")
     (work / "localized.bin").write_bytes(localized)
     extra = ["--model", "gii-sh4a-experimental"]
-    initial = ["wait 25000000", *keys("MENU", "G", "MENU")]
+    initial = ["usb-enable", "wait 25000000", *keys("MENU", "G", "MENU")]
     choose = keys("MENU", "G", "F3", *("DOWN",) * 5, "F1", "EXIT", "EXIT", "MENU")
     restore = keys("MENU", "G", "F3", *("UP",) * 5, "F1", "EXIT", "EXIT", "MENU")
     stock = replay(
@@ -144,9 +173,9 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
     stock_mmio = {addr for status in stock for addr in object_dict(status["unknown_mmio"])}
     port_mmio = {addr for status in port for addr in object_dict(status["unknown_mmio"])}
     extra_mmio = port_mmio - stock_mmio
-    # Report the unresolved legacy peripheral difference, never claim strict
-    # MMIO equivalence. Any additional unknown address is a regression.
-    require(extra_mmio <= {"a4d80000"}, f"Unexpected unknown MMIO: {extra_mmio}")
+    # Enable the modeled USB controller in both runs, without connecting a host.
+    # Other stock peripheral gaps remain; reject every new unknown address.
+    require(not extra_mmio, f"Unexpected unknown MMIO: {extra_mmio}")
     checked = 0
     chinese = {}
     for name in ROUTES:
@@ -172,6 +201,16 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
                     )
                     checked += width * 7
         chinese[name] = sha256(c)
+    result_hashes = {}
+    for name in sorted(RESULT_GOLDENS):
+        a, b, c, d = [
+            (work / f"{tag}-{name}.raw").read_bytes() for tag in ("stock", "en", "zh", "back")
+        ]
+        require(sha256(c) == RESULT_GOLDENS[name], f"Chinese LCD differs: {name}")
+        require(a == b == d, f"English fallback differs: {name}")
+        require(a[:128] != c[:128], f"Untranslated result heading: {name}")
+        require(a[128:] == c[128:], f"Result content changed: {name}")
+        result_hashes[name] = sha256(c)
     require((work / "stock-final.bin").read_bytes() == original, "Stock replay wrote flash")
     require(
         (work / "localized-final.bin").read_bytes() == localized, "Localized replay wrote flash"
@@ -188,6 +227,8 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
         "additional_unknown_mmio": sorted(extra_mmio),
         "strict_mmio": False,
         "chinese_frames": chinese,
+        "additional_result_frames": result_hashes,
+        "additional_non_heading_pixels": len(result_hashes) * 128 * 56,
     }
 
 

@@ -61,6 +61,27 @@ class PortablePackageTest(unittest.TestCase):
                 self.assertEqual(profile["install_order"][-1], CHECKSUM & ~0xFFFF)
                 self.assertEqual(profile["uninstall_order"][-1], CHECKSUM & ~0xFFFF)
                 self.assertEqual(set(profile["install_order"]), set(profile["uninstall_order"]))
+                plan = files["host-plan.bin"]
+                self.assertEqual(plan[:8], b"CSWOFF01")
+                self.assertEqual(len(plan), 188 + count * 8)
+                self.assertEqual(
+                    struct.unpack_from(">IIIII", plan, 8),
+                    (count, 0x240000, profile["packed_size"], 8, 4),
+                )
+                for i, name in enumerate(
+                    (
+                        "stock_firmware_sha256",
+                        "patched_firmware_sha256",
+                        "packed_sha256",
+                        "language_sha256",
+                        "menu_sha256",
+                    )
+                ):
+                    self.assertEqual(plan[28 + 32 * i : 60 + 32 * i].hex(), profile[name])
+                self.assertEqual(
+                    struct.unpack_from(f">{count * 2}I", plan, 188),
+                    tuple(profile["install_order"] + profile["uninstall_order"]),
+                )
                 packed = files["ZH_PAGE.BIN"]
                 pages, unique = struct.unpack_from(">II", packed, 8)
                 self.assertEqual(pages, count * 32)

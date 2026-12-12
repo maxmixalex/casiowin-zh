@@ -44,51 +44,71 @@ Error compare(Reader raw, Reader file, std::uint32_t base, bool& same) {
 }
 } // namespace
 
-Error CompactRecovery::open(Reader packed) {
-    packed_ = {};
-    unique_ = 0;
-    std::array<std::uint8_t, map_end> head{};
-    if (packed.size < compact_header_size + page_size || packed.size > compact_max_size ||
-        !packed.read(0, head) || !std::equal(magic.begin(), magic.end(), head.begin()) ||
-        be32(std::span(head).subspan<8, 4>()) != logical_pages) {
+Error read_compact_map(Reader packed, std::span<std::uint16_t> indices, std::uint32_t& unique) {
+    unique = 0;
+    if (indices.empty() || indices.size() > (compact_header_size - map_offset) / 2) {
+        return Error::packet;
+    }
+    const auto logical = static_cast<std::uint32_t>(indices.size());
+    const auto end = map_offset + 2 * logical;
+    std::array<std::uint8_t, map_offset> head{};
+    if (packed.size < compact_header_size + page_size ||
+        packed.size > compact_header_size + logical * page_size || !packed.read(0, head) ||
+        !std::equal(magic.begin(), magic.end(), head.begin()) ||
+        be32(std::span(head).subspan<8, 4>()) != logical) {
         return Error::packet;
     }
     const auto count = be32(std::span(head).subspan<12, 4>());
-    if (count == 0 || count > logical_pages ||
-        packed.size != compact_header_size + count * page_size) {
+    if (count == 0 || count > logical || packed.size != compact_header_size + count * page_size) {
         return Error::packet;
     }
-    // Canonical first-occurrence order; no unreferenced or out-of-range pages.
+    // Read the complete map in bounded chunks, retaining canonical first-use order.
+    std::array<std::uint8_t, 256> buffer{};
     std::uint32_t next = 0;
-    for (std::size_t i = 0; i < indices_.size(); ++i) {
-        const auto at = map_offset + 2 * i;
-        const auto index =
-            static_cast<std::uint16_t>((std::uint16_t{head[at]} << 8) | head[at + 1]);
-        if (index >= count || index > next) {
+    for (std::uint32_t pos = map_offset; pos < end;) {
+        const auto n = std::min(static_cast<std::uint32_t>(buffer.size()), end - pos);
+        auto bytes = std::span(buffer).first(n);
+        if (!packed.read(pos, bytes)) {
             return Error::packet;
         }
-        if (index == next) {
-            ++next;
+        for (std::uint32_t i = 0; i < n; i += 2) {
+            const auto index =
+                static_cast<std::uint16_t>((std::uint16_t{bytes[i]} << 8) | bytes[i + 1]);
+            if (index >= count || index > next) {
+                return Error::packet;
+            }
+            if (index == next) {
+                ++next;
+            }
+            indices[(pos - map_offset + i) / 2] = index;
         }
-        indices_[i] = index;
+        pos += n;
     }
     if (next != count) {
         return Error::packet;
     }
-    std::array<std::uint8_t, 256> padding{};
-    for (std::uint32_t pos = map_end; pos < compact_header_size;) {
+    for (std::uint32_t pos = end; pos < compact_header_size;) {
         const auto n =
-            std::min(static_cast<std::uint32_t>(padding.size()), compact_header_size - pos);
-        auto bytes = std::span(padding).first(n);
+            std::min(static_cast<std::uint32_t>(buffer.size()), compact_header_size - pos);
+        auto bytes = std::span(buffer).first(n);
         if (!packed.read(pos, bytes) ||
             std::any_of(bytes.begin(), bytes.end(), [](auto b) { return b != 0; })) {
             return Error::packet;
         }
         pos += n;
     }
-    packed_ = packed;
-    unique_ = count;
+    unique = count;
     return Error::ok;
+}
+
+Error CompactRecovery::open(Reader packed) {
+    packed_ = {};
+    unique_ = 0;
+    const auto error = read_compact_map(packed, indices_, unique_);
+    if (error == Error::ok) {
+        packed_ = packed;
+    }
+    return error;
 }
 
 Reader CompactRecovery::reader() {

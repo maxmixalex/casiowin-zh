@@ -11,6 +11,11 @@ inline constexpr std::uint32_t logical_pages =
 inline constexpr std::uint32_t compact_header_size = page_size;
 inline constexpr std::uint32_t compact_max_size = compact_header_size + logical_pages * page_size;
 
+// Shared structural parser for fixed and locally generated host transactions.
+// The caller provides the exact logical page count via the bounded map span.
+[[nodiscard]] Error read_compact_map(Reader packed, std::span<std::uint16_t> indices,
+                                     std::uint32_t& unique);
+
 // Bounded random-access view of a private, deduplicated recovery archive.
 // The decoded Reader is borrowed: keep this object and the input Reader's
 // backing storage alive. Opening checks structure, not firmware identity.

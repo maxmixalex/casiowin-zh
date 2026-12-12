@@ -281,7 +281,24 @@ def local_package(
         packed_size=len(packed),
         packed_sha256=sha256(packed),
     )
+    # Binary host-only descriptor, intentionally not a physical admission profile.
+    # The same executable can read the sector inventory for any local package.
+    descriptor = b"CSWOFF01" + struct.pack(
+        ">IIIII", len(sectors), boundary, len(packed), len(language), len(menu)
+    )
+    descriptor += b"".join(
+        bytes.fromhex(str(profile[key]))
+        for key in (
+            "stock_firmware_sha256",
+            "patched_firmware_sha256",
+            "packed_sha256",
+            "language_sha256",
+            "menu_sha256",
+        )
+    )
+    descriptor += struct.pack(f">{2 * len(sectors)}I", *sectors, *reverse)
     return {
+        "host-plan.bin": descriptor,
         "ZH_PATCH.BIN": bytes(packet),
         "ZH_PAGE.BIN": packed,
         "transaction.json": manifest,

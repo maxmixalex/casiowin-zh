@@ -59,6 +59,19 @@ cmake --build build --config Release
 不直接分发生成数据。输出目录必须为新目录。安装、卸载演练产生离线 `flash.bin`
 副本，原文件保持不变。生成镜像只用于仿真测试。
 
+## 统一离线事务
+
+跨版本 SH3/SH4A 汉化现可共用同一个主机程序，不必针对每种固件重新编译：
+
+```sh
+PYTHONPATH=python/src python -m casiowin_zh.portable_package /path/to/rom.bin --out local/portable
+./build/casiowin-installer portable-check /path/to/rom.bin local/portable
+./build/casiowin-installer portable-apply /path/to/rom.bin local/portable local/installed
+./build/casiowin-installer portable-undo local/installed/flash.bin local/portable local/restored
+```
+
+`portable-recover-stock` 和 `portable-recover-localized` 可用原先匹配的本地包恢复中断镜像，输出至新目录。验证包含完整双端 OS 摘要、原厂校验和、保护范围及安装汉化时的资源摘要；保留 Bootcode 和用户存储。`host-plan.bin` 仅为私有离线事务描述，不是签名或实机准入凭据。保留独立的原始 ROM 备份，不得将这些镜像或归档刷入实机。计算器端 Add-in 仍使用原有固定准入策略。
+
 ## 离线恢复
 
 开展虚拟 Flash 实验前，可创建本地恢复归档：

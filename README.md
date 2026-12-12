@@ -93,6 +93,28 @@ and is generated locally from the owned ROM. Generated files are not distributed
 The output directories must be new. `apply` and `undo` create offline `flash.bin`
 images; the source remains unchanged. The output is for emulator testing only.
 
+## Unified offline transactions
+
+For portable SH3/SH4A builds, generate a local package and use the same host
+binary for every firmware; the sector inventory and endpoint hashes are read
+at runtime, not compiled into a new executable:
+
+```sh
+PYTHONPATH=python/src python -m casiowin_zh.portable_package /path/to/rom.bin --out local/portable
+./build/casiowin-installer portable-check /path/to/rom.bin local/portable
+./build/casiowin-installer portable-apply /path/to/rom.bin local/portable local/installed
+./build/casiowin-installer portable-undo local/installed/flash.bin local/portable local/restored
+```
+
+`portable-recover-stock` and `portable-recover-localized` accept an interrupted
+local image and the original matching package, with a new output directory.
+The host checks both projected OS endpoints, checksums, protected ranges and
+resource digests (when applying or restoring the localized OS). Bootcode and
+storage are preserved. The private `host-plan.bin` is a local transaction
+record, not a signature or device admission certificate. Keep the original
+full ROM separately; never send the generated images or archive to hardware.
+The device Add-in still uses its existing fixed admission policy.
+
 ## Offline recovery
 
 Before experiments on a virtual flash, create a locally verified recovery archive:

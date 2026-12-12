@@ -2,6 +2,7 @@
 #include "csw/image.hpp"
 #include "csw/recovery.hpp"
 #include "csw/compact.hpp"
+#include "csw/portable.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -143,6 +144,77 @@ const char* mode_name(csw::Mode mode) {
     return mode == csw::Mode::stock ? "stock" : "localized";
 }
 
+// Generic local transaction: no hardware writer, no fixed OS digest whitelist.
+// The descriptor is generated alongside the private archive by portable_package.
+Buffer load_bounded(const fs::path& path, std::uint32_t maximum) {
+    const auto size = fs::file_size(path);
+    if (size == 0 || size > maximum) {
+        throw std::runtime_error("Invalid portable transaction file size: " + path.string());
+    }
+    return load(path, static_cast<std::uint32_t>(size));
+}
+
+int portable_run(std::string_view action, int argc, char** argv) {
+    const bool check = action == "portable-check";
+    const bool apply = action == "portable-apply";
+    const bool undo = action == "portable-undo";
+    const bool recover_stock = action == "portable-recover-stock";
+    const bool recover_localized = action == "portable-recover-localized";
+    if ((check && argc != 4) || (!check && argc != 5) ||
+        !(check || apply || undo || recover_stock || recover_localized)) {
+        throw std::runtime_error("Unknown portable command or wrong argument count");
+    }
+    const fs::path rom_path = argv[2];
+    const fs::path folder = argv[3];
+    auto current = load(rom_path, csw::profile::rom_size);
+    auto plan = load_bounded(folder / "host-plan.bin", csw::portable::max_plan_size);
+    auto packed = load_bounded(folder / "ZH_PAGE.BIN", csw::portable::max_archive_size);
+    csw::portable::Transaction transaction;
+    auto error = transaction.open(plan.view(), packed.view());
+    csw::Mode mode = csw::Mode::unknown;
+    if (error == csw::Error::ok) {
+        error = transaction.inspect(current.view(), mode);
+    }
+    if (error != csw::Error::ok) {
+        throw std::runtime_error(csw::message(error));
+    }
+    if (apply || recover_localized || (check && mode == csw::Mode::stock)) {
+        auto language = load_bounded(folder / "ZH_CN.G1L", csw::profile::rom_size);
+        auto menu = load_bounded(folder / "ZH_MENU.G1N", csw::profile::rom_size);
+        if (transaction.verify_resources(language.view(), menu.view()) != csw::Error::ok) {
+            throw std::runtime_error(csw::message(csw::Error::resource));
+        }
+    }
+    if (check) {
+        std::cout << "Offline portable transaction: "
+                  << (mode == csw::Mode::unknown ? "recoverable" : mode_name(mode)) << ", "
+                  << transaction.sector_count() << " sectors, " << transaction.archive_size()
+                  << " bytes. No writes.\n";
+        return 0;
+    }
+    if ((apply && mode != csw::Mode::stock) || (undo && mode != csw::Mode::localized)) {
+        throw std::runtime_error(
+            "Wrong source state; use explicit offline recovery if interrupted");
+    }
+    const auto target = apply || recover_localized ? csw::Mode::localized : csw::Mode::stock;
+    std::vector<std::uint8_t> image(csw::profile::rom_size);
+    error = transaction.restore(current.view(), target, image);
+    if (error != csw::Error::ok) {
+        throw std::runtime_error(csw::message(error));
+    }
+    if (load(rom_path, csw::profile::rom_size).bytes != current.bytes ||
+        load(folder / "host-plan.bin", static_cast<std::uint32_t>(plan.bytes.size())).bytes !=
+            plan.bytes ||
+        load(folder / "ZH_PAGE.BIN", static_cast<std::uint32_t>(packed.bytes.size())).bytes !=
+            packed.bytes) {
+        throw std::runtime_error("Input changed during portable transaction");
+    }
+    save_new(argv[4], "flash.bin", image);
+    std::cout << "Offline portable image verified: " << mode_name(target)
+              << ". No physical device access.\n";
+    return 0;
+}
+
 int run(int argc, char** argv) {
     if (argc < 4) {
         throw std::runtime_error(
@@ -150,9 +222,16 @@ int run(int argc, char** argv) {
             "       casiowin-installer apply|undo|backup ROM RESOURCES NEW_DIRECTORY\n"
             "       casiowin-installer recover-stock|recover-localized ROM ARCHIVE NEW_DIRECTORY\n"
             "       casiowin-installer compact ROM ARCHIVE NEW_DIRECTORY\n"
-            "       casiowin-installer package ROM RESOURCES ADDIN NEW_DIRECTORY");
+            "       casiowin-installer package ROM RESOURCES ADDIN NEW_DIRECTORY\n"
+            "       casiowin-installer portable-check ROM PACKAGE\n"
+            "       casiowin-installer portable-apply|portable-undo ROM PACKAGE NEW_DIRECTORY\n"
+            "       casiowin-installer portable-recover-stock|portable-recover-localized ROM "
+            "PACKAGE NEW_DIRECTORY");
     }
     const std::string_view action = argv[1];
+    if (action.starts_with("portable-")) {
+        return portable_run(action, argc, argv);
+    }
     const bool recover = action == "recover-stock" || action == "recover-localized";
     if (!((action == "package" && argc == 6) || (action == "check" && argc == 4) ||
           ((action == "apply" || action == "undo" || action == "backup" || action == "compact" ||

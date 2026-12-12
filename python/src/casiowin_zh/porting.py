@@ -15,7 +15,15 @@ from pathlib import Path
 
 from casiowin_zh.bitmap import menu_icon
 from casiowin_zh.build import OS_END, OS_START, select_target
-from casiowin_zh.catalog import LOCALE, TARGET, load_glyphs, load_int_list, load_menus, load_object
+from casiowin_zh.catalog import (
+    LOCALE,
+    TARGET,
+    MenuEntry,
+    load_glyphs,
+    load_int_list,
+    load_menus,
+    load_object,
+)
 from casiowin_zh.legacy_messages import LEGACY, REFERENCE, compare_active_ids
 from casiowin_zh.native import (
     NATIVE_HEADER,
@@ -211,6 +219,34 @@ def inventory(data: bytes, reference: bytes | None = None) -> dict[str, object]:
     return report
 
 
+# The fixed production package keeps its original audited menu catalog and
+# resource digest. New shared entries are qualified independently for portable
+# builds, on either CPU family, by the complete stock raster at the native ID.
+REVIEWED_MENU_SOURCES = {
+    1054: "c4247bbcead79e6c975eaa92e70d4c0d978d2b8d639b12d4f691c08e4abcf719",
+}
+
+
+def reviewed_menu_entries(table: NativeTable, locale: Path = LOCALE) -> list[MenuEntry]:
+    catalog = locale / "menus-portable.tsv"
+    if not catalog.exists():
+        return []
+    additions = load_menus(catalog)
+    base_ids = {entry.index for entry in load_menus()}
+    selected = []
+    for entry in additions:
+        expected = REVIEWED_MENU_SOURCES.get(entry.index)
+        if expected is None or entry.index in base_ids:
+            raise ValueError(f"Unaudited portable menu addition {entry.index}")
+        # The exact same reviewed source may occur on several OS versions.
+        # A missing or different raster remains native, never a guessed label.
+        if entry.index < len(table.entries):
+            original = table.entries[entry.index]
+            if original is not None and len(original) == 24 and sha256(original) == expected:
+                selected.append(entry)
+    return selected
+
+
 def build_menu_only(data: bytes, locale: Path = LOCALE) -> tuple[bytes, str, int]:
     """Build a native bitmap menu file for an audited table, with no OS patch."""
     table = english_table(discover_tables(data), "menu")
@@ -228,6 +264,12 @@ def build_menu_only(data: bytes, locale: Path = LOCALE) -> tuple[bytes, str, int
         old = entries[item.index]
         if old is None:
             raise ValueError(f"Missing native menu entry {item.index}")
+        entries[item.index] = menu_icon(old, item.translation, glyphs)
+        translated += 1
+    for item in reviewed_menu_entries(table, locale):
+        old = table.entries[item.index]
+        if old is None:
+            raise ValueError(f"Missing reviewed menu entry {item.index}")
         entries[item.index] = menu_icon(old, item.translation, glyphs)
         translated += 1
     payload = wrap_resource(pack_native(entries, "menu", identity=table.identity))

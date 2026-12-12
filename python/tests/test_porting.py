@@ -5,14 +5,17 @@ import os
 import unittest
 from pathlib import Path
 
+from casiowin_zh.bitmap import menu_icon
 from casiowin_zh.build import OS_START, build_menu
 from casiowin_zh.catalog import LOCALE, load_glyphs
-from casiowin_zh.native import Entries, pack_native, unpack_resource
+from casiowin_zh.native import Entries, pack_native, sha256, unpack_resource
 from casiowin_zh.porting import (
+    NativeTable,
     build_menu_only,
     discover_tables,
     english_table,
     inventory,
+    reviewed_menu_entries,
     same_entries,
 )
 
@@ -48,12 +51,12 @@ class PortingTest(unittest.TestCase):
             self.skipTest("CASIOWIN_TEST_PORT_ROM not supplied")
         rom = Path(path).read_bytes()
         data, profile, count = build_menu_only(rom)
-        self.assertEqual((profile, count), ("casio-menu-0202", 625))
+        self.assertEqual((profile, count), ("casio-menu-0202", 626))
         table = english_table(discover_tables(rom), "menu")
         entries = unpack_resource(data, "menu", count=1102, identity=table.identity)
         self.assertEqual(entries[0], b"Chinese\0")
         self.assertEqual(
-            sum(a != b for a, b in zip(entries[1:], table.entries[1:], strict=True)), 625
+            sum(a != b for a, b in zip(entries[1:], table.entries[1:], strict=True)), 626
         )
         self.assertEqual(build_menu_only(rom[OS_START:])[0], data)
         self.assertEqual(build_menu_only(bytes([0xA5]) * OS_START + rom[OS_START:])[0], data)
@@ -65,5 +68,31 @@ class PortingTest(unittest.TestCase):
             self.skipTest("CASIOWIN_TEST_ROM not supplied")
         rom = Path(path).read_bytes()
         data, profile, count = build_menu_only(rom)
-        self.assertEqual((profile, count), ("casio-menu-0205", 638))
-        self.assertEqual(data, build_menu(rom, LOCALE, load_glyphs(LOCALE / "glyphs.json")))
+        table = english_table(discover_tables(rom), "menu")
+        additions = reviewed_menu_entries(table)
+        self.assertEqual((profile, count), ("casio-menu-0205", 638 + len(additions)))
+        fixed = build_menu(rom, LOCALE, load_glyphs(LOCALE / "glyphs.json"))
+        self.assertEqual(
+            sha256(fixed), "f618c58a7a0964fc06c947c0f9f856e5df0465769006bd86056b54d7f805f828"
+        )
+        old, new = (
+            unpack_resource(payload, "menu", count=len(table.entries), identity=table.identity)
+            for payload in (fixed, data)
+        )
+        self.assertEqual(
+            {i for i, (a, b) in enumerate(zip(old, new, strict=True)) if a != b},
+            {entry.index for entry in additions},
+        )
+
+    def test_reviewed_menu_addition_requires_exact_native_bitmap(self) -> None:
+        original = bytes.fromhex("ffffe0800000c5d120ed1b50d5d550c51150c5d120800000")
+        entries: Entries = [None] * 1102
+        entries[1054] = original
+        table = NativeTable(0, 0, "menu", (b"PowerUSB", 2, 0), entries, "")
+        self.assertEqual(
+            [(entry.index, entry.source, entry.translation) for entry in reviewed_menu_entries(table)],
+            [(1054, "MEMO", "明细")],
+        )
+        self.assertNotEqual(menu_icon(original, "明细", load_glyphs()), original)
+        entries[1054] = original[:-1] + b"\x01"
+        self.assertEqual(reviewed_menu_entries(table), [])

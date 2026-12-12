@@ -20,7 +20,7 @@ def test_menus(
     resource.write_bytes(payload)
     model = ["--model", "gii-sh4a-q0-research"] if stage is not None else []
     if stage is None:
-        require((profile, count) == ("casio-menu-0202", 625), "Expected audited 2.02 menu table")
+        require((profile, count) == ("casio-menu-0202", 626), "Expected audited 2.02 menu table")
         require(not factory, "Factory exit requires explicit research stage adapter")
         replay(
             emu,

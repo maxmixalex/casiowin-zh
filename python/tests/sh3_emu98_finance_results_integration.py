@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 
 from casiowin_zh.catalog import object_dict
 from casiowin_zh.native import sha256
+from casiowin_zh.porting import discover_tables, english_table, reviewed_menu_entries
 from emu98_integration import replay, require
 from sh3_emu98_finance_integration import pixel
 from sh3_emu98_language_integration import MODELS, press
@@ -171,7 +172,16 @@ ZH_RESULT_GOLDENS = {
 }
 
 
+# Only the newly reviewed F5 bitmap changes on the two bond result pages.
+MEMO_GOLDENS = {
+    "bond-prc": "6699e0dbb5a5a5ddf89325c31891eddc58ac8a0608e9dddf551f28d56b525ff5",
+    "bond-yld": "9dbe398d54a43f1b18be751efb334e280799b1b5e51f930ad6eb12fc60b1df25",
+}
+
+
 def verify_frames(work: Path, scenario: str) -> dict[str, str]:
+    table = english_table(discover_tables((work / "staged.bin").read_bytes()), "menu")
+    has_memo = any(entry.index == 1054 for entry in reviewed_menu_entries(table))
     hashes = {}
     for name, _ in ROUTES[scenario]:
         stock, en, zh, back = (
@@ -215,7 +225,10 @@ def verify_frames(work: Path, scenario: str) -> dict[str, str]:
                         "Bond date digits changed",
                     )
         hashes[name] = sha256(zh)
-        require(hashes[name] == ZH_RESULT_GOLDENS[name], f"Chinese frame mismatch: {name}")
+        expected = (
+            MEMO_GOLDENS.get(name, ZH_RESULT_GOLDENS[name]) if has_memo else ZH_RESULT_GOLDENS[name]
+        )
+        require(hashes[name] == expected, f"Chinese frame mismatch: {name}")
     return hashes
 
 

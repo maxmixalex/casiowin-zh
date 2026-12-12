@@ -310,3 +310,37 @@ accepted. Six stock unknown MMIO addresses remain, so this is still
 permissive-MMIO evidence, not strict-MMIO or physical qualification.
 Only one independent ROM was requalified in this pass; the broader sample
 matrix and physical installer remain outstanding. No physical admission is widened.
+
+## Full message and soft-key language selection (2026-12-12)
+
+The previous legacy finance and application replays intentionally retained
+English soft keys to isolate message rendering. Native SYSTEM > LANG has
+separate message (G1L) and function-key menu (G1N) selections. REPT, GRPH
+and TABL already have shared Chinese bitmaps; they need no duplicate rules.
+
+The portable menu extension adds MEMO (native ID 1054) as 明细: pressing
+F5 on the bond result opens the original calculation detail diagram. The
+addition is selected only by the reviewed complete stock bitmap at that ID,
+not by a whole-OS digest. A different or missing bitmap stays native. The
+fixed audited production catalog and builder remain unchanged. The tested
+02.02 portable G1N changes only that one bitmap (626 translated slots of
+1102, still 28682 bytes); G1L and the composed OS are unchanged.
+
+On the initialized 2011.0801.1932 full ROM, native replay with Emu98 6dca7bf
+covers 60 distinct pages in five states: stock, localized English, Chinese
+messages only, both Chinese resources selected, and restored English.
+All 300 frames pass. The full-menu comparison confirms 143 translated
+visible slot occurrences and 14 retained ones. Two unmatched rectangles in
+the bond detail screen are diagram fragments, not menu labels, and remain
+identical. Actual Fn actions cover cash-flow repeat/graph, depreciation table
+and bond details. English fallback, exact inverse, whole-flash identity and
+no new unknown MMIO addresses pass. Six pre-existing peripheral gaps remain.
+
+```sh
+PYTHONPATH=python/src python python/tests/portable_full_language_integration.py --emu98 /path/to/emu98-cli --staged /path/to/local-staged-stock.bin
+```
+
+The staged disposable ROM must contain the newly built G1L and G1N loaded
+by the original guest USB protocol. This evidence covers one SH4A ROM;
+SH3 and other SH4A builds have not received this expanded replay yet.
+No strict-MMIO or physical-installer admission is implied.

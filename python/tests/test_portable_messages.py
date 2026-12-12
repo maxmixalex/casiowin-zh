@@ -9,7 +9,12 @@ from casiowin_zh.build import build_language
 from casiowin_zh.catalog import LOCALE, TARGET, load_glyphs, load_int_list, load_menus, load_object
 from casiowin_zh.native import NATIVE_HEADER, unpack_resource
 from casiowin_zh.portable_messages import compile_messages
-from casiowin_zh.porting import build_menu_only, discover_tables, english_table
+from casiowin_zh.porting import (
+    build_menu_only,
+    discover_tables,
+    english_table,
+    reviewed_menu_entries,
+)
 
 
 class PortableResourcesTest(unittest.TestCase):
@@ -30,7 +35,8 @@ class PortableResourcesTest(unittest.TestCase):
             ),
         )
         table = english_table(discover_tables(rom), "menu")
-        menu_ids = {x.index for x in load_menus()}
+        additions = reviewed_menu_entries(table)
+        menu_ids = {x.index for x in (*load_menus(), *additions)}
         index = next(
             i for i, x in enumerate(table.entries) if i and i not in menu_ids and x is not None
         )
@@ -40,7 +46,7 @@ class PortableResourcesTest(unittest.TestCase):
         variant = bytearray(rom)
         variant[pos] ^= 1
         payload, _, count = build_menu_only(bytes(variant))
-        self.assertEqual(count, 638)
+        self.assertEqual(count, 638 + len(additions))
         entries = unpack_resource(
             payload, "menu", count=len(table.entries), identity=table.identity
         )

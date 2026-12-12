@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Native 02.02 sheet transfers, program, storage and LINK replays."""
+"""Native early SH4A sheet transfers and legacy management replays."""
 
 import argparse
 import json
@@ -166,11 +166,27 @@ def normalize_cursor(frame: bytes, key: str) -> bytes:
     return bytes(result)
 
 
-def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
+def verify(emu: Path, staged: Path, work: Path, *, modern_203: bool = False) -> dict[str, object]:
+    # The 02.03 sample shares every reviewed SSHT golden except RUN-MAT's
+    # cursor after variable readback. Do not reuse the legacy management
+    # goldens for applications that have only exploratory 02.03 evidence.
+    routes = (
+        {k: ROUTES[k] for k in ("transfer", "matrix", "file", "jump", "delete", "clear")}
+        if modern_203
+        else ROUTES
+    )
+    goldens = dict(GOLDENS)
+    if modern_203:
+        goldens["transfer-varread"] = (
+            "5fed70ced1192797ac0e80bd889bdbd7ca03f0a975ced3c9d4ac853382d73380"
+        )
     original = staged.read_bytes()
     experiment = build_mini_experiment(original)
     result = experiment.render
-    require(result.abi.architecture == "sh4a" and result.abi.legacy, "Legacy SH4A expected")
+    require(
+        result.abi.architecture == "sh4a" and result.abi.legacy != modern_203,
+        "Unexpected early SH4A ABI for selected fixture",
+    )
     menu, _, _ = build_menu_only(original)
     require(original[OS_END:].count(result.language) == 1, "Missing staged G1L")
     require(original[OS_END:].count(menu) == 1, "Missing staged G1N")
@@ -225,7 +241,7 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
         ("back", localized, choose + restore),
     ):
         commands = [*initial, *setup, f"snapshot-save {tag}.snap"]
-        for scenario, rows in ROUTES.items():
+        for scenario, rows in routes.items():
             commands.append(f"snapshot-load {tag}.snap")
             for i, (name, route) in enumerate(rows):
                 commands.extend(
@@ -240,7 +256,7 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
         require(all(s["exceptions"] == 0 for s in statuses), "CPU exception")
         mmio[tag] = {addr for s in statuses for addr in object_dict(s["unknown_mmio"])}
         require(mmio[tag] <= mmio["stock"], f"New unknown MMIO: {tag}")
-        for scenario in ROUTES:
+        for scenario in routes:
             final = (work / f"{tag}-{scenario}.bin").read_bytes()
             require(final[:OS_END] == rom.read_bytes()[:OS_END], "Boot/OS changed")
             require(
@@ -249,7 +265,7 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
             )
     checked = 0
     frames = {}
-    for scenario, rows in ROUTES.items():
+    for scenario, rows in routes.items():
         for name, _ in rows:
             key = f"{scenario}-{name}"
             stock, en, zh, back = (
@@ -261,7 +277,7 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
                 == normalize_cursor(back, key),
                 f"English fallback differs: {key}",
             )
-            require(sha256(zh) == GOLDENS[key], f"Chinese LCD differs: {key}")
+            require(sha256(zh) == goldens[key], f"Chinese LCD differs: {key}")
             # The formula, cell coordinates, numeric selectors, and target
             # variable/matrix names begin at the original column 10.
             if scenario in ("transfer", "matrix", "file") and name not in (
@@ -342,12 +358,19 @@ def main() -> None:
     parser.add_argument("--emu98", type=Path, required=True)
     parser.add_argument("--staged", type=Path, required=True)
     parser.add_argument("--work", type=Path)
+    parser.add_argument("--modern-203", action="store_true", help="02.03 SSHT fixture only")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="csw-legacy-transfer-") as folder:
         work = args.work.resolve() if args.work else Path(folder)
         if args.work:
             work.mkdir(parents=True, exist_ok=False)
-        print(json.dumps(verify(args.emu98.resolve(), args.staged.resolve(), work)))
+        print(
+            json.dumps(
+                verify(
+                    args.emu98.resolve(), args.staged.resolve(), work, modern_203=args.modern_203
+                )
+            )
+        )
 
 
 if __name__ == "__main__":

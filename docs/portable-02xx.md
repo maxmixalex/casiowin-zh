@@ -443,3 +443,31 @@ field rules where the native caller is already bound. A separate exploratory
 02.03 replay of the 94 pages confirms program/storage management display,
 but transfer titles and selected field rows still contain English; this
 is not a completed 02.03 transfer qualification.
+
+## Modern 02.03 spreadsheet transfer parity (2026-12-12)
+
+Three independently observed native call sites reuse 15 existing shared
+SSHT rules for transfer headings, the first selected row and the second
+unselected row. The initialized 2013.0322.1115 sample now binds 1,514 shared
+and 17 compatibility context rules. The other already mapped row paths
+remain unchanged. No new translation, firmware digest allowlist or runtime
+hook is required.
+
+The 02.03 fixture uses the same native sheet operations and reviewed Chinese
+LCD goldens as the legacy replay, except for the original RUN-MAT cursor
+following variable readback. All 59 sheet pages in four language states
+(236 frames) pass, including formula fill, list/list-file/matrix round trips,
+variable readback, cell jump, sheet deletion and clearing cells. 173,824
+nontranslation pixels, per-route storage identity, restored English, exact
+inverse and unchanged Bootcode/OS pass. No additional unknown MMIO occurs;
+six stock peripheral gaps remain. The 02.03 sheet chart/statistics and
+other application workflows still need further qualification.
+
+```sh
+PYTHONPATH=python/src python python/tests/portable_legacy_transfer_integration.py --modern-203 --emu98 /path/to/emu98-cli --staged /path/to/local-0203-staged-stock.bin
+```
+
+All 14 currently recovered independent OS samples build and reverse exactly.
+Only the targeted 02.03 composition changes; the other 13 output images
+and all 14 G1L/G1N pairs are byte-identical to the preceding build. No physical
+installer admission is widened.

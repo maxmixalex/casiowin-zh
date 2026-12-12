@@ -852,6 +852,57 @@ build-nor/emu98-sdk-tests /path/to/staged.bin /path/to/generated-resources \
 ```
 
 The resource directory must contain ZH_PLAN.BIN, ZH_PAGE.BIN, ZH_CN.G1L
-and ZH_MENU.G1N matching the staged image. The stack fix passes host unit
-and synthetic NOR tests; its new SH build and successful native replay
-remain outstanding. No physical admission is expanded.
+and ZH_MENU.G1N matching the staged image. The historical static-session
+revision (3b07c6d) exceeded the SH static RAM region by 1824 bytes. The
+subsequent heap-scratch revision instead allocates temporary parsing storage
+before the OS callback and releases it after preparation. It authenticates
+the live OS in a single scan and reuses that authenticated digest for HOME,
+without relaxing the fixed settings gate or confirmation recheck.
+
+The pinned fxSDK build of 626299f succeeds for all five Add-ins, with
+5184 of 6144 bytes of static RAM used by ZHPORT. SH GCC 14.1.0 reports
+individual stack frames of 116 B for Session::prepare and 460 B for
+Transaction::prepare_impl (not stack high-water marks). Six local CTest
+groups pass, including isolated SH worker tests. The fixed physical
+candidate and read-only checker retain their symbol and write restrictions.
+
+Native USB staging and native ZHPORT installation now pass on disposable
+02.05 (Graph 75) and 02.09 (Graph 95) virtual images assembled from
+original OS prefixes, not full owned ROM dumps. Each passes unarmed refusal,
+read-only RAM probes, cancellation/re-preflight without writes, 96 page
+readbacks and exact full-Flash endpoint comparison. The individual install
+passes do not certify the complete same-run cold-restart/uninstall sequence.
+No physical admission is expanded.
+
+
+### Uninstall and later user data
+
+The compact archive contains deduplicated 4 KiB pages of both OS endpoints,
+not a snapshot of user storage. A stock restoration never requires the G1L or
+G1N files. A missing, fragmented or ambiguous recovery archive must still
+reject before any write. The descriptor and archive are both needed for the
+portable path. Restore English before uninstalling, then keep the archive and
+separate ROM backup until verified restart. No automatic file deletion is
+performed while the patched OS is running.
+
+A disposable SH4A 02.05 virtual ROM was localized, booted, and a new user file
+was imported using native USB. `portable-undo` using only the descriptor and
+compact archive restored the original OS digest, while preserving the entire
+updated storage and Bootcode byte for byte. After stock restart, native USB
+readback of the new file matched the original. The isolated SH worker also
+passed a 192-page install/undo roundtrip on that updated-storage image. The
+session unit regression denies language reads during uninstall, tests missing
+archive rejection with zero writes, and rejects reinstall without translations.
+A separate `--portable-uninstall-staged` replay then starts the actual
+ZHPORT Add-in on a localized 02.05 virtual image with the new USB-imported
+user file and matching current resources. The unarmed action issues no
+writes; the six read-only probes and all 96 SH-worker page readbacks pass.
+Final verification and a full-image comparison confirm stock OS bytes,
+unchanged current Bootcode and user storage, and an unchanged input file.
+The native test is separate from the stock-start installation replay; the
+no-language-files check is a session/isolated-worker regression rather than
+a native Add-in replay with those files removed.
+
+These are emulator results, not physical-device qualification. SH3 native
+writes, real-device timing and a recovery entry independent of a damaged OS
+remain outstanding.

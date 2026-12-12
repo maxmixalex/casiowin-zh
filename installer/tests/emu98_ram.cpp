@@ -395,8 +395,11 @@ void portable_guest(const Bytes& worker, Bytes stock, Bytes localized, Bytes des
         csw::portable::Session session;
         csw::portable::Transaction scratch;
         const auto raw = machine_reader(machine);
-        require(session.prepare(raw, view(descriptor), view(packed), view(language), view(menu),
-                                workspace, scratch) == csw::Error::ok &&
+        // Restoring the original OS must be independent of translation files.
+        const auto messages = target == csw::Mode::localized ? view(language) : csw::Reader{};
+        const auto softkeys = target == csw::Mode::localized ? view(menu) : csw::Reader{};
+        require(session.prepare(raw, view(descriptor), view(packed), messages, softkeys, workspace,
+                                scratch) == csw::Error::ok &&
                     session.mapping().target == target,
                 "native portable session preparation failed");
         const auto count = session.mapping().count;

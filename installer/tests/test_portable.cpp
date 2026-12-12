@@ -344,6 +344,52 @@ void session_roundtrip(std::uint32_t count) {
             "outside-OS mutation reported success");
 }
 
+void uninstall_preserves_live_storage() {
+    Fixture fixture(6);
+    auto live = fixture.localized;
+    constexpr auto base = os_end + 2;
+    std::copy(fixture.packed.begin(), fixture.packed.end(), live.begin() + base);
+    // This represents user data created or changed *after* installation.
+    // Neither the stock OS digest nor the recovery archive binds old storage.
+    std::fill_n(live.end() - 4096, 4096, 0x5a);
+    auto expected = live;
+    std::copy(fixture.stock.begin() + os_start, fixture.stock.begin() + os_end,
+              expected.begin() + os_start);
+    csw::portable::Session session;
+    csw::portable::Transaction scratch;
+    std::array<std::uint8_t, page_size> workspace{};
+    // Uninstall must not read the optional translations at all. On a real
+    // device, missing language files produce an empty reader.
+    unsigned language_reads = 0;
+    const csw::Reader inaccessible{&language_reads, 3,
+                                   [](void* context, std::uint32_t, std::span<std::uint8_t>) {
+                                       ++*static_cast<unsigned*>(context);
+                                       return false;
+                                   }};
+    const auto prepare = [&] {
+        return session.prepare(reader(live), reader(fixture.plan), reader(fixture.packed),
+                               inaccessible, inaccessible, workspace, scratch);
+    };
+    SessionProbe probe{&live, &expected, 0, 0, 0, 6 * sector_size};
+    const auto executor = csw::portable::PageExecutor{&probe, mock_page, observe};
+    const auto localized = live;
+    // A missing archive still blocks uninstall, without a write callback.
+    std::fill_n(live.begin() + base, fixture.packed.size(), 0xff);
+    require(prepare() == csw::Error::source && session.mapping().count == 0 &&
+                session.execute(reader(live), executor) != csw::Error::ok && probe.calls == 0,
+            "uninstall without a mapped recovery archive must reject");
+    live = localized;
+    require(prepare() == csw::Error::ok && session.mapping().target == csw::Mode::stock &&
+                language_reads == 0,
+            "uninstall must not require language resources");
+    require(session.execute(reader(live), executor) == csw::Error::ok && live == expected &&
+                probe.verified == os_end - os_start && language_reads == 0,
+            "uninstall must preserve storage created after install");
+    require(prepare() == csw::Error::resource && language_reads == 1 &&
+                session.mapping().count == 0,
+            "reinstallation without language resources must reject");
+}
+
 void reject_invalid() {
     Fixture fixture(5);
     csw::portable::Transaction transaction;
@@ -406,6 +452,7 @@ int main() {
         session_roundtrip(count);
     }
     inspect_single_live_pass();
+    uninstall_preserves_live_storage();
     reject_invalid();
     std::cout << "Portable transaction tests passed\n";
 }

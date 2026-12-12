@@ -603,7 +603,8 @@ void transition(emu98::Machine& machine, const Symbols& syms, const Bytes& befor
 // Unlike emu98-portable-tests, every write is executed by the actual SDK
 // application and isolated SH worker. The input has exactly one Add-in
 // (ZHPORT, first user application); this never contacts a physical device.
-void reach(emu98::Machine& machine, Address address, const char* label) {
+void reach(emu98::Machine& machine, Address address, const char* label,
+           bool retain_breakpoint = false) {
     machine.set_breakpoint(address);
     const auto end = machine.cpu.cycles + preparation_budget;
     unsigned idle = 0;
@@ -626,7 +627,9 @@ void reach(emu98::Machine& machine, Address address, const char* label) {
         std::cerr << label << ": " << machine.status_json() << '\n';
         throw std::runtime_error(label);
     }
-    machine.clear_breakpoint();
+    if (!retain_breakpoint) {
+        machine.clear_breakpoint();
+    }
 }
 
 void portable_product_transition(emu98::Machine& machine, const Symbols& syms,
@@ -650,6 +653,9 @@ void portable_product_transition(emu98::Machine& machine, const Symbols& syms,
     reach(machine, syms.home, "portable HOME not reached");
     require(machine.cpu.r[5] == static_cast<unsigned>(source), "portable HOME mode differs");
     const auto home_cycles = machine.cpu.cycles;
+    std::cout << "PASS: portable " << (source == csw::Mode::stock ? "stock" : "localized")
+              << " HOME, cycles " << home_cycles << '\n'
+              << std::flush;
     machine.run(12'000'000);
     const auto initial_nor = *machine.nor_status();
     const auto no_write = [&] {
@@ -667,19 +673,21 @@ void portable_product_transition(emu98::Machine& machine, const Symbols& syms,
     no_write();
     machine.key("F6");
     reach(machine, syms.home, "unarmed action did not return to HOME");
+    std::cout << "PASS: unarmed portable action, zero NOR writes\n" << std::flush;
     machine.run(12'000'000);
     const auto preflight = [&] {
         machine.write(syms.arm, 4, token);
         machine.key("F1");
         for (const auto& sector : std::span(plan.sectors).first(plan.count)) {
-            machine.set_breakpoint(syms.bridge);
-            machine.run(preparation_budget);
-            require(machine.at_breakpoint(), "portable preflight RAM probe not reached");
+            reach(machine, syms.bridge, "portable preflight RAM probe not reached", true);
             execute_bridge(machine, syms, sector, false);
             no_write();
         }
         reach(machine, syms.confirmation, "portable confirmation not reached");
         no_write();
+        std::cout << "PASS: portable confirmation, " << plan.count << " read-only probes, cycles "
+                  << machine.cpu.cycles << '\n'
+                  << std::flush;
     };
     preflight();
     const auto confirm_cycles = machine.cpu.cycles;
@@ -709,10 +717,8 @@ void portable_product_transition(emu98::Machine& machine, const Symbols& syms,
     for (std::uint32_t i = 0; i < plan.count; ++i) {
         const auto& sector = plan.sectors[i];
         for (std::uint32_t page = 0; page < csw::ram::page_count; ++page) {
-            machine.set_breakpoint(syms.bridge);
-            machine.run(preparation_budget);
-            require(machine.at_breakpoint() && machine.cpu.r[6] == syms.body,
-                    "portable SDK page bridge not reached");
+            reach(machine, syms.bridge, "portable SDK page bridge not reached", true);
+            require(machine.cpu.r[6] == syms.body, "unexpected portable SDK bridge body");
             require(machine.lcd != last_lcd, "portable progress LCD did not advance");
             last_lcd = machine.lcd;
             execute_bridge(machine, syms, sector, true, page);
@@ -740,7 +746,8 @@ void portable_product_transition(emu98::Machine& machine, const Symbols& syms,
               << std::flush;
 }
 
-int portable_sdk(const char* rom, const char* resources, const char* addin, const char* sym) {
+int portable_sdk(const char* rom, const char* resources, const char* addin, const char* sym,
+                 bool uninstall_only = false) {
     const auto stock = load(rom, csw::profile::rom_size);
     const std::filesystem::path dir(resources);
     const auto descriptor = load(dir / "ZH_PLAN.BIN", csw::portable::max_plan_size);
@@ -761,6 +768,20 @@ int portable_sdk(const char* rom, const char* resources, const char* addin, cons
     csw::portable::Transaction tx;
     require(tx.open(view(descriptor), view(archive)) == csw::Error::ok,
             "portable descriptor rejected");
+    if (uninstall_only) {
+        // A separately USB-staged localized image may contain user data
+        // created after installation. Do not compare it to old stock storage.
+        Bytes expected(stock.size());
+        require(tx.restore(view(stock), csw::Mode::stock, expected) == csw::Error::ok,
+                "expected stock image rejected");
+        emu98::Machine machine(stock, false, emu98::NorProfile{});
+        portable_product_transition(machine, syms, tx, stock, language, menu, csw::Mode::localized);
+        require(equal(machine.flash_image(), expected) &&
+                    load(rom, csw::profile::rom_size) == stock,
+                "native uninstall or input differs");
+        std::cout << "PASS: native ZHPORT uninstall with exact current storage\n";
+        return 0;
+    }
     Bytes localized(stock.size());
     require(tx.restore(view(stock), csw::Mode::localized, localized) == csw::Error::ok,
             "expected localized image rejected");
@@ -777,12 +798,15 @@ int portable_sdk(const char* rom, const char* resources, const char* addin, cons
 
 int main(int argc, char** argv) {
     try {
-        if (argc == 6 && std::string_view(argv[5]) == "--portable-staged") {
-            return portable_sdk(argv[1], argv[2], argv[3], argv[4]);
+        if (argc == 6 && (std::string_view(argv[5]) == "--portable-staged" ||
+                          std::string_view(argv[5]) == "--portable-uninstall-staged")) {
+            return portable_sdk(argv[1], argv[2], argv[3], argv[4],
+                                std::string_view(argv[5]) == "--portable-uninstall-staged");
         }
         require(argc == 5 || (argc == 4 && std::string_view(argv[3]) == "--plan-only"),
                 "Usage: emu98-sdk-tests ROM RESOURCES ZHVM.G1A SYMBOLS (or --plan-only); "
-                "STAGED_ROM RESOURCES ZHPORT.G1A SYMBOLS --portable-staged");
+                "STAGED_ROM RESOURCES ZHPORT.G1A SYMBOLS --portable-staged or "
+                "--portable-uninstall-staged");
         const auto original = load(argv[1], csw::profile::rom_size);
         const std::filesystem::path dir = argv[2];
         const Resources r{load(dir / "ZH_CN.G1L", csw::profile::language_size),

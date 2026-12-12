@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "portable_fixture.hpp"
+#include "csw/portable_runtime.hpp"
 
 namespace {
 using namespace csw_test;
@@ -153,6 +154,124 @@ void mapped_roundtrip(std::uint32_t count) {
     }
 }
 
+struct SessionProbe {
+    Bytes* live{};
+    const Bytes* expected{};
+    std::uint32_t calls{}, written{}, verified{}, expected_total{};
+    bool fail{}, no_write{}, corrupt_outside{};
+};
+
+csw::Error mock_page(void* opaque, const csw::SectorSource& sector, std::uint32_t page) {
+    auto& state = *static_cast<SessionProbe*>(opaque);
+    ++state.calls;
+    if (state.fail) {
+        return csw::Error::target;
+    }
+    if (state.no_write) {
+        return csw::Error::ok;
+    }
+    auto& live = *state.live;
+    if (page == 0 && sector.erase) {
+        std::fill_n(live.begin() + sector.offset, sector_size, 0xff);
+    }
+    const auto offset = sector.offset + page * page_size;
+    std::copy_n(live.begin() + sector.pages[page], page_size, live.begin() + offset);
+    if (state.corrupt_outside) {
+        live[0x80] ^= 1;
+        state.corrupt_outside = false;
+    }
+    return csw::Error::ok;
+}
+
+void observe(void* opaque, csw::portable::Stage stage, std::uint32_t done, std::uint32_t total) {
+    auto& state = *static_cast<SessionProbe*>(opaque);
+    if (stage == csw::portable::Stage::verifying) {
+        require(total == os_end - os_start && done >= state.verified && done <= total &&
+                    state.written == state.expected_total,
+                "invalid verification progress");
+        if (done == total) {
+            require(*state.live == *state.expected, "premature completed verification");
+        }
+        state.verified = done;
+    } else {
+        require(total == state.expected_total && done >= state.written && done <= total &&
+                    done % page_size == 0 && done == state.calls * page_size,
+                "progress ahead of verified pages");
+        state.written = done;
+    }
+}
+
+void session_roundtrip(std::uint32_t count) {
+    Fixture fixture(count);
+    auto live = fixture.stock;
+    constexpr auto base = os_end + 2;
+    std::copy(fixture.packed.begin(), fixture.packed.end(), live.begin() + base);
+    const auto stock = live;
+    auto localized = fixture.localized;
+    std::copy(live.begin() + os_end, live.end(), localized.begin() + os_end);
+    csw::portable::Session session;
+    std::array<std::uint8_t, page_size> workspace{};
+    const auto prepare = [&] {
+        return session.prepare(reader(live), reader(fixture.plan), reader(fixture.packed),
+                               reader(fixture.language), reader(fixture.menu), workspace);
+    };
+    SessionProbe probe{&live, &localized, 0, 0, 0, count * sector_size};
+    const auto executor = csw::portable::PageExecutor{&probe, mock_page, observe};
+    require(prepare() == csw::Error::ok && session.mapping().source == csw::Mode::stock &&
+                session.mapping().count == count,
+            "session auto-install");
+    session.cancel();
+    require(session.execute(reader(live), executor) != csw::Error::ok && probe.calls == 0,
+            "cancelled session accepted");
+    for (const auto address : {0u, os_start, base + 16, base + page_size, rom_size - 1}) {
+        require(prepare() == csw::Error::ok, "session prepare for stale-source test");
+        live[address] ^= 1;
+        require(session.execute(reader(live), executor) == csw::Error::source && probe.calls == 0 &&
+                    session.mapping().count == 0,
+                "changed live image reached writer");
+        live[address] ^= 1;
+    }
+    // The first target page containing data can differ, so a lying executor
+    // must not advance past it or report final success.
+    require(prepare() == csw::Error::ok, "session prepare for false readback");
+    probe.no_write = true;
+    require(session.execute(reader(live), executor) == csw::Error::target &&
+                probe.written < probe.expected_total && probe.verified == 0 && live == stock,
+            "false page acknowledgement advanced verification");
+    probe = {&live, &localized, 0, 0, 0, count * sector_size};
+    require(prepare() == csw::Error::ok, "session prepare for failure");
+    probe.fail = true;
+    require(session.execute(reader(live), executor) == csw::Error::target && probe.calls == 1 &&
+                probe.written == 0 && probe.verified == 0 && live == stock,
+            "failure advanced page cursor");
+    probe = {&live, &localized, 0, 0, 0, count * sector_size};
+    require(prepare() == csw::Error::ok, "session prepare normal install");
+    // Inputs may be destroyed after preparation. Execution uses only live
+    // flash, not the original Bfile-like callbacks or the descriptor object.
+    const auto descriptor = fixture.plan;
+    const auto archive = fixture.packed;
+    fixture.plan.clear();
+    fixture.packed.clear();
+    require(session.execute(reader(live), executor) == csw::Error::ok && live == localized &&
+                probe.written == probe.expected_total && probe.verified == os_end - os_start,
+            "closed-file session install");
+    require(session.execute(reader(live), executor) != csw::Error::ok,
+            "consumed session executed again");
+    fixture.plan = descriptor;
+    fixture.packed = archive;
+    probe = {&live, &stock, 0, 0, 0, count * sector_size};
+    require(prepare() == csw::Error::ok && session.mapping().source == csw::Mode::localized &&
+                session.execute(reader(live), executor) == csw::Error::ok && live == stock &&
+                probe.verified == os_end - os_start,
+            "session auto-uninstall");
+    probe = {&live, &localized, 0, 0, 0, count * sector_size};
+    probe.corrupt_outside = true;
+    require(prepare() == csw::Error::ok &&
+                session.execute(reader(live), executor) == csw::Error::target &&
+                probe.verified < os_end - os_start,
+            "outside-OS mutation reported success");
+}
+
 void reject_invalid() {
     Fixture fixture(5);
     csw::portable::Transaction transaction;
@@ -212,6 +331,7 @@ int main() {
     for (const auto count : {2u, 5u, 6u, 10u, 36u}) {
         roundtrip(count);
         mapped_roundtrip(count);
+        session_roundtrip(count);
     }
     reject_invalid();
     std::cout << "Portable transaction tests passed\n";

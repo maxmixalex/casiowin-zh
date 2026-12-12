@@ -37,6 +37,12 @@ class Transaction {
     [[nodiscard]] Error prepare_mapped(Reader current, Reader language, Reader menu, Mode target,
                                        bool recovery, std::span<std::uint8_t> workspace,
                                        MappedPlan& plan) const;
+    // Discover the intact endpoint once and prepare the opposite endpoint.
+    [[nodiscard]] Error prepare_normal(Reader current, Reader language, Reader menu,
+                                       std::span<std::uint8_t> workspace, MappedPlan& plan) const;
+    [[nodiscard]] Digest endpoint_digest(Mode target) const {
+        return target == Mode::stock ? stock_ : localized_;
+    }
     [[nodiscard]] std::uint32_t sector_count() const {
         return count_;
     }
@@ -45,6 +51,9 @@ class Transaction {
     }
 
   private:
+    [[nodiscard]] Error prepare_impl(Reader current, Reader language, Reader menu, Mode target,
+                                     bool recovery, std::span<std::uint8_t> workspace,
+                                     MappedPlan& plan) const;
     [[nodiscard]] bool read_sector(Reader current, std::uint32_t offset, Mode target,
                                    std::uint32_t position, std::span<std::uint8_t> out) const;
     [[nodiscard]] Error verify_projection(Reader current) const;

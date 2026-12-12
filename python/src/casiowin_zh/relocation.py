@@ -299,6 +299,8 @@ def local_package(
     descriptor += struct.pack(f">{2 * len(sectors)}I", *sectors, *reverse)
     return {
         "host-plan.bin": descriptor,
+        # Same simulation-only descriptor under a native 8.3 filename.
+        "ZH_PLAN.BIN": descriptor,
         "ZH_PATCH.BIN": bytes(packet),
         "ZH_PAGE.BIN": packed,
         "transaction.json": manifest,

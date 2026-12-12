@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "csw/device_ui.hpp"
 #include "csw/ram_worker.hpp"
+#include "csw/portable.hpp"
 #include "ui_glyphs.hpp"
 
 #include <gint/display.h>
@@ -17,8 +18,7 @@ namespace csw::ui {
 namespace {
 constexpr int screen_width = 128;
 constexpr int footer_y = 56;
-constexpr unsigned sector_count = static_cast<unsigned>(profile::install_order.size());
-static_assert(sector_count == 5 && ram::sector_size == 65536);
+static_assert(ram::sector_size == 65536);
 
 // Small, fixed-width Latin glyphs for version labels, filenames and counters.
 // Chinese text uses the existing Fusion Pixel 7x7 subset.
@@ -262,16 +262,28 @@ std::u32string_view action(Mode mode) {
     return mode == Mode::stock ? U"正在安装" : U"正在卸载";
 }
 
-constexpr unsigned segment_width = 18;
-constexpr unsigned total_columns = sector_count * segment_width;
-constexpr unsigned write_size = sector_count * ram::sector_size;
-
-void progress_bar(unsigned written, unsigned hashed) {
-    for (unsigned i = 0; i < sector_count; ++i) {
-        const int x = 4 + static_cast<int>(i * 24u);
-        outline(x, 45, 22, 8);
-        for (unsigned col = 0; col < segment_width; ++col) {
-            const unsigned position = i * segment_width + col;
+// Retain the original 120-pixel bar, including the exact five-sector raster.
+// For large plans group progress into at most 12 visible cells rather than
+// draw unreadable one-pixel segments. Counters always use the real total.
+constexpr unsigned bar_width = 120;
+constexpr unsigned max_segments = 12;
+unsigned segments(unsigned sectors) {
+    return std::min(sectors, max_segments);
+}
+unsigned bar_columns(unsigned sectors) {
+    const auto cells = segments(sectors);
+    return cells == 0 ? 0 : bar_width - 6u * cells;
+}
+void progress_bar(unsigned sectors, unsigned written, unsigned hashed) {
+    const auto cells = segments(sectors);
+    unsigned position = 0;
+    for (unsigned i = 0; i < cells; ++i) {
+        const auto begin = i * bar_width / cells;
+        const auto end = (i + 1) * bar_width / cells;
+        const auto w = end - begin - 2;
+        const int x = 4 + static_cast<int>(begin);
+        outline(x, 45, static_cast<int>(w), 8);
+        for (unsigned col = 0; col < w - 4; ++col, ++position) {
             for (int y = 47; y <= 50; ++y) {
                 if (position < hashed ||
                     (position < written && (static_cast<unsigned>(y) + col) % 2u == 0)) {
@@ -282,27 +294,33 @@ void progress_bar(unsigned written, unsigned hashed) {
     }
 }
 
-std::uint32_t write_bytes(unsigned sector, unsigned pages) {
-    return (std::min(sector, sector_count) * ram::page_count +
-            std::min<unsigned>(pages, ram::page_count)) *
+std::uint32_t write_bytes(unsigned sector, unsigned pages, unsigned sectors) {
+    return std::min(std::min(sector, sectors) * ram::page_count +
+                        std::min<unsigned>(pages, ram::page_count),
+                    sectors * ram::page_count) *
            ram::page_size;
 }
 
-void counter(std::uint32_t value, std::u32string_view suffix) {
-    std::array<char32_t, 20> buffer{};
-    auto pos = buffer.size() - suffix.size();
-    std::copy(suffix.begin(), suffix.end(), buffer.begin() + static_cast<std::ptrdiff_t>(pos));
-    do {
-        buffer[--pos] = U'0' + value % 10u;
-        value /= 10u;
-    } while (value != 0);
+void counter(std::uint32_t value, std::uint32_t total, std::u32string_view unit) {
+    std::array<char32_t, 24> buffer{};
+    auto pos = buffer.size() - unit.size();
+    std::copy(unit.begin(), unit.end(), buffer.begin() + static_cast<std::ptrdiff_t>(pos));
+    const auto digits = [&](std::uint32_t number) {
+        do {
+            buffer[--pos] = U'0' + number % 10u;
+            number /= 10u;
+        } while (number != 0);
+    };
+    digits(total);
+    buffer[--pos] = U'/';
+    digits(value);
     right(36, {buffer.data() + pos, buffer.size() - pos});
 }
 
 } // namespace
 
 void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVersion version,
-          bool restart_required) {
+          bool restart_required, bool settings_available) {
     dclear(C_WHITE);
     brand();
     text(26, 4, U"fx-9860G 系列");
@@ -314,7 +332,7 @@ void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVer
     divider(23);
     // Known endpoint hashes establish the exact version even if a read-only
     // query failed; unknown endpoints may report a version but are not admitted.
-    if (!version.valid && mode != Mode::unknown) {
+    if (!version.valid && mode != Mode::unknown && settings_available) {
         version = {0x02, 0x05, 0x0201, true};
     }
     std::array<char32_t, 10> number{};
@@ -358,7 +376,9 @@ void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVer
     } else {
         if (hardware_supported && mode != Mode::unknown) {
             key(0, mode == Mode::stock ? U"安装" : U"卸载");
-            key(1, U"设置");
+            if (settings_available) {
+                key(1, U"设置");
+            }
         }
         key(5, U"帮助");
     }
@@ -386,31 +406,39 @@ void checked(Mode mode) {
     dupdate();
 }
 
-void progress(Mode mode, unsigned sector, unsigned completed_pages, bool preparing) {
+void progress(Mode mode, unsigned sector, unsigned completed_pages, bool preparing,
+              unsigned sectors) {
     dclear(C_WHITE);
     text(4, 3, action(mode));
     phase(1);
     text(4, 36, U"写入中");
-    const auto bytes = write_bytes(sector, completed_pages);
+    const auto count = std::min<unsigned>(sectors, portable::max_sectors);
+    const auto bytes = write_bytes(sector, completed_pages, count);
+    const auto total = count * ram::sector_size;
     if (preparing) {
         right(36, U"准备中");
+    } else if (total < 1000000) {
+        counter(bytes, total, U" B");
     } else {
-        counter(bytes, U"/327680 B");
+        // Every reported write boundary is a 4 KiB page. The conversion is
+        // exact and keeps the label clear even at the largest supported plan.
+        counter(bytes / 1024u, total / 1024u, U" KiB");
     }
-    progress_bar(bytes * total_columns / write_size, 0);
+    progress_bar(count, total == 0 ? 0 : bytes * bar_columns(count) / total, 0);
     centered(56, U"请勿断电或重启");
     dupdate();
 }
 
-void verifying(Mode mode, std::uint32_t hashed_bytes) {
+void verifying(Mode mode, std::uint32_t hashed_bytes, unsigned sectors) {
     dclear(C_WHITE);
     text(4, 3, action(mode));
     phase(2);
     text(4, 36, U"校验中");
     const auto bytes = std::min(hashed_bytes, profile::os_size);
-    static_assert(profile::os_size == 2304u * 1024u);
-    counter(bytes / 1024u, U"/2304 KiB");
-    progress_bar(total_columns, bytes * total_columns / profile::os_size);
+    const auto count = std::min<unsigned>(sectors, portable::max_sectors);
+    const auto columns = bar_columns(count);
+    counter(bytes / 1024u, profile::os_size / 1024u, U" KiB");
+    progress_bar(count, columns, bytes * columns / profile::os_size);
     centered(56, U"请勿断电或重启");
     dupdate();
 }
@@ -540,7 +568,18 @@ constexpr auto usage_help = wrap_help(std::array<std::u32string_view, 8>{
     U"写入失败时不要断电，保留备份并检查原因。",
 });
 
-std::span<const std::u32string_view> help_lines(unsigned topic) {
+constexpr auto portable_usage_help = wrap_help(std::array<std::u32string_view, 8>{
+    U"模拟测试。先保存电脑端完整备份。",
+    U"传入管理器、G1L、G1N、ZH_PAGE.BIN 和 ZH_PLAN.BIN。",
+    U"选择安装并通过预检，确认后请勿断电或重启。",
+    U"完成时按机背 RESTART。",
+    U"重启后在原厂系统的语言设置中选择两项中文语言。",
+    U"如需卸载，先切换两项语言为英文，再选卸载。",
+    U"请保留恢复文件和备份。",
+    U"写入失败时不要断电，保留备份并检查原因。",
+});
+
+std::span<const std::u32string_view> help_lines(unsigned topic, bool portable) {
     switch (topic) {
     case 0:
         return std::span(message_help.lines).first(message_help.count);
@@ -549,7 +588,8 @@ std::span<const std::u32string_view> help_lines(unsigned topic) {
     case 2:
         return std::span(patch_help.lines).first(patch_help.count);
     default:
-        return std::span(usage_help.lines).first(usage_help.count);
+        return portable ? std::span(portable_usage_help.lines).first(portable_usage_help.count)
+                        : std::span(usage_help.lines).first(usage_help.count);
     }
 }
 } // namespace
@@ -584,11 +624,11 @@ void settings(Mode mode, const Languages& languages, unsigned selected, bool fai
     dupdate();
 }
 
-unsigned help_line_count(unsigned topic) {
-    return static_cast<unsigned>(help_lines(std::min(topic, help_topics - 1)).size());
+unsigned help_line_count(unsigned topic, bool portable) {
+    return static_cast<unsigned>(help_lines(std::min(topic, help_topics - 1), portable).size());
 }
 
-void help(unsigned topic, unsigned offset) {
+void help(unsigned topic, unsigned offset, bool portable) {
     dclear(C_WHITE);
     topic = std::min(topic, help_topics - 1);
     text(4, 4, U"汉化帮助");
@@ -597,7 +637,7 @@ void help(unsigned topic, unsigned offset) {
     constexpr std::array<std::u32string_view, help_topics> tabs{U"消息", U"菜单", U"补丁", U"使用"};
     right(4, titles[topic]);
     divider(12);
-    const auto lines = help_lines(topic);
+    const auto lines = help_lines(topic, portable);
     const auto max_offset = lines.size() > help_visible_lines
                                 ? static_cast<unsigned>(lines.size()) - help_visible_lines
                                 : 0u;

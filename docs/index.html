@@ -18,7 +18,7 @@
 <div class="controls"><select id="arch" aria-label="架构"><option value="all">全部架构</option><option>SH3</option><option>SH4A</option></select><select id="view" aria-label="矩阵视图"><option value="version">按版本</option><option value="build">按固件</option></select></div>
 </div>
 <div class="matrix" role="region" aria-label="汉化覆盖矩阵" tabindex="0"><table id="matrix"><caption class="error">加载覆盖记录…</caption></table></div>
-<div class="foot"><span>数字 = 样本数；含历史验证，非汉化百分比。统一安装器尚未实机准入。</span><span><a href="https://github.com/maxmixalex/casiowin-zh/blob/main/docs/sh3-port-02xx.md">SH3 记录</a> · <a href="https://github.com/maxmixalex/casiowin-zh/blob/main/docs/portable-02xx.md">SH4A 记录</a> · <a href="https://github.com/maxmixalex/casiowin-zh/blob/main/docs/firmware-intake-02xx.md">范围</a></span></div>
+<div class="foot"><span>数字 = 样本数；含历史验证，非汉化百分比。动态 G1A 尚待验收，未扩大实机准入。</span><span><a href="https://github.com/maxmixalex/casiowin-zh/blob/main/docs/sh3-port-02xx.md">SH3 记录</a> · <a href="https://github.com/maxmixalex/casiowin-zh/blob/main/docs/portable-02xx.md">SH4A 记录</a> · <a href="https://github.com/maxmixalex/casiowin-zh/blob/main/docs/firmware-intake-02xx.md">范围</a></span></div>
 <details><summary id="inventory-title">固件清单</summary><div class="inventory" id="inventory"></div></details>
 </main>
 <script id="coverage-data" type="application/json">
@@ -84,7 +84,7 @@ function render(){
   for(const [key,label,abbr] of rows){const tr=body.insertRow(),th=el('th',label,'rowhead');th.scope='row';if(abbr)th.append(el('small',abbr));tr.append(th);
    for(const {cols} of groups)for(const [i,c] of cols.entries()){const cell=tr.insertCell();if(i===cols.length-1)cell.classList.add('group-end');if(!c.bs.length){cell.append(el('span','?','missing val'));cell.title=statusText.missing;continue}
     const counts={yes:0,part:0,no:0};for(const b of c.bs)counts[state(b,key)]++;
-    cell.title=c.bs.map(b=>`${b.name} ${b.stamp} · ${key==='build'?'离线构建及精确逆向通过':key==='offline'&&state(b,key)==='yes'?'离线安装、卸载及双向恢复通过':key==='nor'&&state(b,key)==='yes'?'主机 NOR 模型擦除、编程及中断双向恢复通过':statusText[state(b,key)]}${b.evidence?.[key]?' · '+b.evidence[key]:''}`).join('\n');
+    cell.title=c.bs.map(b=>`${b.name} ${b.stamp} · ${key==='build'?'离线构建及精确逆向通过':key==='offline'&&state(b,key)==='yes'?'离线安装、卸载及双向恢复通过':key==='nor'&&state(b,key)==='yes'?'主机 NOR 模型逐页执行、读回及中断双向恢复通过':statusText[state(b,key)]}${b.evidence?.[key]?' · '+b.evidence[key]:''}`).join('\n');
     if(!counts.yes&&!counts.part){cell.append(el('span','—','no val'));continue}
     for(const [s,symbol] of [['yes',['build','offline','nor'].includes(key)?'○':'✓'],['part','◐']])if(counts[s]){const v=el('span',symbol,`val ${s}`);if(view.value==='version')v.append(el('span',`${counts[s]}/${c.bs.length}`));cell.append(v)}
    }

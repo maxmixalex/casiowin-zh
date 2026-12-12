@@ -115,7 +115,7 @@ record, not a signature or device admission certificate. Keep the original
 full ROM separately; never send the generated images or archive to hardware.
 The device Add-in still uses its existing fixed admission policy.
 
-The dynamic storage mapping and timed NOR recovery tests now cover the recovered corpus in Emu98’s host model. See the [qualification notes](docs/portable-02xx.md#dynamic-storage-mapping-and-timed-nor-recovery-2026-12-12). This does not enable guest-resident or physical programming.
+The dynamic storage mapping and timed NOR recovery tests now cover the recovered corpus in Emu98’s host model. See the [qualification notes](docs/portable-02xx.md#dynamic-storage-mapping-and-timed-nor-recovery-2026-12-12). The page-level execution session also passes host NOR testing across all 33 recovered samples. An isolated, harness-armed `ZHPORT.G1A` test target now connects that session to the SH4A RAM worker and the existing manager UI. Its cross-build and native Add-in replay are not yet qualified; the normal checker and the fixed physical candidate do not enable dynamic writes. See [current limits](docs/portable-02xx.md#portable-execution-session-and-ui-2026-12-12).
 
 ## Offline recovery
 

@@ -4,6 +4,8 @@
 #include "csw/ram_worker.hpp"
 #include "csw/recovery.hpp"
 #include "csw/compact.hpp"
+#include "csw/portable_runtime.hpp"
+#include "portable_fixture.hpp"
 #include "emu98/machine.hpp"
 
 #include <algorithm>
@@ -327,6 +329,106 @@ unsigned transition(const Bytes& worker, Bytes& source, Bytes& target, Bytes& ar
     return interrupted;
 }
 
+// Exercise the shared closed-file session with the real freestanding SH
+// worker in guest RAM. This does not exercise an original OS's Add-in loader.
+csw::Reader machine_reader(emu98::Machine& machine) {
+    return {&machine, csw::profile::rom_size,
+            [](void* context, Offset offset, std::span<std::uint8_t> out) {
+                const auto raw = static_cast<emu98::Machine*>(context)->flash_image();
+                std::copy_n(raw.begin() + offset, out.size(), out.begin());
+                return true;
+            }};
+}
+
+struct GuestSession {
+    emu98::Machine* machine{};
+    const Bytes* worker{};
+    Offset pages{}, hashed{};
+};
+
+csw::Error guest_page(void* context, const csw::SectorSource& sector, Offset page) {
+    auto& state = *static_cast<GuestSession*>(context);
+    auto& machine = *state.machine;
+    const auto before = machine.flash_image().subspan(sector.offset, sector_size);
+    start(machine, *state.worker, sector.offset, static_cast<Offset>(sector.erase), before,
+          &sector.pages, page);
+    finish(machine, *state.worker, Status::ok);
+    require(machine.peek(csw::ram::job_address + offsetof(csw::ram::Job, next_page), 4) == page + 1,
+            "native portable cursor did not advance");
+    ++state.pages;
+    return csw::Error::ok;
+}
+
+void guest_progress(void* context, csw::portable::Stage stage, Offset done, Offset total) {
+    auto& state = *static_cast<GuestSession*>(context);
+    require(done <= total, "native portable progress exceeded total");
+    if (stage == csw::portable::Stage::verifying) {
+        require(done >= state.hashed, "native portable verification regressed");
+        state.hashed = done;
+    } else {
+        require(done == state.pages * csw::ram::page_size, "native progress before readback");
+    }
+}
+
+void portable_guest(const Bytes& worker, Bytes stock, Bytes localized, Bytes descriptor,
+                    Bytes packed, Bytes language, Bytes menu, bool staged) {
+    require(stock.size() == csw::profile::rom_size && localized.size() == stock.size(),
+            "invalid portable guest ROM size");
+    if (!staged) {
+        // Local disposable fixture only; not a physical filesystem allocator.
+        const auto base = csw::profile::firmware_size + 2;
+        require(packed.size() <= stock.size() - base &&
+                    std::all_of(stock.begin() + base,
+                                stock.begin() + base + static_cast<std::ptrdiff_t>(packed.size()),
+                                [](auto b) { return b == 0xff; }),
+                "portable fixture storage unavailable");
+        std::copy(packed.begin(), packed.end(), stock.begin() + base);
+    }
+    std::copy_n(stock.begin(), csw::profile::os_start, localized.begin());
+    std::copy(stock.begin() + csw::profile::firmware_size, stock.end(),
+              localized.begin() + csw::profile::firmware_size);
+    emu98::Machine machine(stock, true, emu98::NorProfile{});
+    std::array<std::uint8_t, csw::page_size> workspace{};
+    std::uint32_t pages = 0;
+    bool outside_fixed = false;
+    for (auto target : {csw::Mode::localized, csw::Mode::stock}) {
+        csw::portable::Session session;
+        const auto raw = machine_reader(machine);
+        require(session.prepare(raw, view(descriptor), view(packed), view(language), view(menu),
+                                workspace) == csw::Error::ok &&
+                    session.mapping().target == target,
+                "native portable session preparation failed");
+        const auto count = session.mapping().count;
+        for (const auto& sector : std::span(session.mapping().sectors).first(count)) {
+            outside_fixed |=
+                std::find(csw::profile::install_order.begin(), csw::profile::install_order.end(),
+                          sector.offset) == csw::profile::install_order.end();
+        }
+        GuestSession run{&machine, &worker};
+        require(session.execute(raw, {&run, guest_page, guest_progress}) == csw::Error::ok &&
+                    run.pages == count * csw::ram::page_count &&
+                    run.hashed == csw::profile::os_size &&
+                    equal(machine.flash_image(), target == csw::Mode::stock ? stock : localized),
+                "native portable session endpoint differs");
+        pages += run.pages;
+    }
+    // Dynamic geometry remains OS-only even in the isolated test worker.
+    Bytes erased(sector_size, 0xff);
+    for (const auto offset : {0u, csw::profile::firmware_size, csw::profile::os_start + 2}) {
+        start(machine, worker, offset, 1, erased);
+        finish(machine, worker, Status::invalid);
+        require(equal(machine.flash_image(), stock), "invalid dynamic destination wrote Flash");
+    }
+    std::cout << "Portable guest: " << pages
+              << " verified pages, outside fixed order=" << outside_fixed
+              << ", cycles=" << machine.cpu.cycles << '\n';
+    // The synthetic six-sector fixture must exercise a target not in the
+    // fixed production profile. Otherwise it proves no dynamic capability.
+    if (!staged) {
+        require(outside_fixed, "no dynamic destination exercised");
+    }
+}
+
 void owned_rom(const Bytes& worker, const std::filesystem::path& rom,
                const std::filesystem::path& resources,
                const std::filesystem::path& compact_path = {}) {
@@ -371,10 +473,28 @@ void owned_rom(const Bytes& worker, const std::filesystem::path& rom,
 
 int main(int argc, char** argv) {
     try {
-        require(argc == 2 || argc == 4 || argc == 5,
-                "usage: emu98-ram-tests WORKER [OWNED_ROM RESOURCES [COMPACT]]");
+        require(argc == 2 || argc == 3 || argc == 4 || argc == 5,
+                "usage: emu98-ram-tests WORKER [--portable | OWNED_ROM RESOURCES [COMPACT]]");
         const auto worker = load(argv[1], 0x6000);
         require(worker.size() % 2 == 0, "unaligned worker size");
+        if (argc >= 3 && std::string_view(argv[2]) == "--portable") {
+            if (argc == 3) {
+                csw_test::Fixture fixture(6);
+                portable_guest(worker, fixture.stock, fixture.localized, fixture.plan,
+                               fixture.packed, fixture.language, fixture.menu, false);
+            } else {
+                require(argc == 5, "portable staged ROM requires a package directory");
+                const std::filesystem::path package(argv[4]);
+                portable_guest(worker, load(argv[3], csw::profile::rom_size),
+                               load(package / "simulation.bin", csw::profile::rom_size),
+                               load(package / "host-plan.bin", csw::portable::max_plan_size),
+                               load(package / "ZH_PAGE.BIN", csw::portable::max_archive_size),
+                               load(package / "ZH_CN.G1L", csw::profile::rom_size),
+                               load(package / "ZH_MENU.G1N", csw::profile::rom_size), true);
+            }
+            return 0;
+        }
+        require(argc != 3, "unrecognized guest worker mode");
         synthetic(worker);
         if (argc >= 4) {
             owned_rom(worker, argv[2], argv[3], argc == 5 ? argv[4] : "");

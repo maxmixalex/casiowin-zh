@@ -5,6 +5,14 @@
 #include "csw/ram_worker.hpp"
 #include "csw/profile.hpp"
 
+#if defined(CSW_PORTABLE_VIRTUAL) && defined(CSW_DEVICE_INSTALLER)
+#error The dynamic range worker must never enter the physical candidate
+#endif
+#if defined(CSW_PORTABLE_VIRTUAL) && !defined(CSW_VIRTUAL_SDK_TEST) &&                             \
+    !defined(CSW_PORTABLE_FREESTANDING)
+#error Portable worker requires an explicit virtual test target
+#endif
+
 namespace {
 using csw::ram::Status;
 using Word = std::uint16_t;
@@ -47,10 +55,17 @@ constexpr unsigned poll_limit = 2000000;
 }
 
 [[gnu::always_inline]] inline bool permitted(Offset offset) {
+#ifdef CSW_PORTABLE_VIRTUAL
+    // Only in the explicitly armed virtual target. A verified Session limits
+    // the precise sector set and the harness additionally checks writes.
+    return offset >= csw::profile::os_start && offset < csw::profile::firmware_size &&
+           offset % csw::ram::sector_size == 0;
+#else
     static_assert(csw::profile::install_order.size() == 5);
     const auto& order = csw::profile::install_order;
     return offset == order[0] || offset == order[1] || offset == order[2] || offset == order[3] ||
            offset == order[4];
+#endif
 }
 // The source table points into storage only. Its content is verified by the
 // harness before entry. Never use a source pointer during a busy operation.

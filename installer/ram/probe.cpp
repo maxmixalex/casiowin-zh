@@ -6,13 +6,24 @@
 extern "C" [[gnu::section(".ilram"), gnu::used, gnu::noinline]] std::uint32_t
 csw_probe_body(void* context) {
     auto* job = static_cast<csw::ram::ProbeJob*>(context);
-    static_assert(csw::profile::sector_size == 65536 && csw::profile::install_order.size() == 5);
-    using csw::profile::install_order;
+    static_assert(csw::profile::sector_size == 65536);
     const auto offset = job->offset;
+#ifdef CSW_PORTABLE_VIRTUAL
+#if !defined(CSW_VIRTUAL_SDK_TEST) || defined(CSW_DEVICE_INSTALLER)
+#error Portable probe is harness-only
+#endif
+    if (offset < csw::profile::os_start || offset >= csw::profile::firmware_size ||
+        offset % csw::profile::sector_size != 0) {
+        return 1;
+    }
+#else
+    static_assert(csw::profile::install_order.size() == 5);
+    using csw::profile::install_order;
     if (offset != install_order[0] && offset != install_order[1] && offset != install_order[2] &&
         offset != install_order[3] && offset != install_order[4]) {
         return 1;
     }
+#endif
     std::uint32_t sr{};
     asm volatile("stc sr,%0" : "=r"(sr));
     job->observed_sr = sr;

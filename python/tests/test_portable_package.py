@@ -62,6 +62,7 @@ class PortablePackageTest(unittest.TestCase):
                 self.assertEqual(profile["uninstall_order"][-1], CHECKSUM & ~0xFFFF)
                 self.assertEqual(set(profile["install_order"]), set(profile["uninstall_order"]))
                 plan = files["host-plan.bin"]
+                self.assertEqual(files["ZH_PLAN.BIN"], plan)
                 self.assertEqual(plan[:8], b"CSWOFF01")
                 self.assertEqual(len(plan), 188 + count * 8)
                 self.assertEqual(

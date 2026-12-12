@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "csw/device_ui.hpp"
 #include "csw/ram_worker.hpp"
+#include "csw/portable.hpp"
 #include "ui_glyphs.hpp"
 #include <gint/display.h>
 
@@ -367,6 +368,10 @@ int main(int argc, char** argv) {
         require(pixels == previous, "Help scroll exceeds end of document");
         capture("help-end-" + std::to_string(topic), 0x2f);
     }
+    for (unsigned offset = 0; offset <= help_line_count(3, true) - help_visible_lines; ++offset) {
+        help(3, offset, true);
+        capture("portable-help-" + std::to_string(offset), 0x2f);
+    }
     for (unsigned i = 0; i < 4; ++i) {
         checking(i);
         constexpr std::u32string_view label = U"预检中...";
@@ -420,6 +425,34 @@ int main(int argc, char** argv) {
         capture("success" + suffix, 0, Footer::restart);
         finished(mode, false);
         capture("failed" + suffix, 0, Footer::warning);
+    }
+    // Keep the original five-sector fixtures above, then exercise every
+    // descriptor size with the same UI, including the actual six-sector plans.
+    home(true, Mode::stock, false, true, {0x02, 0x11, 0x0000, true}, false, false);
+    capture("portable-home", 0x21);
+    for (unsigned sectors = 1; sectors <= csw::portable::max_sectors; ++sectors) {
+        const auto total = sectors * csw::ram::sector_size;
+        const auto name = std::to_string(sectors);
+        for (auto mode : {Mode::stock, Mode::localized}) {
+            const auto suffix = mode == Mode::stock ? "-install" : "-uninstall";
+            for (unsigned sector : {0u, sectors - 1, sectors}) {
+                const auto pages = sector == sectors ? 0u : csw::ram::page_count / 2;
+                const auto bytes = sector * csw::ram::sector_size + pages * csw::ram::page_size;
+                progress(mode, sector, pages, false, sectors);
+                const auto divisor = total < 1000000 ? 1u : 1024u;
+                check_text(4, 36, U"写入中");
+                check_counter(36, std::to_string(bytes / divisor) + "/" +
+                                      std::to_string(total / divisor) +
+                                      (divisor == 1 ? " B" : " KiB"));
+                check_phase(1);
+                capture("dynamic-" + name + suffix + "-" + std::to_string(sector), 0,
+                        Footer::passive);
+            }
+            verifying(mode, csw::profile::os_size / 2, sectors);
+            check_counter(36, "1152/2304 KiB");
+            check_phase(2);
+            capture("dynamic-verify-" + name + suffix, 0, Footer::passive);
+        }
     }
     for (auto error : {Error::io, Error::firmware, Error::resource, Error::packet, Error::source,
                        Error::target}) {

@@ -2,6 +2,7 @@
 // Host-only execution of the dynamic storage-backed plan against Emu98's
 // TimedNor model. No device adapter, guest RAM worker or NOR identity claim.
 #include "portable_fixture.hpp"
+#include "csw/portable_runtime.hpp"
 #include "emu98/nor.hpp"
 
 #include <filesystem>
@@ -199,6 +200,84 @@ Statistics execute(Package& package, Bytes& live, Mode target, bool recovery, co
     return stats;
 }
 
+// The exact shared session used by the virtual Add-in, driven here by the
+// in-process NOR model. This exercises the callback/verification boundary,
+// including real page-level NOR commands; it is not SH CPU execution.
+struct SessionNor {
+    Bytes* live{};
+    emu98::TimedNor nor{emu98::NorProfile{}};
+    Cycle now{};
+    Offset pages{}, verified{};
+};
+
+csw::Error session_page(void* context, const csw::SectorSource& sector, Offset page) {
+    auto& session = *static_cast<SessionNor*>(context);
+    auto& live = *session.live;
+    if (page == 0 && sector.erase) {
+        const Operation erase{sector.offset, 0xffff, true};
+        issue(session.nor, live, erase, session.now);
+        finish(session.nor, live, erase, session.now);
+    }
+    const auto target = sector.offset + page * page_size;
+    const auto source = sector.pages[page];
+    for (Offset pos = 0; pos < page_size; pos += 2) {
+        const auto word = word_at(live, source + pos);
+        const auto before = word_at(live, target + pos);
+        require((before & word) == word, "session page requires unexpected erase");
+        if (word != before) {
+            const Operation program{target + pos, word, false};
+            issue(session.nor, live, program, session.now);
+            finish(session.nor, live, program, session.now);
+        }
+    }
+    if (page + 1 == csw::pages_per_sector) {
+        for (Offset p = 0; p < csw::pages_per_sector; ++p) {
+            require(std::equal(live.begin() + sector.pages[p],
+                               live.begin() + sector.pages[p] + page_size,
+                               live.begin() + sector.offset + p * page_size),
+                    "session whole-sector readback differs");
+        }
+    }
+    ++session.pages;
+    return csw::Error::ok;
+}
+
+void session_progress(void* context, csw::portable::Stage stage, Offset done, Offset total) {
+    auto& session = *static_cast<SessionNor*>(context);
+    require(done <= total, "session progress exceeds total");
+    if (stage == csw::portable::Stage::verifying) {
+        require(done >= session.verified, "session verification regressed");
+        session.verified = done;
+    } else {
+        require(done == session.pages * page_size, "session progress before readback");
+    }
+}
+
+std::uint32_t session_roundtrip(Package& package, const Bytes& stock, const Bytes& localized) {
+    auto live = stock;
+    std::uint32_t pages = 0;
+    for (const auto target : {Mode::localized, Mode::stock}) {
+        csw::portable::Session session;
+        std::array<std::uint8_t, page_size> workspace{};
+        require(session.prepare(reader(live), reader(package.descriptor), reader(package.packed),
+                                reader(package.language), reader(package.menu),
+                                workspace) == csw::Error::ok &&
+                    session.mapping().target == target,
+                "session preparation failed");
+        const auto total = session.mapping().count * csw::pages_per_sector;
+        SessionNor runner;
+        runner.live = &live;
+        require(session.execute(reader(live), {&runner, session_page, session_progress}) ==
+                        csw::Error::ok &&
+                    live == (target == Mode::localized ? localized : stock) &&
+                    runner.pages == total && runner.verified == os_end - os_start &&
+                    runner.nor.array_idle() && runner.nor.status(runner.now).rejected == 0,
+                "portable session roundtrip failed");
+        pages += runner.pages;
+    }
+    return pages;
+}
+
 void verify(Bytes stock, Bytes localized, Package package, bool already_staged, bool deep) {
     require(stock.size() == rom_size && localized.size() == rom_size, "invalid ROM size");
     if (!already_staged) {
@@ -207,6 +286,7 @@ void verify(Bytes stock, Bytes localized, Package package, bool already_staged, 
     // Preserve the same current Bootcode and storage for both endpoints.
     std::copy_n(stock.begin(), os_start, localized.begin());
     std::copy(stock.begin() + os_end, stock.end(), localized.begin() + os_end);
+    const auto session_pages = session_roundtrip(package, stock, localized);
     const CutMatrix cuts{stock, localized, deep};
     auto live = stock;
     const auto forward = execute(package, live, Mode::localized, false, localized, &cuts);
@@ -216,7 +296,8 @@ void verify(Bytes stock, Bytes localized, Package package, bool already_staged, 
               << ",\"recovery_runs\":" << forward.recovered + reverse.recovered
               << ",\"nor_programs\":" << forward.programs + reverse.programs
               << ",\"nor_erases\":" << forward.erases + reverse.erases
-              << ",\"guest_staged\":" << (already_staged ? "true" : "false") << "}\n";
+              << ",\"guest_staged\":" << (already_staged ? "true" : "false")
+              << ",\"session_pages\":" << session_pages << "}\n";
 }
 } // namespace
 

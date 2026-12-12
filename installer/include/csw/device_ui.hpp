@@ -13,13 +13,15 @@ struct OsVersion {
     bool valid{};
 };
 void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVersion version,
-          bool restart_required = false);
+          bool restart_required = false, bool settings_available = true);
 // Advance the ellipsis only from the ordinary UI context, never an ISR or OS world.
 void checking(unsigned frame);
 void checked(Mode mode);
 // completed_pages is measured in pages actually read back successfully.
-void progress(Mode mode, unsigned sector, unsigned completed_pages, bool preparing = false);
-void verifying(Mode mode, std::uint32_t hashed_bytes);
+void progress(Mode mode, unsigned sector, unsigned completed_pages, bool preparing = false,
+              unsigned sectors = static_cast<unsigned>(profile::install_order.size()));
+void verifying(Mode mode, std::uint32_t hashed_bytes,
+               unsigned sectors = static_cast<unsigned>(profile::install_order.size()));
 enum class Language { unknown, english, chinese, other };
 struct LanguageRow {
     Language current{Language::unknown};
@@ -32,8 +34,8 @@ struct Languages {
 void settings(Mode mode, const Languages& languages, unsigned selected, bool failed = false);
 inline constexpr unsigned help_topics = 4;
 inline constexpr unsigned help_visible_lines = 5;
-[[nodiscard]] unsigned help_line_count(unsigned topic);
-void help(unsigned topic, unsigned offset = 0);
+[[nodiscard]] unsigned help_line_count(unsigned topic, bool portable = false);
+void help(unsigned topic, unsigned offset = 0, bool portable = false);
 void finished(Mode mode, bool success);
 void rejected(Error error);
 void unsupported();

@@ -38,7 +38,8 @@ endforeach()
 configure_file(installer/cmake/profile.hpp.in generated/csw/profile.hpp @ONLY)
 
 add_library(csw-installer STATIC installer/src/sha256.cpp installer/src/installer.cpp installer/src/sector.cpp
-    installer/src/recovery.cpp installer/src/compact.cpp installer/src/runtime.cpp installer/src/portable.cpp)
+    installer/src/recovery.cpp installer/src/compact.cpp installer/src/runtime.cpp installer/src/portable.cpp
+    installer/src/portable_runtime.cpp)
 target_include_directories(csw-installer PUBLIC installer/include "${CMAKE_CURRENT_BINARY_DIR}/generated")
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(csw-installer PRIVATE -Wall -Wextra -Wconversion -Wshadow -Werror)
@@ -84,30 +85,36 @@ if(FXSDK_PLATFORM STREQUAL "fx")
     endfunction()
     if(CSW_BUILD_VIRTUAL_ADDIN)
         csw_product(zhui ZHUI "ZH UI Test" CSW_VIRTUAL_SDK_TEST)
+        csw_product(zhport ZHPORT "ZH Port Test" CSW_VIRTUAL_SDK_TEST)
+        target_compile_definitions(zhport PRIVATE CSW_PORTABLE_VIRTUAL=1)
     endif()
     if(CSW_BUILD_INSTALLER_CANDIDATE)
         csw_product(zhinst ZHINST "ZH Install" CSW_DEVICE_INSTALLER installer/ram/nor_guard.cpp)
     endif()
     option(CSW_BUILD_VIRTUAL_WORKER "Build freestanding worker for Emu98 tests only" OFF)
     if(CSW_BUILD_VIRTUAL_WORKER)
-      add_custom_command(
-        OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/csw-ram-worker.bin"
-        BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/csw-ram-worker.elf"
-        COMMAND "${CMAKE_CXX_COMPILER}" -std=c++20 -m4-nofpu -mb -Os -ffreestanding
-                -fno-exceptions -fno-rtti -fno-pic -fno-stack-protector -fno-unwind-tables
-                -fno-asynchronous-unwind-tables -fno-builtin -fno-jump-tables
-                -Wall -Wextra -Werror -nostdlib -I${CMAKE_CURRENT_SOURCE_DIR}/installer/include
-                -I${CMAKE_CURRENT_BINARY_DIR}/generated
-                -T${CMAKE_CURRENT_SOURCE_DIR}/installer/ram/worker.ld
-                "${CMAKE_CURRENT_SOURCE_DIR}/installer/ram/worker.cpp"
-                -o "${CMAKE_CURRENT_BINARY_DIR}/csw-ram-worker.elf"
-        COMMAND "${CMAKE_OBJCOPY}" -O binary -j .worker
-                "${CMAKE_CURRENT_BINARY_DIR}/csw-ram-worker.elf"
-                "${CMAKE_CURRENT_BINARY_DIR}/csw-ram-worker.bin"
-        DEPENDS installer/ram/worker.cpp installer/ram/worker.ld installer/include/csw/ram_worker.hpp
-                "${CMAKE_CURRENT_BINARY_DIR}/generated/csw/profile.hpp"
-        VERBATIM)
-      add_custom_target(csw-ram-worker ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/csw-ram-worker.bin")
+        function(csw_virtual_worker name)
+            add_custom_command(
+                OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${name}.bin"
+                BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/${name}.elf"
+                COMMAND "${CMAKE_CXX_COMPILER}" -std=c++20 -m4-nofpu -mb -Os -ffreestanding
+                        -fno-exceptions -fno-rtti -fno-pic -fno-stack-protector -fno-unwind-tables
+                        -fno-asynchronous-unwind-tables -fno-builtin -fno-jump-tables
+                        -Wall -Wextra -Werror -nostdlib -I${CMAKE_CURRENT_SOURCE_DIR}/installer/include
+                        -I${CMAKE_CURRENT_BINARY_DIR}/generated ${ARGN}
+                        -T${CMAKE_CURRENT_SOURCE_DIR}/installer/ram/worker.ld
+                        "${CMAKE_CURRENT_SOURCE_DIR}/installer/ram/worker.cpp"
+                        -o "${CMAKE_CURRENT_BINARY_DIR}/${name}.elf"
+                COMMAND "${CMAKE_OBJCOPY}" -O binary -j .worker
+                        "${CMAKE_CURRENT_BINARY_DIR}/${name}.elf"
+                        "${CMAKE_CURRENT_BINARY_DIR}/${name}.bin"
+                DEPENDS installer/ram/worker.cpp installer/ram/worker.ld installer/include/csw/ram_worker.hpp
+                        "${CMAKE_CURRENT_BINARY_DIR}/generated/csw/profile.hpp"
+                VERBATIM)
+            add_custom_target(${name} ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/${name}.bin")
+        endfunction()
+        csw_virtual_worker(csw-ram-worker)
+        csw_virtual_worker(csw-portable-worker -DCSW_PORTABLE_VIRTUAL=1 -DCSW_PORTABLE_FREESTANDING=1)
     endif()
 elseif(CMAKE_CROSSCOMPILING)
     message(FATAL_ERROR "Only fxSDK's fx-9860G cross target is supported")
@@ -137,6 +144,7 @@ else()
         set(CSW_TEST_ROM "" CACHE FILEPATH "Private owned ROM for NOR recovery tests")
         set(CSW_TEST_RESOURCES "" CACHE PATH "Local generated localization resources")
         set(CSW_TEST_RAM_WORKER "" CACHE FILEPATH "Cross-compiled virtual RAM test worker")
+        set(CSW_TEST_PORTABLE_WORKER "" CACHE FILEPATH "Cross-compiled dynamic virtual RAM test worker")
         set(CSW_TEST_COMPACT "" CACHE FILEPATH "Private compact recovery stored in CSW_TEST_ROM")
         if(CSW_EMU98_INCLUDE AND CSW_EMU98_CORE)
             add_executable(emu98-portable-tests installer/tests/emu98_portable.cpp)
@@ -153,6 +161,11 @@ else()
             add_executable(emu98-sdk-tests installer/tests/emu98_sdk.cpp)
             target_include_directories(emu98-sdk-tests PRIVATE "${CSW_EMU98_INCLUDE}")
             target_link_libraries(emu98-sdk-tests PRIVATE csw-installer "${CSW_EMU98_CORE}")
+            if(CSW_TEST_PORTABLE_WORKER)
+                add_test(NAME emu98-portable-guest-synthetic COMMAND emu98-ram-tests
+                         "${CSW_TEST_PORTABLE_WORKER}" --portable)
+                set_tests_properties(emu98-portable-guest-synthetic PROPERTIES TIMEOUT 300)
+            endif()
             if(CSW_TEST_RAM_WORKER)
                 add_test(NAME emu98-ram-synthetic COMMAND emu98-ram-tests "${CSW_TEST_RAM_WORKER}")
                 if(CSW_TEST_ROM AND CSW_TEST_RESOURCES)

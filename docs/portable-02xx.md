@@ -772,3 +772,47 @@ OS damage, storage allocation under arbitrary fragmentation, or on-device RAM
 and execution safety. No physical device admission is expanded. The coverage
 matrix records NOR model verification separately from offline image validation
 and physical admission.
+
+
+## Portable execution session and UI (2026-12-12)
+
+The shared portable `Session` consumes the existing locally generated
+transaction descriptor, compact recovery archive, and language resources.
+Preparation selects the opposite intact endpoint, hashes the full live
+Bootcode, OS and storage, and resolves every source page. No open file
+handle survives preflight. Confirmation rechecks the live flash before any
+write callback. The session is single-use: cancellation or failure discards
+its mapped plan. A callback may advance the UI only after independent
+4 KiB readback; final verification hashes the entire OS and checks that
+Bootcode and storage are unchanged. These are integrity checks, not device
+admission or a signature scheme.
+
+All 33 recovered firmware samples pass host TimedNor normal install/undo
+through this session (5,952 verified 4 KiB pages total), including the existing
+198 interrupted-transaction cases and 396 host-model recovery runs. The
+native USB-staged 02.04/02.11 archives also pass session install/undo and
+readback. These are host-model writes, not execution of a G1A. Unit tests
+reject cancellation, stale confirmed images, failed page readback, and
+unexpected changes outside the OS. Recovery after a partially written OS
+continues to use the previously tested host-side recovery path.
+
+The new `ZHPORT.G1A` target is an **emulator test prototype only**. It uses
+the same product HOME, confirmation, help and progress UI and requires the
+existing volatile test-harness arm token. The private generated package
+includes `ZH_PLAN.BIN`, a byte-identical short filename for `host-plan.bin`.
+The new target passes the mapped sector/page jobs to an isolated SH4A RAM
+worker. The read-only checker and original fixed physical candidate keep
+their existing admission and write restrictions. Dynamic F2 language
+selection is hidden when the original audited selector ABI is not available;
+the emulator test help points to the native language settings after restart.
+The original 395 UI raster frames remain byte-identical; 298 additional
+frames cover dynamic sector counts 1–36, byte counters, verification and
+simulation help. Large counters switch to exact KiB, with the same layout.
+
+CI builds a separate virtual RAM worker and tests a six-sector transaction
+through the SH CPU in isolated Emu98 memory. The new SH worker and SDK Add-in
+have not yet been cross-built or run locally; the 33-sample host-model
+results do not certify the new guest target. SH3 guest execution, a recovery
+entry independent of a damaged OS, update-in-place, physical flash identity,
+RAM layout and device-specific timing still need qualification. Do not run
+the prototype or generated archives on a physical calculator.

@@ -215,14 +215,32 @@ Error Transaction::restore(Reader current, Mode target, std::span<std::uint8_t> 
 Error Transaction::prepare_mapped(Reader current, Reader language, Reader menu, Mode target,
                                   bool recovery, std::span<std::uint8_t> workspace,
                                   MappedPlan& plan) const {
+    if (target != Mode::stock && target != Mode::localized) {
+        plan = {};
+        return Error::packet;
+    }
+    return prepare_impl(current, language, menu, target, recovery, workspace, plan);
+}
+
+Error Transaction::prepare_normal(Reader current, Reader language, Reader menu,
+                                  std::span<std::uint8_t> workspace, MappedPlan& plan) const {
+    return prepare_impl(current, language, menu, Mode::unknown, false, workspace, plan);
+}
+
+Error Transaction::prepare_impl(Reader current, Reader language, Reader menu, Mode target,
+                                bool recovery, std::span<std::uint8_t> workspace,
+                                MappedPlan& plan) const {
     plan = {};
-    if (workspace.size() != page_size || (target != Mode::stock && target != Mode::localized)) {
+    if (workspace.size() != page_size) {
         return Error::packet;
     }
     MappedPlan candidate;
     auto error = inspect(current, candidate.source);
     if (error != Error::ok) {
         return error;
+    }
+    if (target == Mode::unknown && candidate.source != Mode::unknown) {
+        target = candidate.source == Mode::stock ? Mode::localized : Mode::stock;
     }
     if (!recovery && (candidate.source == Mode::unknown || candidate.source == target)) {
         return Error::firmware;

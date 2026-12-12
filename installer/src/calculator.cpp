@@ -4,6 +4,12 @@
 #include "csw/compact.hpp"
 #include "csw/runtime.hpp"
 #include "csw/ram_probe.hpp"
+#ifdef CSW_PORTABLE_VIRTUAL
+#include "csw/portable_runtime.hpp"
+#if !defined(CSW_VIRTUAL_SDK_TEST) || !defined(CSW_PRODUCT_UI) || defined(CSW_DEVICE_INSTALLER)
+#error Portable guest execution is a harness-only UI build
+#endif
+#endif
 
 #include <gint/bfile.h>
 #include <gint/cpu.h>
@@ -179,13 +185,57 @@ int check_in_os_world() {
 }
 
 #endif
+#ifdef CSW_PORTABLE_VIRTUAL
+csw::portable::Session portable_session;
+bool portable_started = false;
+csw::Mode portable_mode = csw::Mode::unknown;
+#else
 csw::RuntimePlan runtime_plan{};
+#endif
 // SDK-owned XYRAM. These values are initialized *after* returning from the
 // OS world, since on-chip memory need not survive a world switch.
 GXRAM static csw::ram::ProbeJob probe_job{};
 GXRAM alignas(16) static std::uint8_t probe_stack[1024]{};
 
-#ifdef CSW_PRODUCT_UI
+#ifdef CSW_PORTABLE_VIRTUAL
+int inspect_portable_in_os_world() {
+    portable_mode = csw::Mode::unknown;
+    File descriptor("ZH_PLAN.BIN");
+    File packed("ZH_PAGE.BIN");
+    const csw::Reader raw{nullptr, csw::profile::rom_size, read_flash};
+    csw::portable::Transaction transaction;
+    auto error = transaction.open(descriptor.reader(), packed.reader());
+    if (error == csw::Error::ok) {
+        error = transaction.inspect(raw, portable_mode);
+    }
+    const bool a = descriptor.close();
+    const bool b = packed.close();
+    if (!a || !b || error != csw::Error::ok) {
+        portable_mode = csw::Mode::unknown;
+    }
+    return 0;
+}
+
+int prepare_runtime_in_os_world() {
+    File descriptor("ZH_PLAN.BIN");
+    File language("ZH_CN.G1L");
+    File menu("ZH_MENU.G1N");
+    File packed("ZH_PAGE.BIN");
+    const csw::Reader raw{nullptr, csw::profile::rom_size, read_flash};
+    const auto error =
+        portable_session.prepare(raw, descriptor.reader(), packed.reader(), language.reader(),
+                                 menu.reader(), {sector_workspace, workspace_size});
+    const bool a = descriptor.close();
+    const bool b = language.close();
+    const bool c = menu.close();
+    const bool d = packed.close();
+    if (!a || !b || !c || !d) {
+        portable_session.cancel();
+        return static_cast<int>(csw::Error::io);
+    }
+    return static_cast<int>(error);
+}
+#elif defined(CSW_PRODUCT_UI)
 int prepare_runtime_in_os_world() {
     File language("ZH_CN.G1L");
     File menu("ZH_MENU.G1N");
@@ -237,19 +287,28 @@ csw::Error rehearse_runtime(bool animate = false) {
                 16384)) {
         return csw::Error::firmware;
     }
+    gint_world_sync();
+#ifdef CSW_PORTABLE_VIRTUAL
+    const auto& mapped = portable_session.mapping();
+    if (mapped.count == 0 || mapped.count > mapped.sectors.size()) {
+        return csw::Error::packet;
+    }
+    const auto sectors = std::span(mapped.sectors).first(mapped.count);
+#else
     const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
     const csw::Reader raw{nullptr, csw::profile::rom_size, read_flash};
-    gint_world_sync();
     const auto checked = csw::revalidate_runtime(firmware, raw, runtime_plan);
     if (checked != csw::Error::ok) {
         return checked;
     }
+    const auto sectors = std::span(runtime_plan.sectors);
+#endif
     const auto original = cpu_getSR();
     const auto original_vbr = cpu_getVBR();
 #ifdef CSW_PRODUCT_UI
     unsigned frame = 2;
 #endif
-    for (const auto& sector : runtime_plan.sectors) {
+    for (const auto& sector : sectors) {
 #ifdef CSW_PRODUCT_UI
         if (animate) {
             csw::ui::checking(frame++);
@@ -283,12 +342,44 @@ GXRAM static csw::ram::Job write_job{};
 constexpr std::uint32_t virtual_arm_token = 0x43535756u;
 #endif
 
+#ifdef CSW_PORTABLE_VIRTUAL
+csw::Error portable_page(void*, const csw::SectorSource& sector, std::uint32_t page) {
+    write_job.offset = sector.offset;
+    write_job.erase = static_cast<std::uint32_t>(sector.erase);
+    write_job.storage_source = 1;
+    write_job.pages = sector.pages;
+    write_job.next_page = page;
+    portable_started = true;
+    const auto status = csw_ram_call(&write_job, probe_stack + sizeof(probe_stack), csw_sdk_worker);
+    return status == 0 && write_job.next_page == page + 1 ? csw::Error::ok : csw::Error::target;
+}
+
+void portable_progress(void*, csw::portable::Stage stage, std::uint32_t done, std::uint32_t) {
+    const auto& plan = portable_session.mapping();
+    if (stage == csw::portable::Stage::verifying) {
+        csw::ui::verifying(plan.source, done, plan.count);
+    } else {
+        csw::ui::progress(plan.source, done / csw::ram::sector_size,
+                          (done % csw::ram::sector_size) / csw::ram::page_size,
+                          stage == csw::portable::Stage::preparing, plan.count);
+    }
+}
+#endif
+
 csw::Error execute_runtime() {
     if (!inside(reinterpret_cast<std::uintptr_t>(&csw_sdk_worker), 2, 0xe5200000, 4096) ||
         !inside(reinterpret_cast<std::uintptr_t>(&write_job), sizeof(write_job), 0xe500e000,
                 16384)) {
         return csw::Error::firmware;
     }
+#ifdef CSW_PORTABLE_VIRTUAL
+    portable_started = false;
+    const csw::Reader raw{nullptr, csw::profile::rom_size, read_flash};
+    cpu_atomic_start();
+    const auto result = portable_session.execute(raw, {nullptr, portable_page, portable_progress});
+    cpu_atomic_end();
+    return result;
+#else
 #ifndef CSW_PRODUCT_UI
     const auto checked = rehearse_runtime();
     if (checked != csw::Error::ok) {
@@ -370,6 +461,7 @@ csw::Error execute_runtime() {
     csw::ui::verifying(runtime_plan.source, csw::profile::os_size);
 #endif
     return csw::Error::ok;
+#endif // CSW_PORTABLE_VIRTUAL
 }
 #endif
 
@@ -380,9 +472,25 @@ bool supported_hardware() {
 }
 
 #ifdef CSW_PRODUCT_UI
+void clear_product_plan() {
+#ifdef CSW_PORTABLE_VIRTUAL
+    portable_session.cancel();
+#else
+    runtime_plan = {};
+#endif
+}
+
+csw::Mode prepared_source() {
+#ifdef CSW_PORTABLE_VIRTUAL
+    return portable_session.mapping().source;
+#else
+    return runtime_plan.source;
+#endif
+}
+
 csw::Error prepare_product() {
     csw::ui::checking(0);
-    runtime_plan = {};
+    clear_product_plan();
     sector_workspace = static_cast<std::uint8_t*>(std::malloc(workspace_size));
     if (sector_workspace == nullptr) {
         return csw::Error::io;
@@ -581,19 +689,24 @@ void product_settings(csw::Mode mode) {
 }
 
 void product_help() {
+#ifdef CSW_PORTABLE_VIRTUAL
+    constexpr bool portable = true;
+#else
+    constexpr bool portable = false;
+#endif
     unsigned topic = 0;
     unsigned offset = 0;
     constexpr std::array<int, csw::ui::help_topics> topics{KEY_F1, KEY_F2, KEY_F3, KEY_F4};
     for (;;) {
-        csw::ui::help(topic, offset);
+        csw::ui::help(topic, offset, portable);
         const int key = product_key();
         if (key == KEY_F6 || key == KEY_EXIT) {
             return;
         }
         if (key == KEY_UP && offset != 0) {
             --offset;
-        } else if (key == KEY_DOWN &&
-                   offset + csw::ui::help_visible_lines < csw::ui::help_line_count(topic)) {
+        } else if (key == KEY_DOWN && offset + csw::ui::help_visible_lines <
+                                          csw::ui::help_line_count(topic, portable)) {
             ++offset;
         } else {
             const auto it = std::find(topics.begin(), topics.end(), key);
@@ -618,17 +731,27 @@ int product_main() {
     const auto version = query_version();
     // Never read the target's fixed ROM range on unsupported hardware.
     csw::Mode mode = csw::Mode::unknown;
+    bool settings_available = true;
     if (hardware) {
         csw::ui::checking(1);
+#ifdef CSW_PORTABLE_VIRTUAL
+        // Dynamic language selectors are not yet admitted. Keep the settings
+        // shortcut only for the original audited OS ABI.
+        gint_world_switch(GINT_CALL(inspect_portable_in_os_world));
+        mode = portable_mode;
+        const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
+        settings_available = mode != csw::Mode::unknown && csw::firmware_mode(firmware) == mode;
+#else
         const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
         mode = csw::firmware_mode(firmware);
+#endif
     }
 #ifdef CSW_VIRTUAL_SDK_TEST
     csw_virtual_arm = 0;
 #endif
     for (;;) {
         clearevents();
-        csw::ui::home(virtual_only, mode, sh3, hardware, version);
+        csw::ui::home(virtual_only, mode, sh3, hardware, version, false, settings_available);
         for (;;) {
             const int key = product_key();
             if (key == KEY_EXIT) {
@@ -637,7 +760,8 @@ int product_main() {
             if (key == KEY_F1 && hardware && mode != csw::Mode::unknown) {
                 break;
             }
-            if ((key == KEY_F2 && hardware && mode != csw::Mode::unknown && !settings_locked) ||
+            if ((key == KEY_F2 && hardware && mode != csw::Mode::unknown && !settings_locked &&
+                 settings_available) ||
                 key == KEY_F6) {
                 if (key == KEY_F2) {
                     product_settings(mode);
@@ -646,7 +770,8 @@ int product_main() {
                 }
                 // Discard any queued actions before returning to HOME.
                 clearevents();
-                csw::ui::home(virtual_only, mode, sh3, hardware, version);
+                csw::ui::home(virtual_only, mode, sh3, hardware, version, false,
+                              settings_available);
             }
         }
         if (!supported_hardware()) {
@@ -663,15 +788,15 @@ int product_main() {
         }
 #endif
         auto error = prepare_product();
-        if (error != csw::Error::ok || runtime_plan.source != mode) {
-            runtime_plan = {};
+        if (error != csw::Error::ok || prepared_source() != mode) {
+            clear_product_plan();
             csw::ui::rejected(error == csw::Error::ok ? csw::Error::firmware : error);
             wait_back();
             continue;
         }
 #ifdef CSW_DEVICE_INSTALLER
         if (!hardware_admitted()) {
-            runtime_plan = {};
+            clear_product_plan();
             csw::ui::hardware_rejected();
             wait_back();
             continue;
@@ -684,7 +809,7 @@ int product_main() {
         csw::ui::checked(mode);
         const auto decision = csw_confirm_key();
         if (decision != KEY_F1) {
-            runtime_plan = {};
+            clear_product_plan();
 #ifdef CSW_VIRTUAL_SDK_TEST
             csw_virtual_arm = 0;
 #endif
@@ -694,7 +819,7 @@ int product_main() {
         const auto armed = csw_virtual_arm;
         csw_virtual_arm = 0;
         if (armed != virtual_arm_token) {
-            runtime_plan = {};
+            clear_product_plan();
             csw::ui::unarmed();
             wait_back();
             continue;
@@ -702,18 +827,20 @@ int product_main() {
 #endif
         // No OS-world calls since the first preparation; avoid a second
         // full archive search and projection. Revalidate actual live bytes.
+#ifndef CSW_PORTABLE_VIRTUAL
         const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
         const csw::Reader raw{nullptr, csw::profile::rom_size, read_flash};
         error = csw::revalidate_runtime(firmware, raw, runtime_plan);
-        if (error != csw::Error::ok || runtime_plan.source != mode) {
-            runtime_plan = {};
+        if (error != csw::Error::ok || prepared_source() != mode) {
+            clear_product_plan();
             csw::ui::rejected(error == csw::Error::ok ? csw::Error::firmware : error);
             wait_back();
             continue;
         }
+#endif
 #ifdef CSW_DEVICE_INSTALLER
         if (!hardware_admitted()) {
-            runtime_plan = {};
+            clear_product_plan();
             csw::ui::hardware_rejected();
             wait_back();
             continue;
@@ -721,7 +848,15 @@ int product_main() {
 #endif
         settings_locked = true;
         error = execute_runtime();
-        runtime_plan = {};
+        clear_product_plan();
+#ifdef CSW_PORTABLE_VIRTUAL
+        if (error != csw::Error::ok && !portable_started) {
+            settings_locked = false;
+            csw::ui::rejected(error);
+            wait_back();
+            continue;
+        }
+#endif
         csw::ui::finished(mode, error == csw::Error::ok);
         // EXIT may dismiss a successful result to a locked HOME, never the OS.
         // No setting calls, file operations or task switching before RESTART.

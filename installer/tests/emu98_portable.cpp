@@ -72,8 +72,15 @@ MappedPlan prepare(Transaction& tx, Package& package, Bytes& live, Mode target, 
     return plan;
 }
 
+// Use the common public NOR status API, including the pinned Emu98 CI core.
+// Complete command sequences and zero rejections are checked independently.
+bool array_ready(const emu98::TimedNor& nor, Cycle now) {
+    const auto status = nor.status(now);
+    return !status.busy && status.mode == "array";
+}
+
 void issue(emu98::TimedNor& nor, Bytes& live, const Operation& op, Cycle now) {
-    require(nor.array_idle() && op.offset >= os_start && op.offset < os_end,
+    require(array_ready(nor, now) && op.offset >= os_start && op.offset < os_end,
             "NOR not idle or command outside OS");
     const auto unlock = [&] {
         nor.write(live, 0xaaa, 2, 0xaa, now);
@@ -91,7 +98,7 @@ void issue(emu98::TimedNor& nor, Bytes& live, const Operation& op, Cycle now) {
 void finish(emu98::TimedNor& nor, Bytes& live, const Operation& op, Cycle& now) {
     now = nor.deadline();
     nor.advance(live, now);
-    require(nor.array_idle() && nor.status(now).rejected == 0 &&
+    require(array_ready(nor, now) && nor.status(now).rejected == 0 &&
                 nor.read(live, op.offset, 2, now) == op.word,
             "NOR completion/readback failed");
     if (op.erase) {
@@ -169,7 +176,7 @@ Statistics execute(Package& package, Bytes& live, Mode target, bool recovery, co
                     emu98::TimedNor interrupted(emu98::NorProfile{});
                     issue(interrupted, damaged, ops[i], 0);
                     interrupted.cut(damaged, 1, outcome);
-                    require(interrupted.array_idle(), "power cut left NOR busy");
+                    require(array_ready(interrupted, 1), "power cut left NOR busy");
                     for (const auto endpoint : {Mode::stock, Mode::localized}) {
                         auto resumed = damaged;
                         const auto& wanted =
@@ -194,7 +201,7 @@ Statistics execute(Package& package, Bytes& live, Mode target, bool recovery, co
     require(tx.inspect(reader(live), mode) == csw::Error::ok && mode == target && live == expected,
             "full transaction endpoint differs");
     const auto status = nor.status(now);
-    require(nor.array_idle() && status.rejected == 0, "unexpected NOR rejection");
+    require(array_ready(nor, now) && status.rejected == 0, "unexpected NOR rejection");
     stats.programs += status.programs;
     stats.erases += status.erases;
     return stats;
@@ -271,7 +278,8 @@ std::uint32_t session_roundtrip(Package& package, const Bytes& stock, const Byte
                         csw::Error::ok &&
                     live == (target == Mode::localized ? localized : stock) &&
                     runner.pages == total && runner.verified == os_end - os_start &&
-                    runner.nor.array_idle() && runner.nor.status(runner.now).rejected == 0,
+                    array_ready(runner.nor, runner.now) &&
+                    runner.nor.status(runner.now).rejected == 0,
                 "portable session roundtrip failed");
         pages += runner.pages;
     }

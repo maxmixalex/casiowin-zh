@@ -6,9 +6,21 @@ import unittest
 from pathlib import Path
 
 from casiowin_zh.build import build_language
-from casiowin_zh.catalog import LOCALE, TARGET, load_glyphs, load_int_list, load_menus, load_object
+from casiowin_zh.catalog import (
+    LOCALE,
+    TARGET,
+    load_glyphs,
+    load_int_list,
+    load_menus,
+    load_object,
+    text_width,
+)
 from casiowin_zh.native import NATIVE_HEADER, unpack_resource
-from casiowin_zh.portable_messages import compile_messages
+from casiowin_zh.portable_messages import (
+    RESET_BANNER_SOURCE,
+    compile_messages,
+    portable_message_text,
+)
 from casiowin_zh.porting import (
     build_menu_only,
     discover_tables,
@@ -18,6 +30,21 @@ from casiowin_zh.porting import (
 
 
 class PortableResourcesTest(unittest.TestCase):
+    def test_reset_banner_layout(self) -> None:
+        translations = load_object(LOCALE / "messages.json")
+        layouts = load_object(LOCALE / "messages-portable.json")
+        banner = portable_message_text(334, RESET_BANNER_SOURCE, translations, layouts)
+        self.assertEqual(banner, "*****    重置    *****")
+        self.assertEqual(text_width(banner), 124)
+        self.assertLessEqual(text_width(banner), 21 * 6)
+        self.assertEqual(
+            portable_message_text(334, RESET_BANNER_SOURCE, translations, {}), "重置设置"
+        )
+        with self.assertRaisesRegex(ValueError, "Unreviewed message layout"):
+            portable_message_text(334, b"RESET\0", translations, layouts)
+        with self.assertRaisesRegex(ValueError, "preserve its original decorations"):
+            portable_message_text(334, RESET_BANNER_SOURCE, translations, {"334": "重置"})
+
     def test_owned_resources(self) -> None:
         path = os.environ.get("CASIOWIN_TEST_ROM")
         if not path:
@@ -30,7 +57,10 @@ class PortableResourcesTest(unittest.TestCase):
             build_language(
                 rom,
                 ids,
-                load_object(LOCALE / "messages.json"),
+                {
+                    **load_object(LOCALE / "messages.json"),
+                    **load_object(LOCALE / "messages-portable.json"),
+                },
                 load_glyphs(LOCALE / "glyphs.json"),
             ),
         )

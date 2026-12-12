@@ -172,6 +172,16 @@ def merge_shared_aliases(
         candidates = [
             r for r in source if r.caller == alias.source and r.pattern.startswith(alias.prefix)
         ]
+        # A reviewed ordinary-row alias can share a generic renderer without
+        # enabling the source caller's special numeric/date layout contracts.
+        if alias.ordinary_only:
+            if alias.allow_date:
+                raise ValueError("Conflicting shared alias layout modes")
+            candidates = [
+                r
+                for r in candidates
+                if not (r.date_layout or r.duration_layout or r.numeric_unit_gap)
+            ]
         if (
             not candidates
             or any(r.duration_layout or r.numeric_unit_gap for r in candidates)

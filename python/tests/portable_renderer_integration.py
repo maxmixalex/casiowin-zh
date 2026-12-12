@@ -13,7 +13,7 @@ from emu98_integration import execute, keys, replay, require
 # Goldens from the visually reviewed common Chinese pages on the tested ROMs.
 ZH_GOLDENS = {
     "system": "e46f28e4487678604a8ffbdea85fac6cef3031618f81aed6d09a1ba66fd186f8",
-    "reset": "4758a1e0a60ce98e4172ba300a5178d306480d9edd5bdfcec40e09ced5a192ac",
+    "reset": "5e8fca1be1d51e7f92e14d5f6e3c5e7d07158031e75f6c2f5921ecaa271f86d3",
     "lang": "a6d6ec270dcac1a7004cefe12ddf222f50d4344aa7b3cdd8c87ad22f9f8269d6",
 }
 MODEL = ["--model", "gii-sh4a-q0-research"]

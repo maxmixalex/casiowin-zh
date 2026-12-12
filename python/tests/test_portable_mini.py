@@ -17,7 +17,7 @@ from casiowin_zh.catalog import (
 )
 from casiowin_zh.firmware_matrix import inspect_firmware
 from casiowin_zh.mini import MINI_LABEL_SITES
-from casiowin_zh.native import sha256
+from casiowin_zh.native import COUNTS, HEADER_SIZE, read_native, sha256
 from casiowin_zh.portable_grid_mini import (
     SH3_BOUND_ROUTES,
     discover_sh3_bounds,
@@ -152,7 +152,19 @@ class PortableMiniTest(unittest.TestCase):
         )
         self.assertEqual(result.pixel_labels, 10)
         self.assertEqual(result.legacy_context_rules, 0)
-        self.assertEqual(result.render.language, build_localization(rom).language)
+        # Portable reset banner keeps the original decoration. Frozen fixed
+        # production packets remain reproducible, including their old header.
+        fixed, _ = read_native(
+            build_localization(rom).language, HEADER_SIZE, "message", COUNTS["message"]
+        )
+        portable, _ = read_native(result.render.language, HEADER_SIZE, "message", COUNTS["message"])
+        self.assertEqual(
+            [i for i, (a, b) in enumerate(zip(fixed, portable, strict=True)) if a != b], [334]
+        )
+        self.assertEqual(
+            portable[334],
+            encode_text("*****    重置    *****", load_glyphs(LOCALE / "glyphs.json")),
+        )
         self.assertEqual(result.render.image[:OS_START], rom[:OS_START])
         self.assertEqual(result.render.image[OS_END:], rom[OS_END:])
         restored = bytearray(result.render.image)
@@ -187,8 +199,8 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual((result.labels, result.documents, result.lines), (51, 14, 354))
         self.assertEqual(result.legacy_documents, 5)
         self.assertEqual(result.pixel_labels, 0)
-        self.assertEqual(result.legacy_context_rules, 111)
-        self.assertEqual(result.compat_context_rules, 264)
+        self.assertEqual(result.legacy_context_rules, 113)
+        self.assertEqual(result.compat_context_rules, 665)
         self.assertEqual(result.render.image[:OS_START], rom[:OS_START])
         self.assertEqual(result.render.image[OS_END:], rom[OS_END:])
         restored = bytearray(result.render.image)

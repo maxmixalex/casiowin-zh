@@ -46,6 +46,26 @@ SOURCE_IDS = {
 }
 
 
+# Keep the old, fixed production packet reproducible. Layout-specific
+# corrections apply to the portable builder on both CPU families and require
+# the full reviewed original string. The original field is 21 six-pixel cells.
+RESET_BANNER_SOURCE = b"*****   RESET   *****\0"
+
+
+def portable_message_text(
+    index: int, original: bytes, translations: dict[str, object], layouts: dict[str, object]
+) -> str:
+    text = text_value(translations.get(str(index)))
+    if str(index) not in layouts:
+        return text
+    if index != 334 or original != RESET_BANNER_SOURCE:
+        raise ValueError(f"Unreviewed message layout {index}")
+    text = text_value(layouts[str(index)])
+    if not text.startswith("***** ") or not text.endswith(" *****"):
+        raise ValueError("Reset banner must preserve its original decorations")
+    return text
+
+
 @dataclass(frozen=True)
 class MessageResource:
     language: bytes
@@ -75,13 +95,17 @@ def compile_messages(data: bytes, locale: Path = LOCALE) -> MessageResource:
         raise ValueError("Replaced message entries differ from the audited catalog")
     glyphs = load_glyphs(locale / "glyphs.json")
     translations = load_object(locale / "messages.json")
+    layout_file = locale / "messages-portable.json"
+    layouts = load_object(layout_file) if layout_file.exists() else {}
+    if set(layouts) - {str(i) for i in ids}:
+        raise ValueError("Unknown portable message layout")
     entries[0] = b"Chinese-Z10\0"
     widths: dict[int, int] = {}
     for index in ids:
         old = entries[index]
         if old is None or not all(32 <= c <= 126 for c in old[:-1]):
             raise ValueError(f"Unsupported message {index}")
-        text = text_value(translations.get(str(index)))
+        text = portable_message_text(index, old, translations, layouts)
         cells = {645: 20, 810: 21}.get(index, min(len(old) - 1, 21))
         if text_width(text) > cells * 6:
             raise ValueError(f"Message {index} exceeds native field")

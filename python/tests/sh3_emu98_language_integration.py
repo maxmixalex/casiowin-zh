@@ -15,6 +15,7 @@ from casiowin_zh.native import sha256
 from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.porting import build_menu_only
 from emu98_integration import replay, require
+from portable_legacy_finance_integration import pixels
 
 MODELS = ("fx-sh3-boot-experimental", "fx-sh3-slim-experimental", "fx-sh3-gii-experimental")
 PAGES = ("system", "main", "stat", "test")
@@ -142,7 +143,39 @@ def verify(emu: Path, path: Path, model: str, work: Path) -> dict[str, object]:
     require((work / "stock-final.bin").read_bytes() == staged, "Stock replay wrote flash")
     require((work / "localized-final.bin").read_bytes() == localized, "Language replay wrote flash")
     basic = False
+    reset_banner = False
     if model == "fx-sh3-slim-experimental":
+        for tag, image, setup in (
+            ("stock", "staged.bin", []),
+            ("en", "localized.bin", []),
+            ("zh", "localized.bin", choose),
+            ("back", "localized.bin", choose + restore),
+        ):
+            run(
+                image,
+                [
+                    "wait 25000000",
+                    *setup,
+                    *press("MENU", "G", "F5"),
+                    f"frame reset-{tag}-1.raw",
+                    *press("F6"),
+                    f"frame reset-{tag}-2.raw",
+                    f"flash-save reset-{tag}-final.bin",
+                ],
+            )
+            require(
+                (work / f"reset-{tag}-final.bin").read_bytes() == (work / image).read_bytes(),
+                "Reset menu changed flash",
+            )
+        for reset_page in (1, 2):
+            en, ported, zh, back = (
+                (work / f"reset-{tag}-{reset_page}.raw").read_bytes()
+                for tag in ("stock", "en", "zh", "back")
+            )
+            require(en == ported == back, "RESET English fallback differs")
+            require(pixels(en, 0, 0, 30, 8) == pixels(zh, 0, 0, 30, 8), "Left stars changed")
+            require(pixels(en, 96, 0, 30, 8) == pixels(zh, 94, 0, 30, 8), "Right stars changed")
+        reset_banner = True
         # Exercise the extended token resource in the real Slim editor.
         # Separate fresh boots prevent previous program names or editor state
         # from making the token and calculation scenarios dependent.
@@ -204,6 +237,7 @@ def verify(emu: Path, path: Path, model: str, work: Path) -> dict[str, object]:
         "flash_unchanged": True,
         "exact_inverse": True,
         "slim_basic_editor_and_result": basic,
+        "slim_reset_banner": reset_banner,
         "hardware_tested": False,
     }
 

@@ -528,3 +528,36 @@ physical installer qualification remain outstanding.
 ```sh
 PYTHONPATH=python/src python python/tests/portable_legacy_misc_integration.py --emu98 /path/to/emu98-cli --staged /path/to/initialized-0202.bin
 ```
+
+## Native RESET layout and legacy E-CON2 (2026-12-12)
+
+Portable message 334 preserves the two original five-star ornaments and the
+centered heading. `*****    重置    *****` occupies 124 of 126 native pixels;
+the right ornament is shifted two pixels left. The exact original RESET
+string is checked before the layout-specific replacement. All 14 recovered
+SH3/SH4A images build and reverse exactly. Message-table round trips confirm
+that only slot 334 changes and every G1N is unchanged. The Slim combined G1L
+is 65,146 bytes (389 bytes below the 65,535-byte native limit). Frozen fixed
+production packages keep their previous resources pending requalification.
+
+Legacy 02.02 adds 29 observed E-CON2 caller aliases and two exact local
+rows (665 compatibility and 113 legacy rules, 1,252 combined). Two aliases
+explicitly select ordinary rows only, without enabling the original
+caller's special numeric-unit, duration or date layout contracts. E-CON2
+main/advanced setup, preview, channel and sensor selectors, sampling modes,
+trigger, graph setup, custom-probe list and setup dialogs are exercised.
+Sample numbers and units remain native; physical acquisition and remaining
+wizard/measurement prompts still require qualification.
+
+The expanded native 02.02 replay passes 42 pages in four language states
+(168 frames), including both RESET pages and cancel, 19 E-CON2 checkpoints,
+and RUN-MAT setup/math/syntax errors. 34,328 nontranslation pixels, restored
+English, per-route storage identity, unchanged Bootcode/OS and exact inverse
+pass; no additional unknown MMIO occurs. No reset is executed. The separate
+message-only RESET golden is updated using real old/new renders. Slim also
+passes native resource import and readback, language switching, BASIC editor
+and result checks under strict MMIO, plus both RESET pages in four language
+states with the original ornaments and complete flash identity. The 02.03
+resource builds successfully; its separate RESET replay could not complete
+USB staging in this run. These are scoped emulator regressions,
+not physical admission or exhaustive sensor coverage.

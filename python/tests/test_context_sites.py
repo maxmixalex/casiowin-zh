@@ -54,8 +54,8 @@ class ContextSiteTests(unittest.TestCase):
     def test_legacy_catalog(self) -> None:
         rules = load_context(LOCALE / "context-legacy.tsv")
         sites = load_anchors(DATA / "targets" / "legacy-context-sites.tsv")
-        self.assertEqual(len(rules), 111)
-        self.assertEqual(len(sites), 75)
+        self.assertEqual(len(rules), 113)
+        self.assertEqual(len(sites), 77)
         self.assertEqual({r.caller for r in rules}, {a.caller for a in sites})
         self.assertEqual(len({(r.caller, r.x, r.bound, r.pattern) for r in rules}), len(rules))
         self.assertTrue(all(not r.date_layout and not r.duration_layout for r in rules))
@@ -89,8 +89,9 @@ class ContextSiteTests(unittest.TestCase):
     def test_shared_alias_catalog(self) -> None:
         aliases = load_shared_aliases()
         source = load_context() + load_context(LOCALE / "context-portable.tsv")
-        self.assertEqual(len(aliases), 101)
+        self.assertEqual(len(aliases), 130)
         self.assertEqual(sum(a.allow_date for a in aliases), 2)
+        self.assertEqual(sum(a.ordinary_only for a in aliases), 2)
         for alias in aliases:
             with self.subTest(caller=hex(alias.anchor.caller)):
                 rows = [
@@ -98,6 +99,13 @@ class ContextSiteTests(unittest.TestCase):
                     for r in source
                     if r.caller == alias.source and r.pattern.startswith(alias.prefix)
                 ]
+                if alias.ordinary_only:
+                    self.assertTrue(any(r.duration_layout or r.numeric_unit_gap for r in rows))
+                    rows = [
+                        r
+                        for r in rows
+                        if not (r.date_layout or r.duration_layout or r.numeric_unit_gap)
+                    ]
                 self.assertTrue(rows)
                 self.assertTrue(all(not r.duration_layout and not r.numeric_unit_gap for r in rows))
                 self.assertEqual(any(r.date_layout for r in rows), alias.allow_date)
@@ -121,6 +129,28 @@ class ContextSiteTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "special-layout"):
             merge_shared_aliases(
                 [], {}, source, [replace(alias, allow_date=True, prefix=b"Days")], {2: 0x800B34FE}
+            )
+
+    def test_ordinary_alias_excludes_special_layouts(self) -> None:
+        source = [r for r in load_context() if r.caller == 0x800CEEBC]
+        alias = SharedAlias(ContextAnchor(2, 0, bytes(16)), 0x800CEEBC, b"")
+        with self.assertRaisesRegex(ValueError, "special-layout"):
+            merge_shared_aliases([], {}, source, [alias], {2: 0x80012340})
+        rows, _, count = merge_shared_aliases(
+            [], {}, source, [replace(alias, ordinary_only=True)], {2: 0x80012340}
+        )
+        self.assertGreater(count, 0)
+        self.assertEqual(count, len(rows))
+        self.assertTrue(
+            all(not (r.date_layout or r.duration_layout or r.numeric_unit_gap) for r in rows)
+        )
+        with self.assertRaisesRegex(ValueError, "Conflicting shared alias"):
+            merge_shared_aliases(
+                [],
+                {},
+                source,
+                [replace(alias, allow_date=True, ordinary_only=True)],
+                {2: 0x80012340},
             )
 
     def test_shared_alias_merges_without_duplicate_or_conflicting_rules(self) -> None:

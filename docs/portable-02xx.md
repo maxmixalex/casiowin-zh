@@ -223,7 +223,7 @@ instruction-window aliases that refer to existing shared context rules. The
 LINK options, MEMORY backup labels, STAT plot settings and spreadsheet
 sequence fields, plus the Mark Type renderer in later builds. Ambiguous
 anchors are not bound; identical rules are deduplicated, conflicts fail the
-build, and special-layout rules require their own port. No whole-OS digest
+build, and special-layout rules require explicitly reviewed layout metadata. No whole-OS digest
 allowlist or duplicated translation catalog is introduced.
 
 Two legacy 02.02 OS builds now bind 107 additional shared rules, on top of
@@ -254,3 +254,39 @@ PYTHONPATH=python/src python python/tests/portable_shared_alias_integration.py -
 Use only a disposable local ROM; the test fixture is the stock English
 02.02 or 02.03 archive initialized by the native OS and staged with both
 portable-build language files. No ROM or modified image is distributed.
+
+## Legacy finance and date layout aliases (2026-12-12)
+
+Twelve additional uniquely matched native call sites bind 42 shared finance
+rules on both available legacy 02.02 OS builds (149 compatibility rules,
+722 combined). Two explicitly marked aliases preserve the original reviewed
+date-rule identity, including all 28 existing date-layout rules. Duration
+and numeric-unit-gap layouts remain excluded. These aliases reuse the
+modern catalog; no translation copies or complete-OS fingerprints are added.
+
+Native replay with Emu98 6dca7bf on a disposable initialized 02.02 full ROM
+with both resources staged through guest USB checks 18 pages in four language
+states. Single interest, cost/sale/margin, day-count and date arithmetic,
+three-step bond date entry, existing statistics inference and error dialogs
+all match reviewed Chinese frame goldens. 6,624 numeric pixel positions
+match, including relocated date digits. Only the exact 2-by-7 blinking
+month-input cursor is normalized. English fallback and complete flash
+identity pass; no CPU exceptions, illegal instructions or rejected NOR
+commands occur. The archival image without established USB storage was not
+used for this native replay.
+
+Permissive MMIO remains necessary: address A4D80000 is additionally
+observed in the localized replay relative to the matching stock replay.
+This is recorded as an unresolved peripheral difference, not strict-MMIO
+qualification or physical safety evidence. The regression rejects any
+other new unknown address. Both legacy builds have exact inverse evidence,
+but only one has this new whole-machine replay evidence.
+
+```sh
+PYTHONPATH=python/src python python/tests/portable_legacy_finance_integration.py --emu98 /path/to/emu98-cli --staged /path/to/local-staged-stock.bin
+```
+
+All 17 available independent OS samples build and reverse exactly; all
+G1L/G1N resources and the other 15 complete output images remain identical
+to the prior build. The missing 13 updater samples and physical installer
+qualification are still outstanding. No physical admission is widened.

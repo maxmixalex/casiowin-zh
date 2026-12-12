@@ -172,8 +172,10 @@ def merge_shared_aliases(
         candidates = [
             r for r in source if r.caller == alias.source and r.pattern.startswith(alias.prefix)
         ]
-        if not candidates or any(
-            r.date_layout or r.duration_layout or r.numeric_unit_gap for r in candidates
+        if (
+            not candidates
+            or any(r.duration_layout or r.numeric_unit_gap for r in candidates)
+            or any(r.date_layout for r in candidates) != alias.allow_date
         ):
             raise ValueError("Unknown or special-layout shared alias source")
         key = targets.get(target)
@@ -184,7 +186,13 @@ def merge_shared_aliases(
             combined[key] = target
             targets[target] = key
         for candidate in candidates:
-            row = replace(candidate, caller=key)
+            # Preserve the reviewed source identity for the complete date grammar;
+            # a relocated caller alone must not enable the special renderer.
+            row = replace(
+                candidate,
+                caller=key,
+                date_origin=candidate.caller if candidate.date_layout else 0,
+            )
             identity = (key, row.x, row.bound, row.pattern)
             old = existing.get(identity)
             if old is not None:

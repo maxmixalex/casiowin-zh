@@ -77,7 +77,8 @@ class ContextSiteTests(unittest.TestCase):
     def test_shared_alias_catalog(self) -> None:
         aliases = load_shared_aliases()
         source = load_context()
-        self.assertEqual(len(aliases), 28)
+        self.assertEqual(len(aliases), 40)
+        self.assertEqual(sum(a.allow_date for a in aliases), 2)
         for alias in aliases:
             with self.subTest(caller=hex(alias.anchor.caller)):
                 rows = [
@@ -86,12 +87,29 @@ class ContextSiteTests(unittest.TestCase):
                     if r.caller == alias.source and r.pattern.startswith(alias.prefix)
                 ]
                 self.assertTrue(rows)
-                self.assertTrue(
-                    all(
-                        not r.date_layout and not r.duration_layout and not r.numeric_unit_gap
-                        for r in rows
-                    )
-                )
+                self.assertTrue(all(not r.duration_layout and not r.numeric_unit_gap for r in rows))
+                self.assertEqual(any(r.date_layout for r in rows), alias.allow_date)
+
+    def test_date_alias_requires_explicit_layout_and_preserves_origin(self) -> None:
+        source = [r for r in load_context() if r.caller == 0x800B540E]
+        anchor = ContextAnchor(2, 0, bytes(16))
+        alias = SharedAlias(anchor, 0x800B540E, b"")
+        with self.assertRaisesRegex(ValueError, "special-layout"):
+            merge_shared_aliases([], {}, source, [alias], {2: 0x800B34FE})
+        rows, callers, count = merge_shared_aliases(
+            [], {}, source, [replace(alias, allow_date=True)], {2: 0x800B34FE}
+        )
+        self.assertEqual(count, 15)
+        self.assertEqual(sum(row.date_layout for row in rows), 14)
+        for row in rows:
+            self.assertEqual(callers[row.caller], 0x800B34FE)
+            if row.date_layout:
+                self.assertEqual(row.date_origin, 0x800B540E)
+                self.assertFalse(replace(row, date_origin=0).date_layout)
+        with self.assertRaisesRegex(ValueError, "special-layout"):
+            merge_shared_aliases(
+                [], {}, source, [replace(alias, allow_date=True, prefix=b"Days")], {2: 0x800B34FE}
+            )
 
     def test_shared_alias_merges_without_duplicate_or_conflicting_rules(self) -> None:
         first = ContextRule(1, 0, 21, 0, 4, b"Eq:\x02", "式:", 0, 0, "")

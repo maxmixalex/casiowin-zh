@@ -72,7 +72,7 @@ PYTHONPATH=python/src python -m casiowin_zh.portable_package /path/to/rom.bin --
 
 `portable-recover-stock` 和 `portable-recover-localized` 可用原先匹配的本地包恢复中断镜像，输出至新目录。验证包含完整双端 OS 摘要、原厂校验和、保护范围及安装汉化时的资源摘要；保留 Bootcode 和用户存储。`host-plan.bin` 仅为私有离线事务描述，不是签名或实机准入凭据。保留独立的原始 ROM 备份，不得将这些镜像或归档刷入实机。计算器端 Add-in 仍使用原有固定准入策略。
 
-动态存储映射和 NOR 擦写、中断恢复已在 Emu98 主机侧模型中完成跨固件验收，详见[验证记录](docs/portable-02xx.md#dynamic-storage-mapping-and-timed-nor-recovery-2026-12-12)。逐页执行会话也已通过全部 33 份样本的主机 NOR 测试。新增独立、仅由仿真测试框架解锁的 `ZHPORT.G1A` 测试目标，将会话接入 SH4A RAM 写入程序及现有管理器 UI；尚未完成交叉编译和原生 Add-in 整机验收。普通检查器和原有固定实机候选均未启用动态写入。详见[当前限制](docs/portable-02xx.md#portable-execution-session-and-ui-2026-12-12)。
+动态存储映射和 NOR 擦写、中断恢复已在 Emu98 主机侧模型中完成跨固件验收，详见[验证记录](docs/portable-02xx.md#dynamic-storage-mapping-and-timed-nor-recovery-2026-12-12)。逐页执行会话也已通过全部 33 份样本的主机 NOR 测试。新增独立、仅由仿真测试框架解锁的 `ZHPORT.G1A` 测试目标，将会话接入 SH4A RAM 写入程序及现有管理器 UI；此前交叉编译已通过；两份虚拟固件的原生预检复现栈溢出，现已实施栈优化，待新构建整机复测。普通检查器和原有固定实机候选均未启用动态写入。详见[当前限制](docs/portable-02xx.md#portable-execution-session-and-ui-2026-12-12)。
 
 ## 离线恢复
 

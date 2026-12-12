@@ -52,4 +52,8 @@ class CompactRecovery {
 // supplied by its bounded map, not by the compiled device profile.
 [[nodiscard]] Error locate_compact(Reader raw_flash, Reader packed, std::uint32_t& offset,
                                    std::span<std::uint16_t> indices);
+// Exact contiguous-byte locator for a caller that already validated the
+// compact header and its authenticated map. Does not interpret the map.
+// The caller must still verify the digest of the located live archive.
+[[nodiscard]] Error locate_compact_exact(Reader raw_flash, Reader packed, std::uint32_t& offset);
 } // namespace csw

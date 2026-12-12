@@ -810,9 +810,48 @@ frames cover dynamic sector counts 1–36, byte counters, verification and
 simulation help. Large counters switch to exact KiB, with the same layout.
 
 CI builds a separate virtual RAM worker and tests a six-sector transaction
-through the SH CPU in isolated Emu98 memory. The new SH worker and SDK Add-in
-have not yet been cross-built or run locally; the 33-sample host-model
-results do not certify the new guest target. SH3 guest execution, a recovery
+through the SH CPU in isolated Emu98 memory. At 224d6f9 the fxSDK cross-build and isolated SH worker test passed in CI
+(run 48977610274). The 33-sample host-model results do not certify the
+new guest target. SH3 guest execution, a recovery
 entry independent of a damaged OS, update-in-place, physical flash identity,
 RAM layout and device-specific timing still need qualification. Do not run
 the prototype or generated archives on a physical calculator.
+
+
+## Native ZHPORT preflight and stack budget (2026-12-12)
+
+The exact CI-built `ZHPORT.G1A` from 224d6f9 was transferred with its
+matching descriptor via native USB onto initialized stock 02.04 and 02.11
+virtual ROMs with the previously USB-staged compact archives. Both reached
+HOME as stock. The host reference plans contained six sectors. F1 preflight
+then raised the native Gint stack-overflow screen on both, before the
+confirmation screen or any erase/program command (NOR counters all zero).
+The fixture images were preserved. A successful isolated SH worker test is
+not sufficient evidence for whole-application execution.
+
+The fix retains the parsing object in the existing static device session,
+constructs the plan in the caller-owned object and invalidates incomplete
+plans and borrowed readers on failure. It avoids a second large map array;
+the complete live archive digest binds the originally validated map to the
+mapped source. No flash write guard, page verification, or UI layout is
+relaxed. Host GCC `-O2 -fstack-usage` measurements of the individual
+`Session::prepare` and `Transaction::prepare_impl` frames decreased from
+3008/5744 B to 176/576 B respectively; these are not measured SH stack
+high-water marks. Session storage increases by 2800 B. Tests include a source
+page read failure after mapping and a subsequent successful preparation.
+
+The opt-in native regression now checks the actual application from HOME,
+unarmed refusal, preflight RAM probes, confirmation, every page written by
+the SH worker, final hashes and a cold restart / uninstall. Supply a
+**disposable, initialized virtual ROM** with exactly one Add-in (ZHPORT) and
+the corresponding files already transferred through native USB:
+
+```sh
+build-nor/emu98-sdk-tests /path/to/staged.bin /path/to/generated-resources \
+  /path/to/ZHPORT.G1A /path/to/zhport-symbols.txt --portable-staged
+```
+
+The resource directory must contain ZH_PLAN.BIN, ZH_PAGE.BIN, ZH_CN.G1L
+and ZH_MENU.G1N matching the staged image. The stack fix passes host unit
+and synthetic NOR tests; its new SH build and successful native replay
+remain outstanding. No physical admission is expanded.

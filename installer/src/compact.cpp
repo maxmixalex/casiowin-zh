@@ -207,6 +207,15 @@ Error locate_compact(Reader raw_flash, Reader packed, std::uint32_t& offset,
         packed.size > profile::rom_size - profile::firmware_size) {
         return Error::packet;
     }
+    return locate_compact_exact(raw_flash, packed, offset);
+}
+
+Error locate_compact_exact(Reader raw_flash, Reader packed, std::uint32_t& offset) {
+    offset = 0;
+    if (raw_flash.size != profile::rom_size || packed.size < compact_header_size + page_size ||
+        packed.size > profile::rom_size - profile::firmware_size) {
+        return Error::packet;
+    }
     std::array<std::uint8_t, map_offset> prefix{};
     if (!packed.read(0, prefix)) {
         return Error::io;

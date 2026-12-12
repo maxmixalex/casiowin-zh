@@ -98,6 +98,29 @@ void mapped_roundtrip(std::uint32_t count) {
     }
     require(prepare(csw::Mode::localized) == csw::Error::ok && plan == accepted,
             "confirmation recheck changed plan");
+    // Fail after the archive is authenticated, as the first destination
+    // sector's pages are being assembled. A caller-owned output must not
+    // expose even a partially populated plan on error.
+    struct ReadFault {
+        Bytes* image;
+        std::uint32_t offset;
+        unsigned reads{};
+    } fault{&live, accepted.sectors.front().pages.front()};
+    const csw::Reader failing{
+        &fault, rom_size, [](void* opaque, std::uint32_t offset, std::span<std::uint8_t> out) {
+            auto& state = *static_cast<ReadFault*>(opaque);
+            if (offset == state.offset && out.size() == page_size && ++state.reads == 2) {
+                return false;
+            }
+            std::copy_n(state.image->begin() + offset, out.size(), out.begin());
+            return true;
+        }};
+    require(tx.prepare_mapped(failing, reader(fixture.language), reader(fixture.menu),
+                              csw::Mode::localized, false, workspace, plan) == csw::Error::io &&
+                fault.reads == 2 && plan == csw::portable::MappedPlan{},
+            "partial mapped plan retained after IO failure");
+    require(prepare(csw::Mode::localized) == csw::Error::ok && plan == accepted,
+            "retry after incomplete mapping failed");
     // Detect a mutated map even if all mapped page payloads remain identical.
     fixture.packed[16] ^= 1;
     require(prepare(csw::Mode::localized) == csw::Error::packet && plan.count == 0,
@@ -259,6 +282,13 @@ void session_roundtrip(std::uint32_t count) {
             "consumed session executed again");
     fixture.plan = descriptor;
     fixture.packed = archive;
+    // An invalid new preparation must invalidate the previous successful
+    // parser state; restoring the files permits a completely fresh attempt.
+    fixture.plan[0] ^= 1;
+    require(prepare() == csw::Error::packet && session.mapping() == csw::portable::MappedPlan{} &&
+                session.execute(reader(live), executor) != csw::Error::ok,
+            "failed preparation retained a usable session");
+    fixture.plan[0] ^= 1;
     probe = {&live, &stock, 0, 0, 0, count * sector_size};
     require(prepare() == csw::Error::ok && session.mapping().source == csw::Mode::localized &&
                 session.execute(reader(live), executor) == csw::Error::ok && live == stock &&

@@ -20,12 +20,16 @@ struct MappedPlan {
     std::uint32_t base{}, length{}, count{};
     Digest packed_digest{};
     std::array<SectorSource, max_sectors> sectors{};
+    // Clear in-place: do not materialize a second max-sector plan on the SH stack.
+    void clear();
     bool operator==(const MappedPlan&) const = default;
 };
 
 class Transaction {
   public:
     [[nodiscard]] Error open(Reader plan, Reader packed);
+    // Release borrowed readers and invalidate the parsed transaction.
+    void close();
     [[nodiscard]] Error verify_resources(Reader language, Reader menu) const;
     // Validate both complete projected OS endpoints, even when a touched
     // sector is damaged. Unknown source mode then means recoverable, not stock.

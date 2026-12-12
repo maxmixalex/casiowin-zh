@@ -47,7 +47,8 @@ void notify(PageExecutor executor, Stage stage, std::uint32_t done, std::uint32_
 
 void Session::cancel() {
     ready_ = false;
-    plan_ = {};
+    plan_.clear();
+    scratch_.close();
 }
 
 Error Session::prepare(Reader raw, Reader descriptor, Reader archive, Reader language, Reader menu,
@@ -62,20 +63,20 @@ Error Session::prepare(Reader raw, Reader descriptor, Reader archive, Reader lan
                        storage_)) {
         return Error::io;
     }
-    Transaction transaction;
-    auto error = transaction.open(descriptor, archive);
+    auto error = scratch_.open(descriptor, archive);
     if (error == Error::ok) {
-        error = transaction.prepare_normal(raw, language, menu, workspace, plan_);
+        error = scratch_.prepare_normal(raw, language, menu, workspace, plan_);
     }
     if (error != Error::ok) {
         cancel();
         return error;
     }
-    if (transaction.endpoint_digest(plan_.source) != os_) {
+    if (scratch_.endpoint_digest(plan_.source) != os_) {
         cancel();
         return Error::source;
     }
-    target_ = transaction.endpoint_digest(plan_.target);
+    target_ = scratch_.endpoint_digest(plan_.target);
+    scratch_.close();
     ready_ = true;
     return Error::ok;
 }

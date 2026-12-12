@@ -28,9 +28,20 @@ bool exact(Reader reader, std::uint32_t size, const Digest& expected) {
 }
 } // namespace
 
-Error Transaction::open(Reader plan, Reader packed) {
+void MappedPlan::clear() {
+    source = target = Mode::unknown;
+    base = length = count = 0;
+    packed_digest.fill(0);
+    sectors.fill(SectorSource{});
+}
+
+void Transaction::close() {
     packed_ = {};
     count_ = 0;
+}
+
+Error Transaction::open(Reader plan, Reader packed) {
+    close();
     std::array<std::uint8_t, max_plan_size> bytes{};
     if (plan.size < plan_header_size || plan.size > bytes.size() ||
         !plan.read(0, std::span(bytes).first(plan.size)) ||
@@ -216,7 +227,7 @@ Error Transaction::prepare_mapped(Reader current, Reader language, Reader menu, 
                                   bool recovery, std::span<std::uint8_t> workspace,
                                   MappedPlan& plan) const {
     if (target != Mode::stock && target != Mode::localized) {
-        plan = {};
+        plan.clear();
         return Error::packet;
     }
     return prepare_impl(current, language, menu, target, recovery, workspace, plan);
@@ -230,58 +241,66 @@ Error Transaction::prepare_normal(Reader current, Reader language, Reader menu,
 Error Transaction::prepare_impl(Reader current, Reader language, Reader menu, Mode target,
                                 bool recovery, std::span<std::uint8_t> workspace,
                                 MappedPlan& plan) const {
-    plan = {};
+    plan.clear();
+    // Construct directly in the caller-owned plan. The final count is the
+    // commit marker: any early return clears the partially populated result.
+    struct ClearOnFailure {
+        MappedPlan& plan;
+        ~ClearOnFailure() {
+            if (plan.count == 0) {
+                plan.clear();
+            }
+        }
+    } guard{plan};
     if (workspace.size() != page_size) {
         return Error::packet;
     }
-    MappedPlan candidate;
-    auto error = inspect(current, candidate.source);
+    auto error = inspect(current, plan.source);
     if (error != Error::ok) {
         return error;
     }
-    if (target == Mode::unknown && candidate.source != Mode::unknown) {
-        target = candidate.source == Mode::stock ? Mode::localized : Mode::stock;
+    if (target == Mode::unknown && plan.source != Mode::unknown) {
+        target = plan.source == Mode::stock ? Mode::localized : Mode::stock;
     }
-    if (!recovery && (candidate.source == Mode::unknown || candidate.source == target)) {
+    if (!recovery && (plan.source == Mode::unknown || plan.source == target)) {
         return Error::firmware;
     }
     if (target == Mode::localized && verify_resources(language, menu) != Error::ok) {
         return Error::resource;
     }
-    std::array<std::uint16_t, max_sectors * 2 * pages_per_sector> map{};
-    const auto used = std::span(map).first(count_ * 2 * pages_per_sector);
-    error = locate_compact(current, packed_, candidate.base, used);
+    // open() checked the canonical map; inspect() authenticated the archive.
+    // Do not parse a second max-sector map into the limited device stack.
+    error = locate_compact_exact(current, packed_, plan.base);
     if (error != Error::ok) {
         return error;
     }
-    // Recheck the exact live archive, including its map, after locating it.
-    // Only storage offsets are retained; no borrowed file handles or pointers.
+    // Authenticate the complete live archive, including its header and map.
+    // Equality to the original digest binds the retained indices as well as
+    // the payloads, even if the file-backed source changed during mapping.
     Sha256 live_hash;
     for (std::uint32_t pos = 0; pos < packed_.size; pos += page_size) {
-        if (!current.read(candidate.base + pos, workspace)) {
+        if (!current.read(plan.base + pos, workspace)) {
             return Error::io;
         }
         live_hash.update(workspace);
     }
-    if (live_hash.finish() != packed_digest_ ||
-        !std::equal(used.begin(), used.end(), indices_.begin())) {
+    if (live_hash.finish() != packed_digest_) {
         return Error::source;
     }
-    candidate.count = count_;
-    candidate.target = target;
-    candidate.length = packed_.size;
-    candidate.packed_digest = packed_digest_;
+    plan.target = target;
+    plan.length = packed_.size;
+    plan.packed_digest = packed_digest_;
     const auto& order = target == Mode::localized ? order_ : reverse_;
     std::array<std::uint8_t, 256> before{};
     for (std::uint32_t i = 0; i < count_; ++i) {
-        auto& sector = candidate.sectors[i];
+        auto& sector = plan.sectors[i];
         sector.offset = order[i];
         const auto found = std::find(order_.begin(), order_.begin() + count_, sector.offset);
         const auto bank = 2 * static_cast<std::uint32_t>(found - order_.begin()) +
                           (target == Mode::stock ? 0u : 1u);
         for (std::uint32_t p = 0; p < pages_per_sector; ++p) {
             sector.pages[p] =
-                candidate.base + compact_header_size + map[bank * pages_per_sector + p] * page_size;
+                plan.base + compact_header_size + indices_[bank * pages_per_sector + p] * page_size;
             if (!current.read(sector.pages[p], workspace)) {
                 return Error::io;
             }
@@ -296,7 +315,7 @@ Error Transaction::prepare_impl(Reader current, Reader language, Reader menu, Mo
             }
         }
     }
-    plan = candidate;
+    plan.count = count_;
     return Error::ok;
 }
 } // namespace csw::portable

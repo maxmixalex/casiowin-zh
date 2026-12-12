@@ -32,6 +32,10 @@ class Session {
 
   private:
     MappedPlan plan_{};
+    // The device owns Session in static RAM. Keep the bounded parser there,
+    // not nested inside the OS-world callback's limited SH stack. The
+    // borrowed file reader is explicitly released before prepare returns.
+    Transaction scratch_{};
     Digest boot_{}, os_{}, storage_{}, target_{};
     bool ready_{};
 };

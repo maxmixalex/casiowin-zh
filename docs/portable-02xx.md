@@ -630,3 +630,39 @@ prior qualification record. The 02.04, 02.05 reference and 02.07 samples
 also match some new local instruction anchors; their new images have static
 build/inverse evidence only. The complete owned 02.05 fixed-package fixture
 was not recovered for this run. No physical admission changes.
+
+## Later SH4A native survey (2026-12-12)
+
+The initialized 02.04 (2015.0226.1149), Graph 75 02.05 reference
+(2015.0207.1639, header 02.02.0000), and 02.07 (2015.0929.1110)
+archive fixtures booted the original OS and imported both resources via
+native USB. The Graph 75 factory self-check requires the original EXIT
+before entering the main menu. Four independently traced ordinary STAT
+callers in 02.04 and 02.07 reuse eight shared rules for Mark Type and
+StatGraph1–3; selected rows already had valid translations. No fixed
+production catalog or full-OS admission gate changes.
+
+Each fixture passed 60 native pages in four language states (720 frames),
+including both main-menu viewports, all 16 application entrances,
+STAT titles and marker rows, two reset banners, matrix creation/editing/
+reopening/cancellation/deletion, native error dialogs, and selected E-CON
+sampling and setup routes. Seven shared STAT goldens and both menu
+viewports are checked; 43,200 nontranslation pixel checks per sample
+passed. Matrix storage matches byte-for-byte across language states.
+No extra unknown MMIO addresses were observed, but original peripheral
+model gaps remain. This is a scoped native survey, not complete
+application coverage or physical admission. All 14 recovered firmware
+samples build and reverse exactly; only the two targeted images change,
+and every language resource remains byte-identical. The 02.09/02.11
+updater payloads still require recovery and native qualification.
+
+```sh
+PYTHONPATH=python/src:python/tests python python/tests/portable_modern_survey_integration.py \
+  --emu98 /path/to/emu98-cli --staged /path/to/local-staged-stock.bin --out /path/to/new-output-dir
+# Optional Pillow, only raw LCD frames (no ROM files):
+python tools/render_lcd_evidence.py --stock out/stock --localized out/zh \
+  --output comparison.png --scale 2 stat-graph-1 stat-mark-1 system-reset-next
+```
+
+LCD evidence must use positive integer scaling and nearest-neighbor
+sampling; fractional resize or display interpolation distorts pixel fonts.

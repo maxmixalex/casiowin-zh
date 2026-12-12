@@ -89,9 +89,10 @@ class ContextSiteTests(unittest.TestCase):
     def test_shared_alias_catalog(self) -> None:
         aliases = load_shared_aliases()
         source = load_context() + load_context(LOCALE / "context-portable.tsv")
-        self.assertEqual(len(aliases), 130)
+        self.assertEqual(len(aliases), 139)
         self.assertEqual(sum(a.allow_date for a in aliases), 2)
-        self.assertEqual(sum(a.ordinary_only for a in aliases), 2)
+        self.assertEqual(sum(a.ordinary_only for a in aliases), 0)
+        self.assertEqual(sum(a.allow_econ for a in aliases), 2)
         for alias in aliases:
             with self.subTest(caller=hex(alias.anchor.caller)):
                 rows = [
@@ -107,7 +108,9 @@ class ContextSiteTests(unittest.TestCase):
                         if not (r.date_layout or r.duration_layout or r.numeric_unit_gap)
                     ]
                 self.assertTrue(rows)
-                self.assertTrue(all(not r.duration_layout and not r.numeric_unit_gap for r in rows))
+                self.assertEqual(
+                    any(r.duration_layout or r.numeric_unit_gap for r in rows), alias.allow_econ
+                )
                 self.assertEqual(any(r.date_layout for r in rows), alias.allow_date)
 
     def test_date_alias_requires_explicit_layout_and_preserves_origin(self) -> None:
@@ -152,6 +155,42 @@ class ContextSiteTests(unittest.TestCase):
                 [replace(alias, allow_date=True, ordinary_only=True)],
                 {2: 0x80012340},
             )
+
+    def test_econ_alias_requires_explicit_layout_and_preserves_origin(self) -> None:
+        for caller, target, expected_duration in (
+            (0x800CEEB0, 0x800CD60C, 0),
+            (0x800CEEBC, 0x800CD618, 59),
+        ):
+            source = [r for r in load_context() if r.caller == caller]
+            alias = SharedAlias(ContextAnchor(2, 0, bytes(16)), caller, b"")
+            with self.assertRaisesRegex(ValueError, "special-layout"):
+                merge_shared_aliases([], {}, source, [alias], {2: target})
+            rows, callers, count = merge_shared_aliases(
+                [], {}, source, [replace(alias, allow_econ=True)], {2: target}
+            )
+            self.assertEqual(count, len(source))
+            self.assertEqual(sum(row.numeric_unit_gap for row in rows), 39)
+            self.assertEqual(sum(row.duration_layout for row in rows), expected_duration)
+            for row in rows:
+                self.assertEqual(callers[row.caller], target)
+                if row.numeric_unit_gap or row.duration_layout:
+                    self.assertEqual(row.econ_origin, caller)
+                    unreviewed = replace(row, econ_origin=0)
+                    self.assertFalse(unreviewed.numeric_unit_gap or unreviewed.duration_layout)
+                else:
+                    self.assertEqual(row.econ_origin, 0)
+            with self.assertRaisesRegex(ValueError, "special-layout"):
+                merge_shared_aliases(
+                    [], {}, source, [replace(alias, allow_econ=True, prefix=b" Graph")], {2: target}
+                )
+            with self.assertRaisesRegex(ValueError, "Conflicting shared alias"):
+                merge_shared_aliases(
+                    [],
+                    {},
+                    source,
+                    [replace(alias, allow_econ=True, ordinary_only=True)],
+                    {2: target},
+                )
 
     def test_shared_alias_merges_without_duplicate_or_conflicting_rules(self) -> None:
         first = ContextRule(1, 0, 21, 0, 4, b"Eq:\x02", "式:", 0, 0, "")

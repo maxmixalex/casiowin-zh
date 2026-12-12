@@ -561,3 +561,43 @@ states with the original ornaments and complete flash identity. The 02.03
 resource builds successfully; its separate RESET replay could not complete
 USB staging in this run. These are scoped emulator regressions,
 not physical admission or exhaustive sensor coverage.
+
+## Legacy E-CON2 units and RUN-MAT matrices (2026-12-12)
+
+The two previously ordinary-only E-CON2 aliases now explicitly retain their
+reviewed numeric-unit and duration origins. The 02.02 native traces confirm
+both normal and inverse interval rows and the complete right-aligned duration
+format. This enables 78 existing numeric-unit rules and 59 duration rules;
+the original guard still rejects an unreviewed layout or conflicting modes.
+No duplicate translation catalog or new renderer is introduced. Nine observed
+matrix-list/dimension/confirmation aliases add 17 distinct shared bindings.
+The legacy sample now has 819 compatibility rules (1,406 combined).
+
+The expanded native 02.02 regression passes 58 pages in four language states
+(232 frames), including decimal seconds, microseconds, minutes, selected rows,
+countdown, right-aligned total time and native matrix creation, editing,
+reopening, cancellation and deletion. 66,552 pixel checks cover preserved
+numbers, delimiters, alignment, unit spacing and unaffected regions. Storage
+contents, Bootcode/OS identity, exact inverse and restored English pass;
+no new unknown MMIO addresses occur. The matrix editor retains its native
+variable names, row/column coordinates and values. The common LCD pixel
+helper now lives in the Emu98 test module to remove the circular import
+between legacy finance and SH3 language integration tests. This remains
+scoped emulator evidence; physical acquisition, remaining RUN-MAT paths,
+strict MMIO for this legacy SH4A sample and physical admission are outstanding.
+
+
+All 14 recovered firmware compositions build and reverse exactly, with G1L
+and G1N unchanged. Eleven complete outputs are unchanged; both 02.02 images
+and the 02.03 image gain reviewed bindings. The 02.03 initialized disposable
+fixture now stages resources through native USB and passes six scoped pages
+in four language states (24 frames): both RESET banners, the matrix list,
+dimension dialog and single/all-delete confirmations. The three additional
+02.03 rules correctly translate confirmation rows; English restoration,
+960 ornament pixels, storage identity and exact inverse pass, with no new
+unknown MMIO. Page-two RESET choices and delete-dialog titles remain English
+and are not counted as completed translations. No reset is executed.
+
+```sh
+PYTHONPATH=python/src python python/tests/portable_legacy_misc_integration.py --emu98 /path/to/emu98-cli --staged /path/to/initialized-0203.bin --modern-203
+```

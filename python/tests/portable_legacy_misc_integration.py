@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Native 02.02 eACT, CONICS, DYNA, SYSTEM, E-CON2 and RUN-MAT regression on a disposable ROM."""
+"""Native 02.02 miscellaneous regression and scoped 02.03 SYSTEM/RUN-MAT replay."""
 
 import argparse
 import json
@@ -12,10 +12,15 @@ from casiowin_zh.catalog import object_dict
 from casiowin_zh.native import sha256
 from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.porting import build_menu_only
-from emu98_integration import keys, replay, require
-from portable_legacy_finance_integration import pixels
+from emu98_integration import keys, pixels, replay, require
 
 EDIT = ("3", "F1", "F2", "1", "EXE")
+SAMPLE = ("D", "F1", "F2", "DOWN", "EXE")
+TIMER = ("D", "F1", "F2", "DOWN", "DOWN", "EXE", "F2")
+MATRIX = ("1", "F3", "F1")
+MATRIX_CREATE = (*MATRIX, "F3", "2", "EXE", "2", "EXE", "EXE")
+MATRIX_VALUE = (*MATRIX_CREATE, "EXE", "5", "EXE")
+MATRIX_LIST = (*MATRIX_VALUE, "EXIT")
 ROUTES = {
     "eact-list": ("3",),
     "eact-data": ("3", "F1"),
@@ -73,6 +78,22 @@ ROUTES = {
     "run-math": ("1", "1", "/", "0", "EXE"),
     "run-syntax": ("1", "1", "+", "EXE"),
     "run-setup": ("1", "SHIFT", "MENU"),
+    "econ-sample-fast-selected": (*SAMPLE, "F2", "DOWN"),
+    "econ-sample-extended-selected": (*SAMPLE, "F4", "DOWN"),
+    "econ-sample-number-selected": (*SAMPLE, "DOWN", "DOWN"),
+    "econ-sample-warmup-selected": (*SAMPLE, "DOWN", "DOWN", "DOWN"),
+    "econ-timer-selected": (*TIMER, "DOWN"),
+    "run-matrix-list": MATRIX,
+    "run-matrix-dim": (*MATRIX, "F3"),
+    "run-matrix-dim-n": (*MATRIX, "F3", "2", "EXE"),
+    "run-matrix-create": MATRIX_CREATE,
+    "run-matrix-value": MATRIX_VALUE,
+    "run-matrix-reopen": (*MATRIX_LIST, "EXE"),
+    "run-matrix-defined": MATRIX_LIST,
+    "run-matrix-delete": (*MATRIX_LIST, "F1"),
+    "run-matrix-delete-all": (*MATRIX_LIST, "F2"),
+    "run-matrix-cancel": (*MATRIX_LIST, "F1", "F6", "EXE"),
+    "run-matrix-deleted": (*MATRIX_LIST, "F1", "F1"),
 }
 
 
@@ -104,12 +125,12 @@ GOLDENS = {
     "econ-channel": "feeb7c32f563c189242fe2ec825ba238489976b51e4c68b721329870027a7cd5",
     "econ-channel-casio": "cd2958f1d435d269cb1976beb97a10ff77d1c92055c679668f9c338a6a0fc520",
     "econ-channel-vernier": "15ee75362a319ccaa464e439272ac4df2fa9e60fcc34d10894981a00f3dd1af1",
-    "econ-sample-normal": "85f66cf45e871a96d0cb1b9511c97aac7ad8afb69ab8c643bd7c474566773776",
-    "econ-sample-fast": "2eec576feb195b6dfba237bb8f021a576bcf357e116fb9b7b6fc790dc4c3d959",
-    "econ-sample-extended": "942037f2b2a0bdf6c3da455870ad6ff8f5faa46df88bb49e9072dbf49452a6a9",
-    "econ-sample-interval-selected": "f6206412a33e1ea31e51769cedbab7f4c360669ca4d277029d04ba271e84f7b4",
+    "econ-sample-normal": "933aae3721509e5804cdfb7063d0a32fb3bbceabdc3573352613a9055312eec8",
+    "econ-sample-fast": "42ffb40eb182061eec5ca41cec6cba9f59092daa1ef53860089c759abbc1bbcb",
+    "econ-sample-extended": "d776781a0f56d62462a30bf1e3d36b4b49b9a5ab46a28d4aa137ea0e2cea2a03",
+    "econ-sample-interval-selected": "f3b567c1799f207f141f634e3d3102ae2e3a9202cf6a003b42fb4dbf288c185d",
     "econ-trigger-exe": "c68dc2468bcf862ddd6a40cb5912f786c7bbca9738ae51533f56606f46a069fa",
-    "econ-trigger-countdown": "a35aa48ef861c9948c9802200d85fd38224f36448df7515779426e410e1645f5",
+    "econ-trigger-countdown": "c4edbfdb44caa8b7df5b44e1df90596826cc3d436cf0e9cc8f5dcc3587df8743",
     "econ-graph-setup": "2b4949c26bbc9e8a6895f5297d8a952f193a22dc356fe501483dfcb67fa3b62e",
     "econ-probes-empty": "a1be3a629258ce82165537472ca6f7ae4501a73988a77c49e6b5cd07c8807665",
     "econ-initialize-confirm": "8da3692217509f8a751c745d88f3246be6a2ccf63fdd15b11dec45116ba258ac",
@@ -120,14 +141,119 @@ GOLDENS = {
     "run-math": "22cb689bf743caf254eff0b442cd65309cd13f47b104834fd6a0f7fc0d3d664b",
     "run-syntax": "9aa0c268848691404c505dd3ff9dfe7564f591410a410ef9f4692076ccef023e",
     "run-setup": "c19cc567b7a3c9ca545f17a7ac43f631cb61c6c4c41354946b8520001c9e7501",
+    "econ-sample-extended-selected": "387cf5dadef5a0041b9f0bc03ae0132ed1155c3506d5c891f0e3591856e2ce98",
+    "econ-sample-fast-selected": "79585059f666e3b684fb3742904cd0663bbc78f50b2d813585789aed21fcc5ea",
+    "econ-sample-number-selected": "270f7cd03a0e56a53d8ce5a368f1bd475a65dde1ed38c5bf5f29e112a9db2faa",
+    "econ-sample-warmup-selected": "e031e8251893e6d95fa5216132efec58151a98c38b42935c7aa31c049b645041",
+    "econ-timer-selected": "37f78e738176f776833bc0792a5f68191f96e89c3f15bd96cf2e7c8cdd83faf6",
+    "run-matrix-cancel": "7479a10ff926f376dfc519e660605b94408fb125e6dbc9b61390a579c07fba06",
+    "run-matrix-create": "9fe3d85d64fed5a92e62f5510bfc17ea37aab7c422befd9b0e21135c7e89ab8b",
+    "run-matrix-defined": "76d7491b8270f30c24768f906830d4a357ae2e69f90fadfbb211c8dd20030d07",
+    "run-matrix-delete": "8430494656b012ae18c8d8ed91721184cef6adedb041c6e5aa5b9d89ce19f882",
+    "run-matrix-delete-all": "2a9312c00d106eb1aa901181b1237c6172d6fa97ca8bd4ac37778bb18c44ebc9",
+    "run-matrix-deleted": "f0a6dc84a16906249ec96c5ec621280bb35a4363676717674689cd2ee22433a6",
+    "run-matrix-dim": "d8cf1614010538797008724be3ae95c31f8f5305774abd7aa7139adb7e2c6c06",
+    "run-matrix-dim-n": "904874d2cbf486e5d7b8e2e44f69b20f43d5f639d6afc0609479551072fa54ed",
+    "run-matrix-list": "f0a6dc84a16906249ec96c5ec621280bb35a4363676717674689cd2ee22433a6",
+    "run-matrix-reopen": "7479a10ff926f376dfc519e660605b94408fb125e6dbc9b61390a579c07fba06",
+    "run-matrix-value": "cced43caadc62a43ba0c4a7d5ddf05673c679ed5949e163e0b4ddf67822b3234",
 }
 
 
-def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
+def sampling_pixels(stock: bytes, zh: bytes, name: str) -> int:
+    """Verify numeric glyphs, spacing and right edge of the native duration."""
+    if name.startswith("econ-sample-"):
+        number, duration = (
+            ("20", "[0h00m00.1s]")
+            if "fast" in name
+            else ("5", "[8h20m00s]")
+            if "extended" in name
+            else ("0.02", "[0h00m02s]")
+        )
+        width = 6 * len(number)
+        require(
+            pixels(stock, 72, 16, width, 8) == pixels(zh, 72, 16, width, 8),
+            f"Interval digits changed: {name}",
+        )
+        require(
+            pixels(stock, 72, 24, 56, 8) == pixels(zh, 72, 24, 56, 8),
+            f"Sample count changed: {name}",
+        )
+        inverted = name.endswith("interval-selected") or name in (
+            "econ-sample-fast-selected",
+            "econ-sample-extended-selected",
+        )
+        require(
+            set(pixels(zh, 72 + width, 16, 2, 8)) == {int(inverted)},
+            f"Interval unit gap changed: {name}",
+        )
+        checked = (width + 56 + 2) * 8
+        sx = (21 - len(duration)) * 6
+        units = sum(c in "dhms" for c in duration)
+        dx = sx - 3 * units
+        gap = 2 if dx >= units else 1
+        if gap == 2:
+            dx -= units
+        for char in duration:
+            if char in "dhms":
+                require(
+                    set(pixels(zh, dx, 32, gap, 8)) == {0}, f"Duration unit spacing changed: {name}"
+                )
+                checked += gap * 8
+                dx += 8 + gap
+            else:
+                require(
+                    pixels(stock, sx, 32, 6, 8) == pixels(zh, dx, 32, 6, 8),
+                    f"Duration digit or bracket changed: {name}",
+                )
+                checked += 48
+                dx += 6
+            sx += 6
+        require(sx == dx == 126, f"Duration lost right alignment: {name}")
+        return checked
+    if name in ("econ-trigger-countdown", "econ-timer-selected"):
+        require(
+            pixels(stock, 66, 16, 6, 8) == pixels(zh, 66, 16, 6, 8),
+            f"Countdown digits changed: {name}",
+        )
+        require(
+            set(pixels(zh, 72, 16, 2, 8)) == {int(name == "econ-timer-selected")},
+            f"Countdown unit gap changed: {name}",
+        )
+        return 64
+    return 0
+
+
+# 02.03 opens the matrix manager directly with F3. These are deliberately
+# scoped goldens: page-two reset labels and matrix dialog titles remain English.
+MODERN_ROUTES = {
+    "system-reset": ("G", "F5"),
+    "system-reset-next": ("G", "F5", "F6"),
+    "modern-matrix-list": ("1", "F3"),
+    "modern-matrix-delete": ("1", "F3", "F1"),
+    "modern-matrix-delete-all": ("1", "F3", "F2"),
+    "modern-matrix-dim": ("1", "F3", "F3"),
+}
+MODERN_GOLDENS = {
+    "system-reset": GOLDENS["system-reset"],
+    "system-reset-next": "dd8c25b92f3f5fccf52be1f5f05de9500b4a3d56d79d8d912922682b5309c195",
+    "modern-matrix-list": "f0a6dc84a16906249ec96c5ec621280bb35a4363676717674689cd2ee22433a6",
+    "modern-matrix-delete": "c9cd942a9dcde161423536b5f4cd20f8c059980afb8251079332826c5010898c",
+    "modern-matrix-delete-all": "9f4e9f459188568767eaf1f873c7f14cf7532a20718f5adeea725dff7ac92210",
+    "modern-matrix-dim": GOLDENS["run-matrix-dim"],
+}
+
+
+def verify(emu: Path, staged: Path, work: Path, *, modern_203: bool = False) -> dict[str, object]:
+    routes = MODERN_ROUTES if modern_203 else ROUTES
+    goldens = MODERN_GOLDENS if modern_203 else GOLDENS
     original = staged.read_bytes()
     experiment = build_mini_experiment(original)
     result = experiment.render
-    require(result.abi.architecture == "sh4a" and result.abi.legacy, "Legacy SH4A required")
+    require(
+        result.abi.architecture == "sh4a" and result.abi.legacy != modern_203,
+        "Expected SH4A fixture ABI",
+    )
     menu, _, _ = build_menu_only(original)
     require(original[OS_END:].count(result.language) == 1, "Missing staged G1L")
     require(original[OS_END:].count(menu) == 1, "Missing staged G1N")
@@ -179,7 +305,7 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
         folder = work / tag
         folder.mkdir()
         commands = [*initial, *setup, "snapshot-save start.snap"]
-        for name, route in ROUTES.items():
+        for name, route in routes.items():
             commands.extend(
                 [
                     "snapshot-load start.snap",
@@ -191,7 +317,7 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
             )
         statuses = replay(emu, rom, folder, commands, ["--model", "gii-sh4a-experimental"])
         require(all(s["exceptions"] == 0 for s in statuses), f"CPU exception: {tag}")
-        for name in ROUTES:
+        for name in routes:
             require(
                 (folder / f"{name}.bin").read_bytes()[:OS_END] == rom.read_bytes()[:OS_END],
                 f"Boot/OS changed: {tag}/{name}",
@@ -213,12 +339,12 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
         require(mmio[tag] <= mmio["stock"], f"New unknown MMIO: {tag}")
     frames: dict[str, str] = {}
     checked = 0
-    for name in ROUTES:
+    for name in routes:
         stock, en, zh, back = (
             (work / tag / f"{name}.raw").read_bytes() for tag in ("stock", "en", "zh", "back")
         )
         require(stock == en == back, f"English fallback differs: {name}")
-        require(sha256(zh) == GOLDENS[name], f"Chinese LCD differs: {name}")
+        require(sha256(zh) == goldens[name], f"Chinese LCD differs: {name}")
         expected_storage = (work / "stock" / f"{name}.bin").read_bytes()[OS_END:]
         for tag in ("en", "zh", "back"):
             require(
@@ -254,21 +380,21 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
                 "Right banner ornament changed",
             )
             checked += 480
-        if name.startswith("econ-sample-"):
-            # Sample interval, count and duration retain their original units
-            # and numeric display. The ordinary alias cannot select special layouts.
-            for x, y in ((60, 16), (48, 24), (48, 32)):
-                require(
-                    pixels(stock, x, y, 128 - x, 8) == pixels(zh, x, y, 128 - x, 8),
-                    f"Sampling values differ: {name}",
-                )
-                checked += (128 - x) * 8
-        if name == "econ-trigger-countdown":
+        checked += sampling_pixels(stock, zh, name)
+        if name in (
+            "run-matrix-create",
+            "run-matrix-value",
+            "run-matrix-reopen",
+            "run-matrix-cancel",
+        ):
+            require(stock[:896] == zh[:896], f"Matrix editor data changed: {name}")
+            checked += 7168
+        if name in ("run-matrix-dim", "run-matrix-dim-n"):
             require(
-                pixels(stock, 48, 16, 80, 8) == pixels(zh, 48, 16, 80, 8),
-                "Countdown value changed",
+                pixels(stock, 12, 24, 104, 16) == pixels(zh, 12, 24, 104, 16),
+                f"Matrix dimensions changed: {name}",
             )
-            checked += 640
+            checked += 1664
         frames[name] = sha256(zh)
     require(staged.read_bytes() == original, "Original staged image changed")
     return {
@@ -288,13 +414,24 @@ def main() -> None:
     parser.add_argument("--emu98", type=Path, required=True)
     parser.add_argument("--staged", type=Path, required=True)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--modern-203", action="store_true")
     args = parser.parse_args()
     if args.out is not None:
         args.out.mkdir()
-        report = verify(args.emu98.resolve(), args.staged.resolve(), args.out.resolve())
+        report = verify(
+            args.emu98.resolve(),
+            args.staged.resolve(),
+            args.out.resolve(),
+            modern_203=args.modern_203,
+        )
     else:
         with TemporaryDirectory(prefix="csw-misc-") as directory:
-            report = verify(args.emu98.resolve(), args.staged.resolve(), Path(directory))
+            report = verify(
+                args.emu98.resolve(),
+                args.staged.resolve(),
+                Path(directory),
+                modern_203=args.modern_203,
+            )
     print(json.dumps(report, indent=2))
 
 

@@ -14,8 +14,7 @@ from casiowin_zh.build import CHECKSUM, OS_END, OS_START, ROM_SIZE
 from casiowin_zh.native import sha256
 from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.porting import build_menu_only
-from emu98_integration import replay, require
-from portable_legacy_finance_integration import pixels
+from emu98_integration import pixels, replay, require
 
 MODELS = ("fx-sh3-boot-experimental", "fx-sh3-slim-experimental", "fx-sh3-gii-experimental")
 PAGES = ("system", "main", "stat", "test")

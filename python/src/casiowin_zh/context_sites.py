@@ -152,6 +152,7 @@ class SharedAlias:
     prefix: bytes
     allow_date: bool = False
     ordinary_only: bool = False
+    allow_econ: bool = False
 
 
 def load_shared_aliases(
@@ -165,12 +166,13 @@ def load_shared_aliases(
             continue
         fields = line.split("\t")
         if len(fields) not in (5, 6) or (
-            len(fields) == 6 and fields[5] not in ("date", "ordinary")
+            len(fields) == 6 and fields[5] not in ("date", "ordinary", "econ")
         ):
             raise ValueError("Invalid shared context alias layout")
         caller, source, kind, digest, prefix = fields[:5]
         allow_date = len(fields) == 6 and fields[5] == "date"
         ordinary_only = len(fields) == 6 and fields[5] == "ordinary"
+        allow_econ = len(fields) == 6 and fields[5] == "econ"
         anchor = ContextAnchor(int(caller, 16), int(kind), bytes.fromhex(digest))
         source_id = int(source, 16)
         if (
@@ -191,6 +193,7 @@ def load_shared_aliases(
                 b"" if prefix == "-" else bytes.fromhex(prefix),
                 allow_date,
                 ordinary_only,
+                allow_econ,
             )
         )
     return result

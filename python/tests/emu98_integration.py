@@ -69,6 +69,14 @@ def keys(*names: str) -> list[str]:
     return [command for key in names for command in (f"tap {key}", "wait 12000000")]
 
 
+def pixels(frame: bytes, x: int, y: int, width: int, height: int) -> tuple[int, ...]:
+    return tuple(
+        (frame[row * 16 + col // 8] >> (7 - col % 8)) & 1
+        for row in range(y, y + height)
+        for col in range(x, x + width)
+    )
+
+
 def expect_frame(work: Path, name: str) -> None:
     require(sha256((work / name).read_bytes()) == GOLDENS[name], f"LCD mismatch: {name}")
 

@@ -174,9 +174,9 @@ def merge_shared_aliases(
         ]
         # A reviewed ordinary-row alias can share a generic renderer without
         # enabling the source caller's special numeric/date layout contracts.
+        if sum((alias.allow_date, alias.ordinary_only, alias.allow_econ)) > 1:
+            raise ValueError("Conflicting shared alias layout modes")
         if alias.ordinary_only:
-            if alias.allow_date:
-                raise ValueError("Conflicting shared alias layout modes")
             candidates = [
                 r
                 for r in candidates
@@ -184,7 +184,7 @@ def merge_shared_aliases(
             ]
         if (
             not candidates
-            or any(r.duration_layout or r.numeric_unit_gap for r in candidates)
+            or any(r.duration_layout or r.numeric_unit_gap for r in candidates) != alias.allow_econ
             or any(r.date_layout for r in candidates) != alias.allow_date
         ):
             raise ValueError("Unknown or special-layout shared alias source")
@@ -202,6 +202,11 @@ def merge_shared_aliases(
                 candidate,
                 caller=key,
                 date_origin=candidate.caller if candidate.date_layout else 0,
+                econ_origin=(
+                    candidate.caller
+                    if candidate.duration_layout or candidate.numeric_unit_gap
+                    else 0
+                ),
             )
             identity = (key, row.x, row.bound, row.pattern)
             old = existing.get(identity)

@@ -15,7 +15,7 @@ from casiowin_zh.catalog import object_dict
 from casiowin_zh.native import sha256
 from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.porting import build_menu_only
-from emu98_integration import keys, replay, require
+from emu98_integration import keys, pixels, replay, require
 from sh3_emu98_finance_results_integration import ROUTES as RESULT_ROUTES
 
 simple = ("C", "F1", "1", "0", "0", "EXE", "5", "EXE", "1", "0", "0", "0", "EXE")
@@ -119,14 +119,6 @@ def pages(tag: str) -> list[str]:
             [f"snapshot-load {tag}.snap", *keys(*route), f"frame {tag}-{name}.raw", "status"]
         )
     return [*commands, *result_pages(tag)]
-
-
-def pixels(frame: bytes, x: int, y: int, width: int, height: int) -> tuple[int, ...]:
-    return tuple(
-        (frame[row * 16 + col // 8] >> (7 - col % 8)) & 1
-        for row in range(y, y + height)
-        for col in range(x, x + width)
-    )
 
 
 def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:

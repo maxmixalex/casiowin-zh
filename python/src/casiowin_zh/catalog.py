@@ -53,6 +53,8 @@ class ContextRule:
     # A native port may bind a reviewed date rule to a different verified caller.
     # Catalog inputs retain the original caller and cannot set this provenance.
     date_origin: int = 0
+    # Verified relocated E-CON caller for numeric-unit and duration layouts.
+    econ_origin: int = 0
 
     @property
     def date_layout(self) -> bool:
@@ -78,7 +80,7 @@ class ContextRule:
     def numeric_unit_gap(self) -> bool:
         """Reserve two pixels before audited E-CON3 numeric unit fields."""
         return (
-            self.caller in (0x800CEEB0, 0x800CEEBC)
+            (self.econ_origin or self.caller) in (0x800CEEB0, 0x800CEEBC)
             and self.x == 0
             and self.bound == 21
             and self.pattern.startswith((b" Interval  :", b" Timer    :", b" Warm-up  :"))
@@ -93,7 +95,7 @@ class ContextRule:
         match = DURATION_PATTERN.fullmatch(self.pattern)
         units = 4 if b"d" in self.pattern else 3
         return (
-            self.caller == DURATION_CALLER
+            (self.econ_origin or self.caller) == DURATION_CALLER
             and self.x == 0
             and self.bound == self.end == 21
             and match is not None

@@ -16,8 +16,8 @@ from casiowin_zh.catalog import object_dict
 from casiowin_zh.native import Entries, sha256, unpack_resource
 from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.porting import build_menu_only, discover_tables, english_table
-from emu98_integration import keys, replay, require
-from portable_legacy_finance_integration import RESULT_GOLDENS, pixels
+from emu98_integration import keys, pixels, replay, require
+from portable_legacy_finance_integration import RESULT_GOLDENS
 from portable_legacy_finance_integration import ROUTES as FINANCE_ROUTES
 from portable_legacy_finance_integration import pages as finance_pages
 from portable_shared_alias_integration import ROUTES as APP_ROUTES

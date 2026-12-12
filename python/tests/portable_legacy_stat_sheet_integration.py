@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Native 02.02 STAT and SSHT replay, with both Chinese resources selected."""
+"""Native 02.02/02.03 STAT and SSHT replay with both Chinese resources selected."""
 
 import argparse
 import json
@@ -53,6 +53,23 @@ ROUTES = {
     "sequence": SEQUENCE,
     "pie": CHARTS["pie"],
     "bar": CHARTS["bar"],
+    "graph-headings": (
+        ("graph1", ("MENU", "2", "F1", "F6")),
+        ("graph1-row", ("DOWN",)),
+        ("graph2", ("UP", "F2")),
+        ("graph2-row", ("DOWN",)),
+        ("graph3", ("UP", "F3")),
+        ("graph3-row", ("DOWN",)),
+    ),
+    "ztest": (
+        ("form", (*STAT_DATA, "F3", "F1", "F1")),
+        ("save", ("DOWN",) * 6),
+        ("execute", ("DOWN",)),
+        ("result", ("EXE",)),
+    ),
+    "ttest": (("form", (*STAT_DATA, "F3", "F2", "F1")), ("result", ("EXE",))),
+    "zinterval": (("form", (*STAT_DATA, "F4", "F1", "F1")), ("result", ("EXE",))),
+    "normal": (("form", (*STAT_DATA, "F5", "F1", "F1")), ("result", ("EXE",))),
 }
 
 # Exact reviewed Chinese LCDs from actual native calculation, no synthetic text.
@@ -106,6 +123,33 @@ GOLDENS: dict[str, str] = {
     "bar-horizontal": "03e4be1b6c2636ea3163d826d4d09a0dff6d17fec2e466611ecb7a072ef7b2a9",
     "bar-vertical": "ff68626a71f2ec3f3582b41a960c1b749f3f548fd5dfc38b39480c64349a97bc",
     "bar-draw": "36d83a22a2129a0361214711e3befd0946e2e266322135c1875e19d858cfb851",
+    "graph-headings-graph1-row": "2ca50d0ec0552f1dcb4595c856d373a994ffa1d34d3c35654107d9f076bf18f1",
+    "graph-headings-graph1": "16c9fa4c3497f633bf59fff788dd9dd058b31576a49244632848f2fb4e5cdae8",
+    "graph-headings-graph2-row": "3db178d9ad326ab7e3bfcc444b5a69dff4ebd31a3d5c9abf088b7307824f36c3",
+    "graph-headings-graph2": "711e9ba669f1f33d0a54a1b2e7e4487bde07f5e424c964924976313d95a386ef",
+    "graph-headings-graph3-row": "892d0ce88638a8331871467bd7cd4cf936b9a69cd650d59deb35bbbd4fa19d8b",
+    "graph-headings-graph3": "d40baa1861067fa29450c9de40322e6c9c82689eb5c553f267147f3298b52ddd",
+    "normal-form": "e1ff7cbf45e14d41e21d7a237276f34097e8a857a54daf20a6ed7347651b307e",
+    "normal-result": "78fc2b312a06030b6a741c7c2c19720d14bc568d85095e6b0f15d187cdcf6a3e",
+    "ttest-form": "9633e20e45da35947cecb2dc64955c223795744233154bc87aa58b9bf5ea563e",
+    "ttest-result": "001d5862b3570697016d2075c9c47c587b25b00bd792f1f89d5c823c3b50f4bf",
+    "zinterval-form": "ce2e8a6db4c36fce1a18c7e768bbe9c209217ab9b2156def20526979e012ec6d",
+    "zinterval-result": "b52b25903ec577371d959387a14bba71e5a9e6491cb2a6a34cc876bda4088230",
+    "ztest-execute": "b26e59090f9886ac0e71f24a04e998063105ceccd4fa3c3a306a70349ef51ac0",
+    "ztest-form": "9a8ff73c813be80b102fd1bfd8e0c5d0b43d94eff2686055ae0a5df8b5a104fb",
+    "ztest-result": "c38ec59980a0bc0abd222c4e28585ffee002b6cf70ca94170f3e13edf659e8e3",
+    "ztest-save": "c13c9d8a9442b9910c493f6499700d02985a0d9d74361dc9d2210de33eea9473",
+}
+
+# Only the reviewed localized SUB/minX/Med/maxX labels differ from the
+# legacy fixture. All other new Chinese frames share the same goldens.
+MODERN_GOLDENS = {
+    "graph-reg-data": "af0be659e24ee16fe3dd86262c7b56c93c13161ee68cfe65a48086e956f6f27e",
+    "linear-calc": "15364b55db21f9056d2ef8673ddb4f42de1144d2c294c1cc0cb7ebefba52f3c0",
+    "linear-data": "af0be659e24ee16fe3dd86262c7b56c93c13161ee68cfe65a48086e956f6f27e",
+    "onevar-calc": "7e190ce89788b64db08b0162b7724cbf6f3ead8d5f4fb3ce91f4bcc846c135cd",
+    "onevar-data": "c27d5a00630875674c5911dd3dd25b20ff49dcce1e4b10fef8181df0f21bd6ca",
+    "onevar-down": "2a3f46fa046184c75bac7c4f4472798c3ca3126fb6dc842e75eaa18d7771035e",
 }
 
 # Translation fields are native row widths, not entire numeric/result pages.
@@ -116,6 +160,10 @@ RESULTS = {
     "linear-down",
     "graph-reg-reg",
     "sequence-onevar",
+    "ztest-result",
+    "ttest-result",
+    "zinterval-result",
+    "normal-result",
 }
 UNCHANGED_BODIES = {
     "onevar-data",
@@ -133,11 +181,15 @@ UNCHANGED_BODIES = {
 }
 
 
-def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
+def verify(emu: Path, staged: Path, work: Path, *, modern_203: bool = False) -> dict[str, object]:
     original = staged.read_bytes()
     experiment = build_mini_experiment(original)
     result = experiment.render
-    require(result.abi.architecture == "sh4a" and result.abi.legacy, "Legacy SH4A expected")
+    require(
+        result.abi.architecture == "sh4a" and result.abi.legacy != modern_203,
+        "Requested SH4A ABI differs",
+    )
+    goldens = {**GOLDENS, **(MODERN_GOLDENS if modern_203 else {})}
     menu, _, _ = build_menu_only(original)
     require(original[OS_END:].count(result.language) == 1, "Missing staged G1L")
     require(original[OS_END:].count(menu) == 1, "Missing staged G1N")
@@ -223,7 +275,47 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
                 (work / f"{tag}-{key}.raw").read_bytes() for tag in ("stock", "en", "zh", "back")
             )
             require(stock == en == back, f"English fallback differs: {key}")
-            if key in RESULTS:
+            if key.startswith("graph-headings-"):
+                require(stock[:128] != zh[:128], f"Untranslated graph heading: {key}")
+                # Values on rows XList/YList/Frequency/Mark Type occupy x>=72;
+                # preserve both their data and the original row highlight.
+                for y in range(16, 48):
+                    require(
+                        stock[y * 16 + 9 : (y + 1) * 16] == zh[y * 16 + 9 : (y + 1) * 16],
+                        f"Graph settings value changed: {key}",
+                    )
+                    checked += 56
+            elif modern_203 and key == "onevar-down":
+                # This ABI additionally localizes the minX, Med and maxX
+                # labels. Only their first 24 pixels may change.
+                require(stock[:128] != zh[:128], f"Untranslated result title: {key}")
+                for y in range(8, 56):
+                    start = y * 16
+                    skip = 3 if 16 <= y < 24 or 32 <= y < 40 or 48 <= y < 56 else 0
+                    require(
+                        stock[start + skip : start + 16] == zh[start + skip : start + 16],
+                        f"Result data changed: {key}",
+                    )
+                    checked += (16 - skip) * 8
+            elif modern_203 and key in {
+                "onevar-data",
+                "onevar-calc",
+                "linear-data",
+                "linear-calc",
+                "graph-reg-data",
+            }:
+                # Only the SUB row label is localized in the modern ABI.
+                require(
+                    stock[:128] == zh[:128] and stock[256:896] == zh[256:896],
+                    f"Native list data changed: {key}",
+                )
+                for y in range(8, 16):
+                    require(
+                        stock[y * 16 + 2 : (y + 1) * 16] == zh[y * 16 + 2 : (y + 1) * 16],
+                        f"List row changed: {key}",
+                    )
+                checked += (128 + 640 + 8 * 14) * 8
+            elif key in RESULTS:
                 require(stock[:128] != zh[:128], f"Untranslated result title: {key}")
                 require(stock[128:896] == zh[128:896], f"Result data changed: {key}")
                 checked += 768 * 8
@@ -233,7 +325,7 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
             else:
                 require(stock[:896] != zh[:896], f"Untranslated settings: {key}")
             frames[key] = sha256(zh)
-            require(frames[key] == GOLDENS[key], f"Chinese LCD differs: {key}")
+            require(frames[key] == goldens[key], f"Chinese LCD differs: {key}")
     require(staged.read_bytes() == original, "Original image changed")
     return {
         "compat_rules": experiment.compat_context_rules,
@@ -252,12 +344,19 @@ def main() -> None:
     parser.add_argument("--emu98", type=Path, required=True)
     parser.add_argument("--staged", type=Path, required=True)
     parser.add_argument("--work", type=Path)
+    parser.add_argument("--modern-203", action="store_true", help="Initialized 02.03 fixture")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="csw-legacy-stat-sheet-") as folder:
         work = args.work.resolve() if args.work else Path(folder)
         if args.work:
             work.mkdir(parents=True, exist_ok=False)
-        print(json.dumps(verify(args.emu98.resolve(), args.staged.resolve(), work)))
+        print(
+            json.dumps(
+                verify(
+                    args.emu98.resolve(), args.staged.resolve(), work, modern_203=args.modern_203
+                )
+            )
+        )
 
 
 if __name__ == "__main__":

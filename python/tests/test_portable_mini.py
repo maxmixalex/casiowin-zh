@@ -188,7 +188,7 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(result.legacy_documents, 5)
         self.assertEqual(result.pixel_labels, 0)
         self.assertEqual(result.legacy_context_rules, 111)
-        self.assertEqual(result.compat_context_rules, 243)
+        self.assertEqual(result.compat_context_rules, 247)
         self.assertEqual(result.render.image[:OS_START], rom[:OS_START])
         self.assertEqual(result.render.image[OS_END:], rom[OS_END:])
         restored = bytearray(result.render.image)

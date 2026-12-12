@@ -471,3 +471,32 @@ All 14 currently recovered independent OS samples build and reverse exactly.
 Only the targeted 02.03 composition changes; the other 13 output images
 and all 14 G1L/G1N pairs are byte-identical to the preceding build. No physical
 installer admission is widened.
+
+## Early SH4A statistics and graph-heading parity (2026-12-12)
+
+Three observed native graph-heading callers reuse the shared StatGraph1–3
+rules. Legacy 02.02 binds four more compatibility rules (247, 832 combined);
+modern 02.03 binds three (20, 1,534 combined). The original fixed catalogs
+and menu/resource format are untouched. STAT graph titles are checked in
+both selected and unselected states for all three graph numbers.
+
+The initialized 02.02 and 02.03 fixtures each pass 65 pages in four language
+states (520 frames total) with both Chinese resources selected. This covers
+one/two-variable statistics, median-median regression, all three graph
+headings, spreadsheet sequence filling, pie/bar charts, one-sample Z and t
+tests, one-sample Z confidence interval and list-based normal density.
+The reviewed 02.03 frame variants preserve numeric fields, localize the
+SUB and minX/Med/maxX labels and share the remaining Chinese LCD goldens.
+315,200 nontranslation pixels, per-route storage identity, English fallback,
+exact inverse and Bootcode/OS identity pass. No additional unknown MMIO occurs;
+the six stock peripheral gaps remain. This is not an exhaustive inference
+or regression-type audit or physical installer qualification.
+
+```sh
+PYTHONPATH=python/src python python/tests/portable_legacy_stat_sheet_integration.py --emu98 /path/to/emu98-cli --staged /path/to/initialized-0202.bin
+PYTHONPATH=python/src python python/tests/portable_legacy_stat_sheet_integration.py --modern-203 --emu98 /path/to/emu98-cli --staged /path/to/initialized-0203.bin
+```
+
+The 02.04 and 02.07 archive compositions also build and reverse exactly with
+unchanged complete output and G1L/G1N hashes. The attempted full 14-sample
+rebuild timed out; uncompleted samples are not counted as requalified.

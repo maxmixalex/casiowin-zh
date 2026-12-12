@@ -17,10 +17,9 @@ from casiowin_zh.native import Entries, sha256, unpack_resource
 from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.porting import build_menu_only, discover_tables, english_table
 from emu98_integration import keys, replay, require
-from portable_legacy_finance_integration import RESULT_GOLDENS
+from portable_legacy_finance_integration import RESULT_GOLDENS, pixels
 from portable_legacy_finance_integration import ROUTES as FINANCE_ROUTES
 from portable_legacy_finance_integration import pages as finance_pages
-from portable_legacy_finance_integration import pixels
 from portable_shared_alias_integration import ROUTES as APP_ROUTES
 from portable_shared_alias_integration import normalize_cursor as program_cursor
 from portable_shared_alias_integration import pages as app_pages
@@ -125,7 +124,9 @@ def verify_menu(
             require(old == new, f"Unclassified bitmap changed: {name}/F{slot + 1}")
             unclassified += 1
             continue
-        require(len(candidates) == 1 and new in candidates, f"Wrong menu bitmap: {name}/F{slot + 1}")
+        require(
+            len(candidates) == 1 and new in candidates, f"Wrong menu bitmap: {name}/F{slot + 1}"
+        )
         if old != new:
             translated += 1
         else:
@@ -157,9 +158,23 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
     choose_body = keys("MENU", "G", "F3", *("DOWN",) * 5, "F1", "EXIT", "EXIT", "MENU")
     choose_menu = keys("MENU", "G", "F3", "F6", "DOWN", "F1", "EXIT", "EXIT", "MENU")
     restore = keys(
-        "MENU", "G", "F3", "F6", "UP", "F1", "EXIT", "F6", *("UP",) * 5, "F1", "EXIT", "EXIT", "MENU"
+        "MENU",
+        "G",
+        "F3",
+        "F6",
+        "UP",
+        "F1",
+        "EXIT",
+        "F6",
+        *("UP",) * 5,
+        "F1",
+        "EXIT",
+        "EXIT",
+        "MENU",
     )
-    stock = replay(emu, staged, work, [*initial, *pages("stock"), "flash-save stock-final.bin"], extra)
+    stock = replay(
+        emu, staged, work, [*initial, *pages("stock"), "flash-save stock-final.bin"], extra
+    )
     localized = replay(
         emu,
         work / "localized.bin",
@@ -209,7 +224,9 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
     for name, slots in expected.items():
         for slot, index in slots.items():
             old, new = table.entries[index], entries[index]
-            require(old is not None and new is not None and old != new, f"Untranslated menu ID {index}")
+            require(
+                old is not None and new is not None and old != new, f"Untranslated menu ID {index}"
+            )
             assert old is not None and new is not None
             for tag, icon in (("stock", old), ("full", new)):
                 frame = (work / f"{tag}-{name}.raw").read_bytes()
@@ -218,7 +235,9 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
                     f"Wrong label {name}/{index}",
                 )
     require((work / "stock-final.bin").read_bytes() == original, "Stock replay wrote flash")
-    require((work / "localized-final.bin").read_bytes() == result.image, "Localized replay wrote flash")
+    require(
+        (work / "localized-final.bin").read_bytes() == result.image, "Localized replay wrote flash"
+    )
     require(staged.read_bytes() == original, "Original image changed")
     return {
         "pages": len(PAGES),

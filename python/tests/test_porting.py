@@ -90,7 +90,10 @@ class PortingTest(unittest.TestCase):
         entries[1054] = original
         table = NativeTable(0, 0, "menu", (b"PowerUSB", 2, 0), entries, "")
         self.assertEqual(
-            [(entry.index, entry.source, entry.translation) for entry in reviewed_menu_entries(table)],
+            [
+                (entry.index, entry.source, entry.translation)
+                for entry in reviewed_menu_entries(table)
+            ],
             [(1054, "MEMO", "明细")],
         )
         self.assertNotEqual(menu_icon(original, "明细", load_glyphs()), original)

@@ -52,10 +52,56 @@ GOLDENS = {
     "stat": "9742eb077c6e54c5258dcd87e48b272dcffd8ee34ea1d0acd362d3f195c9a014",
     "table-range": "71f346bbb29f8cbd636ef4dd59ba77e108432629c12d49bfc5c5ad8aa86a84a3",
     "table": "bcd591083b9b917c7f829572840dbaaac6257a218981908d2cd27abd1be85688",
-    "window-bottom": "997c3232a7bc3c0481235bdb57fa3994b4e318fb145661e0ab5fb0a5e5f3eed7",
+    "window-bottom": "3b76c9b9345c877abe2cc47076e8780cbcdf75f760c0b0f322be35b4b63b06a5",
     "window": "940ac0d061f34b73b1b76899be5a6173e0437d06d9a5a97ac0e25bef1e89c781",
 }
 MODERN_BACKUP = "0bc44d44a37e319168ae7ac1ec5b03816431fcc44e933abd109766a3302616b7"
+
+# The initialized legacy full ROM has different default numeric/backup data
+# and native title pixel layouts from the archive-based modern fixture.
+# Select a reviewed alternate frame only for its exact matching stock LCD.
+LEGACY_GOLDENS = {
+    "graph": (
+        "60c175ca80cb5779eef6eae61ea5233bb8e36e23658b849dfda360016ba3da2b",
+        "1e401c2489baa23025eab97034577a18349b1976968d3eca6a4be3aa699c3e3f",
+    ),
+    "table": (
+        "d86feee999076645b4996ba709513c92d9dfb61186d691a0ef6177e0c4916391",
+        "6d3733253a42bdb7c27c9c01f5cd28683a174f042d161eb41a2ccc90105068e4",
+    ),
+    "recur": (
+        "d0d86c878c7911eb06dee26f99254d6fe0d564f69a6af936d9533c898fad4239",
+        "974c34bfde1434327a80a4f0d1d8658168549615200f77f549105c7926f7c983",
+    ),
+    "window": (
+        "cb2b823a394ee0468ba37fd3db5700ca9fb494106b8ddc6bb516b889dba4316a",
+        "868f9f006a8d49fdbfce7e8275ff43b51b49272e7a28c374e0b5949bf26bb52f",
+    ),
+    "window-bottom": (
+        "f4200ff9d4afb1916a237bac76b365c0823e615eac9e4c047cc3f97f385594a1",
+        "0f63f6a7f56b3248b66e232ee07becf0cb34b6de03e85a7d3496f5505670f23c",
+    ),
+    "memory": (
+        "b1871b8eef0e9825eb463b405958b5d094363319ca5a4838d04a42561745897a",
+        "c21b0cd4925e02a8644482423f6894876ebb21c031fb59111e0adababe014902",
+    ),
+    "memory-backup": (
+        "00ce067e53dbd38a6e255b78453ed837cafbd27cb22238ebeb11775d90057037",
+        "c2ab58925c81411db48902071eaf303899362d744d6ddb70c212f35d9452e343",
+    ),
+}
+
+
+def expected_frame(name: str, stock: bytes, legacy: bool) -> str:
+    if legacy and name in LEGACY_GOLDENS:
+        baseline, localized = LEGACY_GOLDENS[name]
+        if sha256(stock) == baseline:
+            return localized
+        # Never let a different fixture pass on obsolete untranslated title
+        # goldens; the reviewed native title result is required.
+        if name in ("graph", "table", "recur"):
+            return localized
+    return MODERN_BACKUP if name == "memory-backup" and not legacy else GOLDENS[name]
 
 
 def normalize_cursor(frame: bytes, name: str) -> bytes:
@@ -99,7 +145,7 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
     require(bytes(restored) == original, "Reverse differs")
     (work / "localized.bin").write_bytes(localized)
     extra = ["--model", "gii-sh4a-experimental"]
-    initial = ["wait 25000000", *keys("MENU", "G", "MENU")]
+    initial = ["usb-enable", "wait 25000000", *keys("MENU", "G", "MENU")]
     choose = keys("MENU", "G", "F3", *("DOWN",) * 5, "F1", "EXIT", "EXIT", "MENU")
     restore = keys("MENU", "G", "F3", *("UP",) * 5, "F1", "EXIT", "EXIT", "MENU")
     # Some legacy peripherals are not modeled in strict-MMIO mode. Check
@@ -134,9 +180,7 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
             for tag in ("stock", "en", "zh", "back")
         ]
         require(frames[0] == frames[1] == frames[3], f"English fallback differs: {name}")
-        expected = (
-            MODERN_BACKUP if name == "memory-backup" and not result.abi.legacy else GOLDENS[name]
-        )
+        expected = expected_frame(name, frames[0], result.abi.legacy)
         require(sha256(frames[2]) == expected, f"Chinese LCD differs: {name}")
         chinese[name] = expected
     require((work / "stock-final.bin").read_bytes() == original, "Stock replay wrote flash")

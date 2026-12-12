@@ -54,12 +54,23 @@ class ContextSiteTests(unittest.TestCase):
     def test_legacy_catalog(self) -> None:
         rules = load_context(LOCALE / "context-legacy.tsv")
         sites = load_anchors(DATA / "targets" / "legacy-context-sites.tsv")
-        self.assertEqual(len(rules), 106)
-        self.assertEqual(len(sites), 71)
+        self.assertEqual(len(rules), 110)
+        self.assertEqual(len(sites), 75)
         self.assertEqual({r.caller for r in rules}, {a.caller for a in sites})
         self.assertEqual(len({(r.caller, r.x, r.bound, r.pattern) for r in rules}), len(rules))
         self.assertTrue(all(not r.date_layout and not r.duration_layout for r in rules))
         self.assertTrue(all(not r.numeric_unit_gap for r in rules))
+
+    def test_portable_math_catalog(self) -> None:
+        source = load_context()
+        extra = load_context(LOCALE / "context-portable.tsv")
+        anchors = {a.caller for a in load_anchors()}
+        self.assertEqual(len(extra), 6)
+        self.assertTrue({r.caller for r in extra} <= anchors)
+        self.assertEqual({r.translation for r in extra}, {"最小", "最大", "步长"})
+        self.assertTrue(all((r.x, r.bound, r.start, r.end) == (0, 21, 2, 6) for r in extra))
+        keys = [(r.caller, r.x, r.bound, r.pattern) for r in (*source, *extra)]
+        self.assertEqual(len(keys), len(set(keys)))
 
     def test_legacy_conflicts_preserve_shared_groups(self) -> None:
         def rule(caller: int) -> ContextRule:
@@ -77,7 +88,7 @@ class ContextSiteTests(unittest.TestCase):
     def test_shared_alias_catalog(self) -> None:
         aliases = load_shared_aliases()
         source = load_context()
-        self.assertEqual(len(aliases), 43)
+        self.assertEqual(len(aliases), 45)
         self.assertEqual(sum(a.allow_date for a in aliases), 2)
         for alias in aliases:
             with self.subTest(caller=hex(alias.anchor.caller)):

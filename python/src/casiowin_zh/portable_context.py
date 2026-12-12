@@ -211,6 +211,11 @@ def build_context_experiment(
     result = build_menu_experiment(rom, locale)
     source = load_context(locale / "context.tsv")
     fixed = result.abi.architecture == "sh3"
+    # Keep the fixed production context catalog byte-identical. Portable
+    # additions extend only the independently bound shared SH4A callers.
+    portable_catalog = locale / "context-portable.tsv"
+    if not fixed and portable_catalog.exists():
+        source.extend(load_context(portable_catalog))
     fixed_table = b""
     fixed_count = 0
     fixed_rule_count = 0

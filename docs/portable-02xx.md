@@ -344,3 +344,38 @@ The staged disposable ROM must contain the newly built G1L and G1N loaded
 by the original guest USB protocol. This evidence covers one SH4A ROM;
 SH3 and other SH4A builds have not received this expanded replay yet.
 No strict-MMIO or physical-installer admission is implied.
+
+## Early SH4A math headings and parameter labels (2026-12-12)
+
+The legacy GRAPH/TABLE/DYNA caller previously recognized Param only. Reuse
+three additional shared heading rules at that exact call site, and bind
+one shared RECUR heading at its independently observed caller. Four legacy
+EQUA call sites cover the existing-memory prompt, Unknowns and Degree.
+Six portable-only rows extend the two bound V-Window parameter callers:
+T-theta min, max and pitch. Retain the original variable, colon, type suffix,
+values and cursor behavior. The fixed production context catalog is unchanged.
+The two available legacy 02.02 samples bind 473 shared, 156 compatibility and
+110 legacy rules (739 total, up from 725).
+
+Native Emu98 6dca7bf replay on the initialized 2011.0801.1932 full ROM tests
+59 math pages in four language states (236 frames). Both Chinese resources
+are selected together. Seven numerical routes cover simultaneous/polynomial
+solutions, graph drawing/root finding, function and recurrence tables, the
+solver and window settings. The 356,768 non-translation pixels, reviewed
+Chinese goldens, English fallback, exact inverse and per-route flash identity
+all pass; no additional unknown MMIO addresses. The previous full-language
+60-page finance/application suite also passes all 300 frames.
+
+The archive-based 02.03 modern ABI fixture already translates the function
+headings. Its new T-theta labels pass a separate 16-page context replay, as
+does the initialized 02.02 fixture (64 frames each, message selection only).
+The original 02.03 archive remains untouched; only its disposable padded
+copy was initialized through the original firmware and USB. Six independent
+SH4A OS samples (two 02.02 and four modern archives) build and reverse exactly,
+with identical G1L/G1N hashes before and after. No SH3 replay or physical
+installer admission is added. The full historical matrix is not requalified;
+permissive MMIO only, with pre-existing peripheral gaps.
+
+```sh
+PYTHONPATH=python/src python python/tests/portable_legacy_math_integration.py --emu98 /path/to/emu98-cli --staged /path/to/local-staged-stock.bin
+```

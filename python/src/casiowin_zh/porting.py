@@ -247,6 +247,23 @@ def reviewed_menu_entries(table: NativeTable, locale: Path = LOCALE) -> list[Men
     return selected
 
 
+# The frozen production catalog misread the numeric 60 bitmap as GO.
+# Preserve its exact native raster in portable resources; the genuine GO
+# entry (965) remains translated. Do not change fixed production packages.
+NATIVE_NUMERIC_MENU = {
+    994: bytes.fromhex("ffffe0800000839c00821400839400829400839c00800000"),
+}
+
+
+def retain_native_menu(index: int, bitmap: bytes) -> bool:
+    expected = NATIVE_NUMERIC_MENU.get(index)
+    if expected is None:
+        return False
+    if bitmap != expected:
+        raise ValueError(f"Numeric menu source {index} differs from reviewed bitmap")
+    return True
+
+
 def build_menu_only(data: bytes, locale: Path = LOCALE) -> tuple[bytes, str, int]:
     """Build a native bitmap menu file for an audited table, with no OS patch."""
     table = english_table(discover_tables(data), "menu")
@@ -264,6 +281,8 @@ def build_menu_only(data: bytes, locale: Path = LOCALE) -> tuple[bytes, str, int
         old = entries[item.index]
         if old is None:
             raise ValueError(f"Missing native menu entry {item.index}")
+        if retain_native_menu(item.index, old):
+            continue
         entries[item.index] = menu_icon(old, item.translation, glyphs)
         translated += 1
     for item in reviewed_menu_entries(table, locale):

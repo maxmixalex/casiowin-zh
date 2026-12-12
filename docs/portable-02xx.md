@@ -500,3 +500,31 @@ PYTHONPATH=python/src python python/tests/portable_legacy_stat_sheet_integration
 The 02.04 and 02.07 archive compositions also build and reverse exactly with
 unchanged complete output and G1L/G1N hashes. The attempted full 14-sample
 rebuild timed out; uncompleted samples are not counted as requalified.
+
+## Legacy eACT, CONICS, DYNA and SYSTEM (2026-12-12)
+
+Sixteen observed native call-site aliases and one extended alias reuse 17
+shared rules (264 compatibility rules, 849 combined). They cover activity
+list/name, delete-line confirmation, data/free capacity, contrast, reset
+menu page two and the dynamic graph condition error. Existing CONICS result
+labels are verified without new hooks.
+
+The portable menu builder now preserves native bitmap 994 (numeric 60),
+which the frozen catalog had mistaken for GO. The actual GO bitmap 965
+remains translated. All 14 recovered independent SH3/SH4A samples produce
+valid round-tripped G1N resources of unchanged size, with exactly slot 994
+changed relative to the previous portable build. Fixed production packages
+remain unchanged pending their own requalification.
+
+The initialized 02.02 fixture passes 18 pages in four language states
+(72 frames), including eACT save/cancel and capacity dialogs, conic focus,
+vertex and radius, DYNA settings/error, and SYSTEM power/contrast/reset menu.
+24,952 nontranslation pixels, per-route storage equality, unchanged Bootcode
+and OS, exact inverse and restored English all pass. No additional unknown
+MMIO occurs. The reset menu is inspected without executing a reset; dynamic
+animation, other eACT workflows, strict MMIO, other ROM compositions and
+physical installer qualification remain outstanding.
+
+```sh
+PYTHONPATH=python/src python python/tests/portable_legacy_misc_integration.py --emu98 /path/to/emu98-cli --staged /path/to/initialized-0202.bin
+```

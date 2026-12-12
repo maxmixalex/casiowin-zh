@@ -46,7 +46,7 @@ class PortableResourcesTest(unittest.TestCase):
         variant = bytearray(rom)
         variant[pos] ^= 1
         payload, _, count = build_menu_only(bytes(variant))
-        self.assertEqual(count, 638 + len(additions))
+        self.assertEqual(count, 637 + len(additions))
         entries = unpack_resource(
             payload, "menu", count=len(table.entries), identity=table.identity
         )

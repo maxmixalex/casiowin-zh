@@ -15,6 +15,7 @@ from casiowin_zh.porting import (
     discover_tables,
     english_table,
     inventory,
+    retain_native_menu,
     reviewed_menu_entries,
     same_entries,
 )
@@ -45,18 +46,28 @@ class PortingTest(unittest.TestCase):
     def test_alignment_excludes_absent_entries(self) -> None:
         self.assertEqual(same_entries([b"a", None, b"b"], [b"a", b"x", None, b"b"]), {0: 0, 2: 3})
 
+    def test_preserve_numeric_menu_not_go(self) -> None:
+        numeric = bytes.fromhex("ffffe0800000839c00821400839400829400839c00800000")
+        go = bytes.fromhex("ffffe08000008e0c009012009612009212008c0c00800000")
+        self.assertTrue(retain_native_menu(994, numeric))
+        self.assertFalse(retain_native_menu(965, go))
+        with self.assertRaisesRegex(ValueError, "Numeric menu source"):
+            retain_native_menu(994, go)
+
     def test_owned_202(self) -> None:
         path = os.environ.get("CASIOWIN_TEST_PORT_ROM")
         if not path:
             self.skipTest("CASIOWIN_TEST_PORT_ROM not supplied")
         rom = Path(path).read_bytes()
         data, profile, count = build_menu_only(rom)
-        self.assertEqual((profile, count), ("casio-menu-0202", 626))
+        self.assertEqual((profile, count), ("casio-menu-0202", 625))
         table = english_table(discover_tables(rom), "menu")
         entries = unpack_resource(data, "menu", count=1102, identity=table.identity)
         self.assertEqual(entries[0], b"Chinese\0")
+        self.assertEqual(entries[994], table.entries[994])
+        self.assertNotEqual(entries[965], table.entries[965])
         self.assertEqual(
-            sum(a != b for a, b in zip(entries[1:], table.entries[1:], strict=True)), 626
+            sum(a != b for a, b in zip(entries[1:], table.entries[1:], strict=True)), 625
         )
         self.assertEqual(build_menu_only(rom[OS_START:])[0], data)
         self.assertEqual(build_menu_only(bytes([0xA5]) * OS_START + rom[OS_START:])[0], data)
@@ -70,7 +81,7 @@ class PortingTest(unittest.TestCase):
         data, profile, count = build_menu_only(rom)
         table = english_table(discover_tables(rom), "menu")
         additions = reviewed_menu_entries(table)
-        self.assertEqual((profile, count), ("casio-menu-0205", 638 + len(additions)))
+        self.assertEqual((profile, count), ("casio-menu-0205", 637 + len(additions)))
         fixed = build_menu(rom, LOCALE, load_glyphs(LOCALE / "glyphs.json"))
         self.assertEqual(
             sha256(fixed), "f618c58a7a0964fc06c947c0f9f856e5df0465769006bd86056b54d7f805f828"
@@ -81,7 +92,7 @@ class PortingTest(unittest.TestCase):
         )
         self.assertEqual(
             {i for i, (a, b) in enumerate(zip(old, new, strict=True)) if a != b},
-            {entry.index for entry in additions},
+            {994, *(entry.index for entry in additions)},
         )
 
     def test_reviewed_menu_addition_requires_exact_native_bitmap(self) -> None:

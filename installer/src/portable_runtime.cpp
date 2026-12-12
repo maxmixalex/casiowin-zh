@@ -48,12 +48,18 @@ void notify(PageExecutor executor, Stage stage, std::uint32_t done, std::uint32_
 void Session::cancel() {
     ready_ = false;
     plan_.clear();
-    scratch_.close();
 }
 
 Error Session::prepare(Reader raw, Reader descriptor, Reader archive, Reader language, Reader menu,
-                       std::span<std::uint8_t> workspace) {
+                       std::span<std::uint8_t> workspace, Transaction& scratch) {
     cancel();
+    scratch.close();
+    struct CloseScratch {
+        Transaction& transaction;
+        ~CloseScratch() {
+            transaction.close();
+        }
+    } close{scratch};
     // Bind all live bytes before opening the file-backed descriptor. In
     // particular, close-induced or confirmation-time storage changes must
     // never leave an apparently accepted stale physical mapping.
@@ -63,20 +69,19 @@ Error Session::prepare(Reader raw, Reader descriptor, Reader archive, Reader lan
                        storage_)) {
         return Error::io;
     }
-    auto error = scratch_.open(descriptor, archive);
+    auto error = scratch.open(descriptor, archive);
     if (error == Error::ok) {
-        error = scratch_.prepare_normal(raw, language, menu, workspace, plan_);
+        error = scratch.prepare_normal(raw, language, menu, workspace, plan_);
     }
     if (error != Error::ok) {
         cancel();
         return error;
     }
-    if (scratch_.endpoint_digest(plan_.source) != os_) {
+    if (scratch.endpoint_digest(plan_.source) != os_) {
         cancel();
         return Error::source;
     }
-    target_ = scratch_.endpoint_digest(plan_.target);
-    scratch_.close();
+    target_ = scratch.endpoint_digest(plan_.target);
     ready_ = true;
     return Error::ok;
 }

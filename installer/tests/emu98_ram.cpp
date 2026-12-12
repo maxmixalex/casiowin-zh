@@ -393,9 +393,10 @@ void portable_guest(const Bytes& worker, Bytes stock, Bytes localized, Bytes des
     bool outside_fixed = false;
     for (auto target : {csw::Mode::localized, csw::Mode::stock}) {
         csw::portable::Session session;
+        csw::portable::Transaction scratch;
         const auto raw = machine_reader(machine);
         require(session.prepare(raw, view(descriptor), view(packed), view(language), view(menu),
-                                workspace) == csw::Error::ok &&
+                                workspace, scratch) == csw::Error::ok &&
                     session.mapping().target == target,
                 "native portable session preparation failed");
         const auto count = session.mapping().count;

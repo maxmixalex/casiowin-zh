@@ -60,7 +60,7 @@ class Transaction {
                                      MappedPlan& plan) const;
     [[nodiscard]] bool read_sector(Reader current, std::uint32_t offset, Mode target,
                                    std::uint32_t position, std::span<std::uint8_t> out) const;
-    [[nodiscard]] Error verify_projection(Reader current) const;
+    [[nodiscard]] Error verify_projection(Reader current, Mode* mode = nullptr) const;
     Reader packed_{};
     std::uint32_t count_{}, boundary_{}, language_size_{}, menu_size_{};
     Digest stock_{}, localized_{}, language_{}, menu_{}, packed_digest_{};

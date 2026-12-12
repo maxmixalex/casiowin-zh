@@ -131,7 +131,10 @@ bool Transaction::read_sector(Reader current, std::uint32_t offset, Mode target,
            packed_.read(compact_header_size + page * page_size + position % page_size, out);
 }
 
-Error Transaction::verify_projection(Reader current) const {
+Error Transaction::verify_projection(Reader current, Mode* mode) const {
+    if (mode != nullptr) {
+        *mode = Mode::unknown;
+    }
     if (count_ == 0 || current.size != profile::rom_size) {
         return Error::packet;
     }
@@ -142,13 +145,37 @@ Error Transaction::verify_projection(Reader current) const {
     }
     Sha256 stock, localized;
     std::uint32_t stock_sum = 0, localized_sum = 0, stock_checksum = 0, localized_checksum = 0;
+    bool stock_matches = true, localized_matches = true;
     std::array<std::uint8_t, 1024> a{}, b{};
+    std::array<std::uint8_t, 256> live{};
+    const auto order = std::span(order_).first(count_);
     for (std::uint32_t sector = profile::os_start; sector < profile::firmware_size;
          sector += profile::sector_size) {
+        const bool touched = std::find(order.begin(), order.end(), sector) != order.end();
         for (std::uint32_t pos = 0; pos < profile::sector_size; pos += a.size()) {
-            if (!read_sector(current, sector, Mode::stock, pos, a) ||
-                !read_sector(current, sector, Mode::localized, pos, b)) {
-                return Error::io;
+            if (touched) {
+                if (!read_sector(current, sector, Mode::stock, pos, a) ||
+                    !read_sector(current, sector, Mode::localized, pos, b)) {
+                    return Error::io;
+                }
+                // Unmodified sectors enter both projected hashes directly
+                // from live Flash. On modified sectors, compare the actual
+                // bytes to each archived endpoint. Together these prove exact
+                // endpoint equality without a third full SHA-256 pass.
+                if (mode != nullptr) {
+                    for (std::uint32_t i = 0; i < a.size(); i += live.size()) {
+                        if (!current.read(sector + pos + i, live)) {
+                            return Error::io;
+                        }
+                        stock_matches &= std::equal(live.begin(), live.end(), a.begin() + i);
+                        localized_matches &= std::equal(live.begin(), live.end(), b.begin() + i);
+                    }
+                }
+            } else {
+                if (!current.read(sector + pos, a)) {
+                    return Error::io;
+                }
+                b = a;
             }
             const auto base = sector + pos;
             if (base == profile::os_start &&
@@ -177,28 +204,22 @@ Error Transaction::verify_projection(Reader current) const {
             }
         }
     }
-    return stock.finish() == stock_ && localized.finish() == localized_ &&
-                   stock_sum == stock_checksum && localized_sum == localized_checksum
-               ? Error::ok
-               : Error::target;
+    if (stock.finish() != stock_ || localized.finish() != localized_ ||
+        stock_sum != stock_checksum || localized_sum != localized_checksum) {
+        return Error::target;
+    }
+    if (mode != nullptr) {
+        if (stock_matches) {
+            *mode = Mode::stock;
+        } else if (localized_matches) {
+            *mode = Mode::localized;
+        }
+    }
+    return Error::ok;
 }
 
 Error Transaction::inspect(Reader current, Mode& mode) const {
-    mode = Mode::unknown;
-    const auto error = verify_projection(current);
-    if (error != Error::ok) {
-        return error;
-    }
-    Digest actual{};
-    if (!hash_firmware(current, actual)) {
-        return Error::io;
-    }
-    if (actual == stock_) {
-        mode = Mode::stock;
-    } else if (actual == localized_) {
-        mode = Mode::localized;
-    }
-    return Error::ok;
+    return verify_projection(current, &mode);
 }
 
 Error Transaction::restore(Reader current, Mode target, std::span<std::uint8_t> output) const {

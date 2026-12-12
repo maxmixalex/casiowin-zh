@@ -25,6 +25,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <span>
+#ifdef CSW_PORTABLE_VIRTUAL
+#include <new>
+#endif
 
 #if defined(CSW_VIRTUAL_SDK_TEST) || defined(CSW_DEVICE_INSTALLER)
 #include "csw/ram_worker.hpp"
@@ -187,6 +190,30 @@ int check_in_os_world() {
 #endif
 #ifdef CSW_PORTABLE_VIRTUAL
 csw::portable::Session portable_session;
+csw::portable::Transaction* portable_scratch = nullptr;
+
+// Allocate before switching worlds, just like the existing page buffer.
+// The Gint static RAM region has no room for a second max-sector object.
+bool allocate_portable_scratch() {
+    if (portable_scratch != nullptr) {
+        return false;
+    }
+    void* memory = std::malloc(sizeof(csw::portable::Transaction));
+    if (memory == nullptr) {
+        return false;
+    }
+    portable_scratch = ::new (memory) csw::portable::Transaction{};
+    return true;
+}
+
+void release_portable_scratch() {
+    if (portable_scratch != nullptr) {
+        portable_scratch->close();
+        portable_scratch->~Transaction();
+        std::free(portable_scratch);
+        portable_scratch = nullptr;
+    }
+}
 bool portable_started = false;
 csw::Mode portable_mode = csw::Mode::unknown;
 #else
@@ -203,11 +230,14 @@ int inspect_portable_in_os_world() {
     File descriptor("ZH_PLAN.BIN");
     File packed("ZH_PAGE.BIN");
     const csw::Reader raw{nullptr, csw::profile::rom_size, read_flash};
-    csw::portable::Transaction transaction;
-    auto error = transaction.open(descriptor.reader(), packed.reader());
-    if (error == csw::Error::ok) {
-        error = transaction.inspect(raw, portable_mode);
+    if (portable_scratch == nullptr) {
+        return static_cast<int>(csw::Error::io);
     }
+    auto error = portable_scratch->open(descriptor.reader(), packed.reader());
+    if (error == csw::Error::ok) {
+        error = portable_scratch->inspect(raw, portable_mode);
+    }
+    portable_scratch->close();
     const bool a = descriptor.close();
     const bool b = packed.close();
     if (!a || !b || error != csw::Error::ok) {
@@ -222,9 +252,13 @@ int prepare_runtime_in_os_world() {
     File menu("ZH_MENU.G1N");
     File packed("ZH_PAGE.BIN");
     const csw::Reader raw{nullptr, csw::profile::rom_size, read_flash};
-    const auto error =
-        portable_session.prepare(raw, descriptor.reader(), packed.reader(), language.reader(),
-                                 menu.reader(), {sector_workspace, workspace_size});
+    if (portable_scratch == nullptr || sector_workspace == nullptr) {
+        return static_cast<int>(csw::Error::io);
+    }
+    const auto error = portable_session.prepare(raw, descriptor.reader(), packed.reader(),
+                                                language.reader(), menu.reader(),
+                                                {sector_workspace, workspace_size},
+                                                *portable_scratch);
     const bool a = descriptor.close();
     const bool b = language.close();
     const bool c = menu.close();
@@ -495,8 +529,18 @@ csw::Error prepare_product() {
     if (sector_workspace == nullptr) {
         return csw::Error::io;
     }
+#ifdef CSW_PORTABLE_VIRTUAL
+    if (!allocate_portable_scratch()) {
+        std::free(sector_workspace);
+        sector_workspace = nullptr;
+        return csw::Error::io;
+    }
+#endif
     csw::ui::checking(1);
     auto error = static_cast<csw::Error>(gint_world_switch(GINT_CALL(prepare_runtime_in_os_world)));
+#ifdef CSW_PORTABLE_VIRTUAL
+    release_portable_scratch();
+#endif
     std::free(sector_workspace);
     sector_workspace = nullptr;
     if (error == csw::Error::ok) {
@@ -737,8 +781,11 @@ int product_main() {
 #ifdef CSW_PORTABLE_VIRTUAL
         // Dynamic language selectors are not yet admitted. Keep the settings
         // shortcut only for the original audited OS ABI.
-        gint_world_switch(GINT_CALL(inspect_portable_in_os_world));
-        mode = portable_mode;
+        if (allocate_portable_scratch()) {
+            gint_world_switch(GINT_CALL(inspect_portable_in_os_world));
+            release_portable_scratch();
+            mode = portable_mode;
+        }
         const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
         settings_available = mode != csw::Mode::unknown && csw::firmware_mode(firmware) == mode;
 #else

@@ -21,8 +21,10 @@ class Session {
     Session(const Session&) = delete;
     Session& operator=(const Session&) = delete;
     void cancel();
+    // Caller supplies temporary parser storage outside the limited SH stack
+    // and static data region. No reader or pointer survives preparation.
     [[nodiscard]] Error prepare(Reader raw, Reader descriptor, Reader archive, Reader language,
-                                Reader menu, std::span<std::uint8_t> workspace);
+                                Reader menu, std::span<std::uint8_t> workspace, Transaction& scratch);
     [[nodiscard]] const MappedPlan& mapping() const {
         return plan_;
     }
@@ -32,10 +34,6 @@ class Session {
 
   private:
     MappedPlan plan_{};
-    // The device owns Session in static RAM. Keep the bounded parser there,
-    // not nested inside the OS-world callback's limited SH stack. The
-    // borrowed file reader is explicitly released before prepare returns.
-    Transaction scratch_{};
     Digest boot_{}, os_{}, storage_{}, target_{};
     bool ready_{};
 };

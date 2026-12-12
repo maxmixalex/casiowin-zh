@@ -62,6 +62,47 @@ void roundtrip(std::uint32_t count) {
     }
 }
 
+void inspect_single_live_pass() {
+    Fixture fixture(6);
+    csw::portable::Transaction transaction;
+    require(transaction.open(reader(fixture.plan), reader(fixture.packed)) == csw::Error::ok,
+            "single-pass descriptor");
+    struct Observed {
+        const Bytes* bytes;
+        std::uint32_t next = os_start;
+        bool failed = false;
+    };
+    for (const auto* image : {&fixture.stock, &fixture.localized}) {
+        Observed observed{image};
+        csw::Reader raw{&observed, rom_size,
+                        [](void* context, std::uint32_t offset, std::span<std::uint8_t> out) {
+                            auto& state = *static_cast<Observed*>(context);
+                            if (offset != state.next || out.size() > os_end - offset) {
+                                state.failed = true;
+                                return false;
+                            }
+                            std::copy_n(state.bytes->begin() + offset, out.size(), out.begin());
+                            state.next += static_cast<std::uint32_t>(out.size());
+                            return true;
+                        }};
+        csw::Mode mode = csw::Mode::unknown;
+        require(transaction.inspect(raw, mode) == csw::Error::ok && !observed.failed &&
+                    observed.next == os_end &&
+                    mode == (image == &fixture.stock ? csw::Mode::stock : csw::Mode::localized),
+                "inspection must read every live OS byte exactly once");
+    }
+    auto damaged = fixture.stock;
+    damaged[fixture.sectors[0] + 0x100] ^= 0x80;
+    csw::Mode mode = csw::Mode::stock;
+    require(transaction.inspect(reader(damaged), mode) == csw::Error::ok &&
+                mode == csw::Mode::unknown,
+            "single-pass inspection must not identify a damaged touched sector");
+    damaged[6 * sector_size + 0x100] ^= 1;
+    require(transaction.inspect(reader(damaged), mode) != csw::Error::ok &&
+                mode == csw::Mode::unknown,
+            "single-pass inspection must reject unrelated OS damage");
+}
+
 void mapped_roundtrip(std::uint32_t count) {
     Fixture fixture(count);
     csw::portable::Transaction tx;
@@ -233,16 +274,17 @@ void session_roundtrip(std::uint32_t count) {
     auto localized = fixture.localized;
     std::copy(live.begin() + os_end, live.end(), localized.begin() + os_end);
     csw::portable::Session session;
+    csw::portable::Transaction scratch;
     std::array<std::uint8_t, page_size> workspace{};
     const auto prepare = [&] {
         return session.prepare(reader(live), reader(fixture.plan), reader(fixture.packed),
-                               reader(fixture.language), reader(fixture.menu), workspace);
+                               reader(fixture.language), reader(fixture.menu), workspace, scratch);
     };
     SessionProbe probe{&live, &localized, 0, 0, 0, count * sector_size};
     const auto executor = csw::portable::PageExecutor{&probe, mock_page, observe};
     require(prepare() == csw::Error::ok && session.mapping().source == csw::Mode::stock &&
-                session.mapping().count == count,
-            "session auto-install");
+                session.mapping().count == count && scratch.sector_count() == 0,
+            "session auto-install releases the temporary parser");
     session.cancel();
     require(session.execute(reader(live), executor) != csw::Error::ok && probe.calls == 0,
             "cancelled session accepted");
@@ -363,6 +405,7 @@ int main() {
         mapped_roundtrip(count);
         session_roundtrip(count);
     }
+    inspect_single_live_pass();
     reject_invalid();
     std::cout << "Portable transaction tests passed\n";
 }

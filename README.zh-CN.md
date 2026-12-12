@@ -2,7 +2,7 @@
 
 面向第一、第二世代 fx-9860G 系列黑白图形计算器 SH3／SH4A 02.xx 原厂系统的简体中文本地化项目。
 
-[English](README.md)
+[English](README.md) · [汉化覆盖矩阵](https://maxmixalex.github.io/casiowin-zh/)
 
 ## 支持范围
 

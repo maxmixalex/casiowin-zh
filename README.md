@@ -2,7 +2,7 @@
 
 Simplified Chinese localization for SH3/SH4A CASIOWIN 02.xx on the first two generations of monochrome fx-9860G calculators.
 
-[简体中文](README.zh-CN.md)
+[简体中文](README.zh-CN.md) · [Coverage matrix](https://maxmixalex.github.io/casiowin-zh/)
 
 ## Compatibility
 

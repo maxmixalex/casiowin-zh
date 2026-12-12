@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CASIOWIN zh-CN · 汉化覆盖矩阵</title>
+<style>
+:root{color-scheme:light dark;--bg:#fafafa;--surface:#fff;--fg:#202124;--muted:#777b82;--line:#e0e2e5;--head:#f3f4f5;--ok:#24734a;--partial:#526a91;--missing:#a57936;--link:#315d9b}
+@media(prefers-color-scheme:dark){:root{--bg:#16181b;--surface:#1d2024;--fg:#e4e6ea;--muted:#9fa5ad;--line:#343940;--head:#272b30;--ok:#80ce9e;--partial:#a7bde7;--missing:#e5bd7f;--link:#acc6ed}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}main{max-width:1450px;margin:auto;padding:34px 30px 40px}header{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:22px}h1{font-size:24px;font-weight:650;letter-spacing:-.5px;margin:0}h1 span{display:block;font-size:15px;font-weight:450;letter-spacing:0;color:var(--muted);margin-top:3px}a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}.meta{text-align:right;font-size:12px;color:var(--muted)}.meta a{font-size:14px;display:block;margin-bottom:5px}.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}.legend,.controls{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.legend{font-size:12px;color:var(--muted)}.legend b{font-size:15px;margin-right:3px}.yes{color:var(--ok)}.part{color:var(--partial)}.no{color:var(--muted)}.missing{color:var(--missing)}select{background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:5px;padding:6px 9px;font:inherit;font-size:12px}.matrix{overflow:auto;border:1px solid var(--line);border-radius:7px;background:var(--surface);max-height:78vh}table{border-collapse:separate;border-spacing:0;width:100%;font-size:12px}th,td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:5px 8px;text-align:center;min-width:68px;white-space:nowrap}th:last-child,td:last-child{border-right:0}tbody tr:last-child td,tbody tr:last-child th{border-bottom:0}thead th{background:var(--head);font-weight:600;position:sticky;top:0;z-index:2}thead tr:nth-child(2) th{top:29px;line-height:1.3}thead small{display:block;font-size:10px;font-weight:400;color:var(--muted);margin-top:3px}thead .arch{height:29px;padding:3px 6px}.rowhead{position:sticky;left:0;background:var(--surface);z-index:1;text-align:left;min-width:142px;width:142px;font-weight:500}.rowhead small{font-size:10px;color:var(--muted);margin-left:6px;font-weight:400}.rowhead.top{background:var(--head);z-index:3;top:0}.group-end{border-right:2px solid var(--line)}.section td{background:var(--head);text-align:left;color:var(--muted);font-size:11px;padding:3px 8px}.section td:first-child{position:sticky;left:0;z-index:1}.val{font-weight:600;display:block;line-height:1.25}.val.part+.val.yes,.val.yes+.val.part{margin-top:2px}.val span{font-size:11px;font-weight:500;margin-left:3px}.foot{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:12px;color:var(--muted);font-size:12px}details{margin-top:20px;font-size:12px}summary{cursor:pointer;font-weight:550}.inventory{overflow:auto;margin-top:9px}.inventory table{min-width:720px}.inventory th,.inventory td{text-align:left}.inventory td{white-space:normal}.inventory tr:last-child td{border-bottom:0}.inventory th{position:static}.error{padding:16px;color:var(--missing)}@media(max-width:720px){main{padding:20px 12px}h1{font-size:21px}.meta{font-size:11px}.matrix{max-height:none}.legend{gap:10px}.rowhead{min-width:116px;width:116px}.rowhead small{display:block;margin:0}.foot{gap:4px}.toolbar{margin-bottom:9px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>CASIOWIN zh-CN<span>汉化覆盖矩阵 · fx-9860G / 02.xx</span></h1><div class="meta"><a href="https://github.com/maxmixalex/casiowin-zh">GitHub ↗</a><span id="summary">加载中…</span></div></header>
+<div class="toolbar">
+<div class="legend"><span><b class="yes">✓</b>专项整机</span><span><b class="yes">○</b>构建通过</span><span><b class="part">◐</b>局部验证</span><span><b class="no">—</b>待验收</span><span><b class="missing">?</b>缺样本</span></div>
+<div class="controls"><select id="arch" aria-label="架构"><option value="all">全部架构</option><option>SH3</option><option>SH4A</option></select><select id="view" aria-label="矩阵视图"><option value="version">按版本</option><option value="build">按固件</option></select></div>
+</div>
+<div class="matrix" role="region" aria-label="汉化覆盖矩阵" tabindex="0"><table id="matrix"><caption class="error">加载覆盖记录…</caption></table></div>
+<div class="foot"><span>数字 = 样本数；含历史验证，非汉化百分比。统一安装器尚未实机准入。</span><span><a href="https://github.com/maxmixalex/casiowin-zh/blob/main/docs/sh3-port-02xx.md">SH3 记录</a> · <a href="https://github.com/maxmixalex/casiowin-zh/blob/main/docs/portable-02xx.md">SH4A 记录</a> · <a href="https://github.com/maxmixalex/casiowin-zh/blob/main/docs/firmware-intake-02xx.md">范围</a></span></div>
+<details><summary id="inventory-title">固件清单</summary><div class="inventory" id="inventory"></div></details>
+</main>
+<script id="coverage-data" type="application/json">
+{
+  "date": "2026-12-12",
+  "builds": [
+    {"arch":"SH3","version":"02.00","name":"fx-9860G","stamp":"2009.0323.0933","header":"02.00.0000","id":"45d83718d835","full":["menu","messages","softkeys","sheet","graph","table","recur","equa","prgm","tvm","memory"],"partial":["run","stat","econ","link","system","help","setup"]},
+    {"arch":"SH3","version":"02.00","name":"fx-9860G Slim","stamp":"2009.0409.0909","header":"02.00.0000","id":"985acbba2cce","full":["menu","messages","softkeys","sheet","graph","table","recur","equa","prgm","tvm","memory"],"partial":["run","stat","econ","link","system","help","setup"]},
+    {"arch":"SH3","version":"02.00","name":"fx-9860GII","stamp":"2009.0303.1254","header":"02.00.0000","id":"3966014a22fa","full":["menu","messages","softkeys","sheet","graph","table","recur","equa","prgm","tvm","memory"],"partial":["run","stat","econ","link","system","help","setup"]},
+    {"arch":"SH3","version":"02.01","name":"fx-9860G","stamp":"2010.1227.0915","header":"02.01.0000","id":"abbde966111d","full":["menu","messages","softkeys","sheet","graph","table","recur","equa","prgm","tvm","memory"],"partial":["run","stat","econ","link","system","help","setup"]},
+    {"arch":"SH3","version":"02.01","name":"fx-9860G AU","stamp":"2010.1227.1142","header":"02.01.0000","id":"7922ce58b188","full":["menu","messages","softkeys","sheet","graph","table","recur","equa","prgm","tvm","memory"],"partial":["run","stat","econ","link","system","help","setup"]},
+    {"arch":"SH3","version":"02.01","name":"fx-9860GII","stamp":"2010.1115.1723","header":"02.01.0000","id":"ad2856f0bc9b","full":["menu","messages","softkeys","sheet","graph","table","recur","equa","prgm","tvm","memory"],"partial":["run","stat","econ","link","system","help","setup"]},
+    {"arch":"SH3","version":"02.04","name":"fx-9860GII","stamp":"2014.0121.1711","header":"02.04.0000","id":"62aab32111ef","full":["menu","messages","softkeys","sheet","graph","table","recur","equa","prgm","tvm","memory"],"partial":["run","stat","econ","link","system","help","setup"]},
+    {"arch":"SH3","version":"02.08","name":"fx-9860GII","stamp":"2015.1201.1219","header":"02.08.0000","id":"a2d016144792","full":["menu","messages","softkeys","sheet","graph","table","recur","equa","prgm","tvm","memory"],"partial":["run","stat","econ","link","system","help","setup"]},
+    {"arch":"SH4A","version":"02.02","name":"fx-9860GII · 参考 ROM","stamp":"2011.0801.1932","header":"02.02.0000","id":"8f42899d8752","full":[],"partial":[]},
+    {"arch":"SH4A","version":"02.02","name":"fx-9860GII · 完整 ROM","stamp":"2011.0801.1932","header":"02.02.0000","id":"36455f06a633","full":["menu","messages","softkeys","stat","sheet","graph","table","recur","equa","tvm"],"partial":["run","dyna","prgm","link","memory","system","help","econ","setup"]},
+    {"arch":"SH4A","version":"02.03","name":"fx-9860GIIs","stamp":"2013.0322.1115","header":"02.03.0000","id":"6aadf8bc18bb","full":[],"partial":["messages","graph","table","recur","stat","sheet","prgm","link","memory","tvm","setup"]},
+    {"arch":"SH4A","version":"02.04","name":"RCDATA 3080","stamp":"2014.0121.1646","header":"02.04.0000","id":"43248c43f963","full":["menu"],"partial":["messages","softkeys","run","stat","sheet","graph","dyna","table","tvm","system","setup"]},
+    {"arch":"SH4A","version":"02.04","name":"RCDATA 3081","stamp":"2014.0121.1650","header":"02.04.0000","id":"33e79493b696","full":["menu"],"partial":["messages","softkeys","run","stat","sheet","graph","dyna","table","tvm","system","setup"]},
+    {"arch":"SH4A","version":"02.04","name":"RCDATA 3082","stamp":"2014.0121.1654","header":"02.04.0000","id":"fe0585e11d1c","full":["menu"],"partial":["messages","softkeys","run","stat","sheet","graph","dyna","table","tvm","system","setup"]},
+    {"arch":"SH4A","version":"02.04","name":"RCDATA 3083","stamp":"2014.0121.1658","header":"02.04.0000","id":"8ec1f5766463","full":["menu"],"partial":["messages","softkeys","run","stat","sheet","graph","dyna","table","tvm","system","setup"]},
+    {"arch":"SH4A","version":"02.04","name":"RCDATA 3084","stamp":"2014.0121.1701","header":"02.04.0000","id":"08e81eb21a18","full":["menu"],"partial":["messages","softkeys","run","stat","sheet","graph","dyna","table","tvm","system","setup"]},
+    {"arch":"SH4A","version":"02.04","name":"RCDATA 3085","stamp":"2014.0121.1705","header":"02.04.0000","id":"241bde139b19","full":["menu"],"partial":["messages","softkeys","run","stat","sheet","graph","dyna","table","tvm","system","setup"]},
+    {"arch":"SH4A","version":"02.04","name":"fx-9860GII · 归档","stamp":"2015.0226.1149","header":"02.04.0000","id":"152b5422e122","full":[],"partial":[]},
+    {"arch":"SH4A","version":"02.05","name":"Graph 75 · 参考 ROM","stamp":"2015.0207.1639","header":"02.02.0000","id":"918360b026a1","full":[],"partial":[]},
+    {"arch":"SH4A","version":"02.05","name":"Roadstar","stamp":"2015.0207.1639","header":"02.02.0000","id":"21e8993c44da","full":["menu"],"partial":["messages","softkeys","run","stat","sheet","graph","dyna","table","equa","tvm","system","setup","econ","help"]},
+    {"arch":"SH4A","version":"02.07","name":"fx-9860GII · 归档","stamp":"2015.0929.1110","header":"02.07.0000","id":"8e037b2803b9","full":[],"partial":[]},
+    {"arch":"SH4A","version":"02.09","name":"RCDATA 3080 / fx-9860G SD 归档","stamp":"2015.1204.1158","header":"02.09.0000","id":"70f3667f451b","full":["menu"],"partial":["messages","softkeys","run","stat","sheet","graph","dyna","table","tvm","system","setup"]},
+    {"arch":"SH4A","version":"02.09","name":"RCDATA 3081","stamp":"2015.1204.1203","header":"02.09.0000","id":"844538347c91","full":["menu"],"partial":["messages","softkeys","run","stat","sheet","graph","dyna","table","tvm","system","setup"]},
+    {"arch":"SH4A","version":"02.09","name":"RCDATA 3082","stamp":"2015.1204.1208","header":"02.09.0000","id":"bdcb1bc8cae8","full":["menu"],"partial":["messages","softkeys","run","stat","sheet","graph","dyna","table","tvm","system","setup"]},
+    {"arch":"SH4A","version":"02.09","name":"RCDATA 3083","stamp":"2015.1204.1213","header":"02.09.0000","id":"030998bde10b","full":["menu"],"partial":["messages","softkeys","run","stat","sheet","graph","dyna","table","tvm","system","setup"]},
+    {"arch":"SH4A","version":"02.09","name":"RCDATA 3084","stamp":"2015.1204.1218","header":"02.09.0000","id":"0b94151dd7b5","full":["menu"],"partial":["messages","softkeys","run","stat","sheet","graph","dyna","table","tvm","system","setup"]},
+    {"arch":"SH4A","version":"02.09","name":"RCDATA 3085","stamp":"2015.1204.1223","header":"02.09.0000","id":"50bdda9b864e","full":["menu"],"partial":["messages","softkeys","run","stat","sheet","graph","dyna","table","tvm","system","setup"]},
+    {"arch":"SH4A","version":"02.09","name":"RCDATA 3086 / Graph 95 SD 归档","stamp":"2015.1202.1718","header":"02.09.0000","id":"d1497561dfeb","full":["menu"],"partial":["messages","softkeys","run","stat","sheet","graph","dyna","table","tvm","system","setup"]},
+    {"arch":"SH4A","version":"02.11","name":"RCDATA 3080","stamp":"2020.0910.1404","header":"02.11.0000","id":"3643db302ada","full":["menu"],"partial":["messages","softkeys","run","stat","sheet","graph","dyna","table","tvm","system","setup"]},
+    {"arch":"SH4A","version":"02.11","name":"RCDATA 3083","stamp":"2020.0910.1353","header":"02.11.0000","id":"e61c311119c4","full":["menu"],"partial":["messages","softkeys","run","stat","sheet","graph","dyna","table","tvm","system","setup"]}
+  ],
+  "missing": [{"arch": "SH3", "version": "02.06"}],
+  "pending": [{"version": "02.04", "stamp": "2014.0121.1718", "id": "a5119fe0e554", "name": "3073"}, {"version": "02.08", "stamp": "2015.1201.1207", "id": "d3a697ae4019", "name": "3071"}, {"version": "02.08", "stamp": "2015.1201.1215", "id": "6cec3a098dc7", "name": "3073"}]
+}
+</script>
+<script>
+'use strict';
+const features=[['基础资源',[['build','组合构建 / 逆向'],['menu','主菜单'],['messages','消息语言','G1L'],['softkeys','软键菜单','G1N'],['setup','公共设置与异常','SET UP'],['help','采集帮助','Mini / Help']]],['原厂应用',[['run','计算','RUN-MAT'],['stat','统计','STAT'],['eact','活动','eACT'],['sheet','电子表格','SSHT'],['graph','绘图','GRAPH'],['dyna','动态绘图','DYNA'],['table','数表','TABLE'],['recur','递推','RECUR'],['conics','圆锥曲线','CONICS'],['equa','方程','EQUA'],['prgm','程序','PRGM'],['tvm','金融','TVM'],['econ','数据采集','E-CON'],['link','通信','LINK'],['memory','存储','MEMORY'],['system','系统','SYSTEM']]]];
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+const matrix=document.querySelector('#matrix'),arch=document.querySelector('#arch'),view=document.querySelector('#view');
+let data;
+function state(b,k){return k==='build'||b.full.includes(k)?'yes':b.partial.includes(k)?'part':'no'}
+const statusText={yes:'专项整机通过',part:'局部、函数级或软键验证',no:'尚无专项证据',missing:'缺少固件样本'};
+function render(){
+ const groups=[];
+ for(const a of ['SH3','SH4A']){
+  if(arch.value!=='all'&&arch.value!==a)continue;
+  const builds=data.builds.filter(b=>b.arch===a),missing=data.missing.filter(b=>b.arch===a);
+  const versions=[...new Set([...builds,...missing].map(b=>b.version))].sort();
+  const cols=[];for(const v of versions){const bs=builds.filter(b=>b.version===v);if(view.value==='build'&&bs.length){for(const b of bs)cols.push({v,bs:[b],detail:b.name,stamp:b.stamp});}else cols.push({v,bs});}
+  groups.push({a,cols});
+ }
+ matrix.replaceChildren();const head=matrix.createTHead(),top=head.insertRow(),second=head.insertRow();const rowhead=el('th','功能 / 应用','rowhead top');rowhead.rowSpan=2;rowhead.scope='col';top.append(rowhead);
+ for(const {a,cols} of groups){const h=el('th',a,'arch group-end');h.colSpan=cols.length;h.scope='colgroup';top.append(h);for(const [i,c] of cols.entries()){const t=el('th',c.v,i===cols.length-1?'group-end':'');t.scope='col';t.append(el('small',c.detail||`${c.bs.length} 份`));if(c.stamp)t.append(el('small',c.stamp));second.append(t)}}
+ const body=matrix.createTBody();for(const [section,rows] of features){const sep=body.insertRow();sep.className='section';const td=sep.insertCell();td.colSpan=1+groups.reduce((s,g)=>s+g.cols.length,0);td.textContent=section;
+  for(const [key,label,abbr] of rows){const tr=body.insertRow(),th=el('th',label,'rowhead');th.scope='row';if(abbr)th.append(el('small',abbr));tr.append(th);
+   for(const {cols} of groups)for(const [i,c] of cols.entries()){const cell=tr.insertCell();if(i===cols.length-1)cell.classList.add('group-end');if(!c.bs.length){cell.append(el('span','?','missing val'));cell.title=statusText.missing;continue}
+    const counts={yes:0,part:0,no:0};for(const b of c.bs)counts[state(b,key)]++;
+    cell.title=c.bs.map(b=>`${b.name} ${b.stamp} · ${key==='build'?'离线构建及逆向通过（历史）':statusText[state(b,key)]}`).join('\n');
+    if(!counts.yes&&!counts.part){cell.append(el('span','—','no val'));continue}
+    for(const [s,symbol] of [['yes',key==='build'?'○':'✓'],['part','◐']])if(counts[s]){const v=el('span',symbol,`val ${s}`);if(view.value==='version')v.append(el('span',`${counts[s]}/${c.bs.length}`));cell.append(v)}
+   }
+  }
+ }
+}
+function inventory(){const div=document.querySelector('#inventory'),table=el('table'),head=table.createTHead().insertRow();for(const t of ['架构','OS','型号 / 来源','构建时间','OS 摘要'])head.append(el('th',t));const body=table.createTBody();for(const b of data.builds){const r=body.insertRow();for(const v of [b.arch,b.version+(b.header.slice(0,5)!==b.version?'*':''),b.name,b.stamp,b.id])r.append(el('td',v))}div.append(table);div.append(el('p','* 02.05 系列的两个镜像头字段仍为 02.02。另有 '+data.pending.length+' 份 SH3 升级包样本待准入，不计入矩阵。','no'));document.querySelector('#inventory-title').textContent=`固件清单（${data.builds.length} 份）`}
+try{data=JSON.parse(document.querySelector('#coverage-data').textContent);document.querySelector('#summary').textContent=`${data.builds.length} 份固件 · ${data.date}`;render();inventory();arch.addEventListener('change',render);view.addEventListener('change',render)}catch(error){matrix.replaceChildren(el('caption','覆盖记录无效。','error'));document.querySelector('#summary').textContent='数据未加载';console.error(error)}
+</script>
+</body>
+</html>

@@ -85,7 +85,7 @@ class PortablePackageTest(unittest.TestCase):
     def test_owned_full_packages(self) -> None:
         for variable, legacy, compat, pixel in (
             ("CASIOWIN_TEST_ROM", 0, 1, 10),
-            ("CASIOWIN_TEST_PORT_ROM", 110, 156, 0),
+            ("CASIOWIN_TEST_PORT_ROM", 110, 206, 0),
         ):
             with self.subTest(variable=variable):
                 path = os.environ.get(variable)

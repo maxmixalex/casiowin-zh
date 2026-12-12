@@ -379,3 +379,30 @@ permissive MMIO only, with pre-existing peripheral gaps.
 ```sh
 PYTHONPATH=python/src python python/tests/portable_legacy_math_integration.py --emu98 /path/to/emu98-cli --staged /path/to/local-staged-stock.bin
 ```
+
+## Legacy STAT and spreadsheet settings (2026-12-12)
+
+Sixteen independently observed native callers reuse 50 existing shared
+STAT/SSHT rules: one- and two-variable and regression result titles, list
+and cell-range calculation settings, and pie/bar category, data, display
+and orientation fields. The legacy 02.02 fixture now binds 473 shared,
+206 compatibility and 110 legacy context rules (789 total). The fixed
+production catalog and G1L/G1N resources are unchanged.
+
+Native replay with Emu98 6dca7bf on the initialized 2011.0801.1932 full ROM
+covers 49 pages in stock English, localized English, both Chinese resources
+selected, and restored English. Actual STAT input lists 1..5 and 2..10
+exercise one/two-variable statistics and median-median regression (a=2,
+b=0). SSHT fills A1:A5 with 1..5, calculates mean 3 and sum 15, and draws
+native pie/bar graphs from actual cell values. All 196 frames pass; 122,880
+pixels outside the result headings and in unchanged data bodies match.
+Per-route storage is byte-identical across language states, Bootcode and
+OS remain unchanged during replay, and the composition reverses exactly.
+No additional unknown MMIO appears (six stock peripheral gaps remain).
+The 13 common title patterns are bound, but not every regression type has
+been replayed. This is permissive-MMIO evidence on one full ROM, not a
+physical installer qualification.
+
+```sh
+PYTHONPATH=python/src python python/tests/portable_legacy_stat_sheet_integration.py --emu98 /path/to/emu98-cli --staged /path/to/local-staged-stock.bin
+```

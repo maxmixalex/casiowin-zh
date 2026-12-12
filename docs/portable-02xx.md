@@ -601,3 +601,32 @@ and are not counted as completed translations. No reset is executed.
 ```sh
 PYTHONPATH=python/src python python/tests/portable_legacy_misc_integration.py --emu98 /path/to/emu98-cli --staged /path/to/initialized-0203.bin --modern-203
 ```
+
+
+## 02.03 matrix, reset, errors and E-CON2 parity (2026-12-12)
+
+Twelve observed native call sites extend the 02.03 portable context: ten
+shared aliases and two local EA-200 heading rows with the same translations
+as the reviewed legacy rows. The new bindings add 58 alias rules and two
+ordinary rows on the initialized 2013.0322.1115 sample (81 compatibility,
+1,516 shared context rules). The second RESET page preserves its original
+banner and soft-key layout. Single/all matrix deletion titles, E-CON2 main
+and sampling headings, and the common error renderer use existing terminology.
+The error aliases recognize only exact catalog patterns at the matched native
+callers; only math, syntax and condition errors have new native replay evidence.
+
+The 02.03 miscellaneous replay expands to 52 pages (208 frames), covering
+both RESET pages and cancellation, native 2x2 matrix creation, editing,
+reopening, cancellation and deletion, CONICS results, DYNA, E-CON2 setup
+and time units. The empty eACT list is verified; activity editing remains
+outstanding on this fixture. All 64,888 nontranslation pixel checks, English
+fallback, per-route storage identity, protected Bootcode/OS and exact inverse
+pass. No additional unknown MMIO occurs; no physical reset or acquisition
+is executed. This is permissive-MMIO evidence, not strict hardware approval.
+
+All 14 recovered firmware samples build and reverse exactly. G1L/G1N and
+all eight SH3 plus both legacy 02.02 output images remain identical to the
+prior qualification record. The 02.04, 02.05 reference and 02.07 samples
+also match some new local instruction anchors; their new images have static
+build/inverse evidence only. The complete owned 02.05 fixed-package fixture
+was not recovered for this run. No physical admission changes.

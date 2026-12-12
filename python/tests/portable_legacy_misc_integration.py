@@ -224,23 +224,90 @@ def sampling_pixels(stock: bytes, zh: bytes, name: str) -> int:
     return 0
 
 
-# 02.03 opens the matrix manager directly with F3. These are deliberately
-# scoped goldens: page-two reset labels and matrix dialog titles remain English.
+# 02.03 opens the matrix manager directly with F3. Its clean initialized
+# archive has no activity files, unlike the 02.02 owned fixture.
+MODERN_MATRIX = ("1", "F3")
+MODERN_CREATE = (*MODERN_MATRIX, "F3", "2", "EXE", "2", "EXE", "EXE")
+MODERN_VALUE = (*MODERN_CREATE, "EXE", "5", "EXE")
+MODERN_LIST = (*MODERN_VALUE, "EXIT")
 MODERN_ROUTES = {
-    "system-reset": ("G", "F5"),
-    "system-reset-next": ("G", "F5", "F6"),
-    "modern-matrix-list": ("1", "F3"),
-    "modern-matrix-delete": ("1", "F3", "F1"),
-    "modern-matrix-delete-all": ("1", "F3", "F2"),
-    "modern-matrix-dim": ("1", "F3", "F3"),
+    "system-reset": ROUTES["system-reset"],
+    "system-reset-next": ROUTES["system-reset-next"],
+    "system-reset-cancel": ("G", "F5", "F6", "F1", "F6"),
+    "modern-matrix-list": MODERN_MATRIX,
+    "modern-matrix-delete": (*MODERN_MATRIX, "F1"),
+    "modern-matrix-delete-all": (*MODERN_MATRIX, "F2"),
+    "modern-matrix-dim": (*MODERN_MATRIX, "F3"),
+    "modern-matrix-create": MODERN_CREATE,
+    "modern-matrix-value": MODERN_VALUE,
+    "modern-matrix-defined": MODERN_LIST,
+    "modern-matrix-reopen": (*MODERN_LIST, "EXE"),
+    "modern-matrix-delete-defined": (*MODERN_LIST, "F1"),
+    "modern-matrix-delete-all-defined": (*MODERN_LIST, "F2"),
+    "modern-matrix-cancel": (*MODERN_LIST, "F1", "F6", "EXE"),
+    "modern-matrix-deleted": (*MODERN_LIST, "F1", "F1"),
+    **{
+        name: route
+        for name, route in ROUTES.items()
+        if name.startswith(("econ-", "conic-", "dynamic-"))
+        or name
+        in ("eact-list", "system-contrast", "system-power", "run-math", "run-syntax", "run-setup")
+    },
 }
+# Reviewed LCD frames for the initialized 2013.0322.1115 archive.
 MODERN_GOLDENS = {
-    "system-reset": GOLDENS["system-reset"],
-    "system-reset-next": "dd8c25b92f3f5fccf52be1f5f05de9500b4a3d56d79d8d912922682b5309c195",
+    "conic-focus": "b4890476c418f2416ff9db0cfb399adcfb303a95ea15f8aa5400b6b8c84e7723",
+    "conic-radius": "55fa0eac0635208fa31b0951f3d8ebd959d22a53b36518f933a36e610eec881d",
+    "conic-vertex": "2b4a8e57b3f41bed9416e3493330ec7658f6bc6f2dbe1965107edd128757cc79",
+    "dynamic-error": "838725d2a8f9aa665af68fa0c3d1c8cf0bf5f0edf9b763fe701fd61f066abea0",
+    "dynamic-list": "515f48e76c8fbfed68d9ea6e03a14db6dfb3b1339e9a6fb463772c3b6c97c240",
+    "dynamic-parametric": "ac8d5fbf5d020900f087b0850c88b5ea5a017c9ae36bad383788128d62774bcd",
+    "dynamic-setup": "8d1c239399dd395875f18771082f01f4fd5d8788966bf8abfa9c021a80808650",
+    "eact-list": "73cc90096b36ae89d66c7dad0a1ed4e7ca285c4aedb33b954b6e4a41cd2c26fe",
+    "econ-advanced": "150f2ed8bcec4df641ef1e440d7c1b6386283fe81e82e50646f2254e06a55bc3",
+    "econ-assign-custom": "ef01fd27898a4c6199948761d0861e75038d88545142498acd5cac1eb9050038",
+    "econ-channel": "feeb7c32f563c189242fe2ec825ba238489976b51e4c68b721329870027a7cd5",
+    "econ-channel-casio": "cd2958f1d435d269cb1976beb97a10ff77d1c92055c679668f9c338a6a0fc520",
+    "econ-channel-vernier": "15ee75362a319ccaa464e439272ac4df2fa9e60fcc34d10894981a00f3dd1af1",
+    "econ-converter-empty-name": "637bd82b808cd4308e5165b707b844d4b203c949f63d8418b456d278413a2a17",
+    "econ-graph-setup": "2b4949c26bbc9e8a6895f5297d8a952f193a22dc356fe501483dfcb67fa3b62e",
+    "econ-initialize-confirm": "e34e60e21e090ef43bad201eb33899dd9809bce6656ec80c79b2f3dc82a3a426",
+    "econ-main": "7d627d77e665995b8a904791adfc0e3b246db47e8c21ba5a729c2c37a9fe39e3",
+    "econ-preview": "4ed61816e59884130f29fb4d1c2ce747f35d69ea4aecbd29518cd934e5982115",
+    "econ-probes-empty": "a1be3a629258ce82165537472ca6f7ae4501a73988a77c49e6b5cd07c8807665",
+    "econ-sample-extended": "d776781a0f56d62462a30bf1e3d36b4b49b9a5ab46a28d4aa137ea0e2cea2a03",
+    "econ-sample-extended-selected": "387cf5dadef5a0041b9f0bc03ae0132ed1155c3506d5c891f0e3591856e2ce98",
+    "econ-sample-fast": "42ffb40eb182061eec5ca41cec6cba9f59092daa1ef53860089c759abbc1bbcb",
+    "econ-sample-fast-selected": "79585059f666e3b684fb3742904cd0663bbc78f50b2d813585789aed21fcc5ea",
+    "econ-sample-interval-selected": "f3b567c1799f207f141f634e3d3102ae2e3a9202cf6a003b42fb4dbf288c185d",
+    "econ-sample-normal": "933aae3721509e5804cdfb7063d0a32fb3bbceabdc3573352613a9055312eec8",
+    "econ-sample-number-selected": "270f7cd03a0e56a53d8ce5a368f1bd475a65dde1ed38c5bf5f29e112a9db2faa",
+    "econ-sample-warmup-selected": "e031e8251893e6d95fa5216132efec58151a98c38b42935c7aa31c049b645041",
+    "econ-setup-name": "59241d006ac0c83da78c933b6b37814fc5262f75d364cbbef53e634cfa15e566",
+    "econ-timer-selected": "37f78e738176f776833bc0792a5f68191f96e89c3f15bd96cf2e7c8cdd83faf6",
+    "econ-trigger-countdown": "c4edbfdb44caa8b7df5b44e1df90596826cc3d436cf0e9cc8f5dcc3587df8743",
+    "econ-trigger-exe": "c68dc2468bcf862ddd6a40cb5912f786c7bbca9738ae51533f56606f46a069fa",
+    "econ-wizard-duration": "f768bf04ca20199163218b0b14523bed5ca133f7992df16b0e43426ad87355bf",
+    "modern-matrix-cancel": "7479a10ff926f376dfc519e660605b94408fb125e6dbc9b61390a579c07fba06",
+    "modern-matrix-create": "9fe3d85d64fed5a92e62f5510bfc17ea37aab7c422befd9b0e21135c7e89ab8b",
+    "modern-matrix-defined": "76d7491b8270f30c24768f906830d4a357ae2e69f90fadfbb211c8dd20030d07",
+    "modern-matrix-delete": "19f01ce8cb0b78e035c7eff0760d54d57b218898af9f051ae54fe5e4e10e34a8",
+    "modern-matrix-delete-all": "b85e65b3334a6207bb80392421991c1484dc570b51cd651c0dc5b3f316d96d40",
+    "modern-matrix-delete-all-defined": "2a9312c00d106eb1aa901181b1237c6172d6fa97ca8bd4ac37778bb18c44ebc9",
+    "modern-matrix-delete-defined": "8430494656b012ae18c8d8ed91721184cef6adedb041c6e5aa5b9d89ce19f882",
+    "modern-matrix-deleted": "f0a6dc84a16906249ec96c5ec621280bb35a4363676717674689cd2ee22433a6",
+    "modern-matrix-dim": "d8cf1614010538797008724be3ae95c31f8f5305774abd7aa7139adb7e2c6c06",
     "modern-matrix-list": "f0a6dc84a16906249ec96c5ec621280bb35a4363676717674689cd2ee22433a6",
-    "modern-matrix-delete": "c9cd942a9dcde161423536b5f4cd20f8c059980afb8251079332826c5010898c",
-    "modern-matrix-delete-all": "9f4e9f459188568767eaf1f873c7f14cf7532a20718f5adeea725dff7ac92210",
-    "modern-matrix-dim": GOLDENS["run-matrix-dim"],
+    "modern-matrix-reopen": "7479a10ff926f376dfc519e660605b94408fb125e6dbc9b61390a579c07fba06",
+    "modern-matrix-value": "cced43caadc62a43ba0c4a7d5ddf05673c679ed5949e163e0b4ddf67822b3234",
+    "run-math": "4b6b990a277de5265383b62ca1a799e3a2f86d2292901fb2d61f3de2c31d54df",
+    "run-setup": "64fe54d1431124c1319090dc72f9759722a386950a13b29baeaed36f48fc0388",
+    "run-syntax": "0fb1cc140cee9aba20ae53002407baf05ac462423054c1e8249f166044b2c20f",
+    "system-contrast": "82a4411d53e2e8ed9ddaf74f38272b161d10f665b07fe302936b294f36178294",
+    "system-power": "06cb13169c28a2d40c8d9636e97306576c5a1afba235dff0c6025eba6987fda3",
+    "system-reset": "c4ebde8c94fe6704ff4a2a0fe4a93ab825f4ddbbaa190dee0e72afae41f70e41",
+    "system-reset-cancel": "bc56c11d6dd3fad9bf237121ded2aaf78fee9c1865d8aa1ef1b0dcf6126576ca",
+    "system-reset-next": "bc56c11d6dd3fad9bf237121ded2aaf78fee9c1865d8aa1ef1b0dcf6126576ca",
 }
 
 
@@ -386,10 +453,14 @@ def verify(emu: Path, staged: Path, work: Path, *, modern_203: bool = False) -> 
             "run-matrix-value",
             "run-matrix-reopen",
             "run-matrix-cancel",
+            "modern-matrix-create",
+            "modern-matrix-value",
+            "modern-matrix-reopen",
+            "modern-matrix-cancel",
         ):
             require(stock[:896] == zh[:896], f"Matrix editor data changed: {name}")
             checked += 7168
-        if name in ("run-matrix-dim", "run-matrix-dim-n"):
+        if name in ("run-matrix-dim", "run-matrix-dim-n", "modern-matrix-dim"):
             require(
                 pixels(stock, 12, 24, 104, 16) == pixels(zh, 12, 24, 104, 16),
                 f"Matrix dimensions changed: {name}",

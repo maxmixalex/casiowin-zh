@@ -48,8 +48,8 @@ class ContextSiteTests(unittest.TestCase):
 
     def test_packaged_anchors(self) -> None:
         anchors = load_anchors()
-        self.assertEqual(len(anchors), 372)
-        self.assertEqual(len({a.caller for a in anchors}), 372)
+        self.assertEqual(len(anchors), 374)
+        self.assertEqual(len({a.caller for a in anchors}), 374)
 
     def test_legacy_catalog(self) -> None:
         rules = load_context(LOCALE / "context-legacy.tsv")
@@ -65,7 +65,7 @@ class ContextSiteTests(unittest.TestCase):
         source = load_context()
         extra = load_context(LOCALE / "context-portable.tsv")
         anchors = {a.caller for a in load_anchors()}
-        self.assertEqual(len(extra), 13)
+        self.assertEqual(len(extra), 15)
         self.assertTrue({r.caller for r in extra} <= anchors)
         math = [r for r in extra if r.caller in (0x8016C5D8, 0x8016C5E4)]
         self.assertEqual({r.translation for r in math}, {"最小", "最大", "步长"})
@@ -89,7 +89,7 @@ class ContextSiteTests(unittest.TestCase):
     def test_shared_alias_catalog(self) -> None:
         aliases = load_shared_aliases()
         source = load_context() + load_context(LOCALE / "context-portable.tsv")
-        self.assertEqual(len(aliases), 139)
+        self.assertEqual(len(aliases), 149)
         self.assertEqual(sum(a.allow_date for a in aliases), 2)
         self.assertEqual(sum(a.ordinary_only for a in aliases), 0)
         self.assertEqual(sum(a.allow_econ for a in aliases), 2)

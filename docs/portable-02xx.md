@@ -666,3 +666,24 @@ python tools/render_lcd_evidence.py --stock out/stock --localized out/zh \
 
 LCD evidence must use positive integer scaling and nearest-neighbor
 sampling; fractional resize or display interpolation distorts pixel fonts.
+
+## Late SH4A native survey and complete recovered corpus (2026-12-12)
+
+Seven distinct 02.09 and two distinct 02.11 updater OS images were restored
+from the locally obtained official packages. Eight independently traced
+ordinary STAT call sites (four native code layouts) reuse existing rules
+for Mark Type and StatGraph1–3; every target gains four compatibility rules.
+All 30 established matrix entries plus three pending-admission SH3 samples
+build and reverse exactly. The nine target OS compositions change; the
+other 24 compositions and all 33 G1L/G1N resources are byte-identical to
+4194f46. No physical admission change.
+
+All nine late SH4A samples passed the scoped 60-page survey in four
+language states (2,160 frames, 388,800 nontranslation pixel checks),
+with seven STAT goldens per sample and byte-identical matrix storage.
+Three French-default samples require `--initial-message-index 3` to select
+English via native LANG before the survey. On those samples only the
+reviewed RUN-MAT blinking cursor at x=0, y=0–6 is normalized; both exact
+observed phases are checked. Native USB import and original self-check
+exit use disposable local ROMs. Peripheral model gaps remain; this is
+permissive-MMIO evidence, not full application or physical qualification.

@@ -203,3 +203,20 @@ sample; do not count this as a fourth independent OS window. The archive
 is not a complete regional catalogue, and the labels do not prove the
 original device generation or factory provenance. No whole-machine boot,
 resource import or physical writer qualification is claimed by these tests.
+
+## Recovered updater corpus (2026-12-12)
+
+Use the local-only InstallShield/MSI reader on the EXE extracted from each
+owned official updater ZIP; do not run the updater. It decodes the embedded
+MSI, reads PE RCDATA streams and checks the original OS checksum using the
+existing payload decoder. No proprietary payloads are included in this repo.
+
+    python tools/extract_casiowin_updater.py local-updater.exe private-output
+
+The PC 02.04, RU 02.09 and PC 02.11 packages yield 8, 9 and 9 validated
+payloads respectively (19 distinct OS windows). Together with the existing
+archive/owned samples, all 30 established matrix entries and three pending
+SH3 candidates now have fresh build and inverse evidence. Those three
+candidates remain outside the admitted matrix; checksum validity alone does
+not establish device capabilities. All nine 02.09/02.11 entries also passed
+the scoped native survey described in `portable-02xx.md`.

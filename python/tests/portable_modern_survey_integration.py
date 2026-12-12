@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Cross-version native UI survey on initialized, USB-staged 02.04/05/07 ROM copies.
+"""Cross-version native UI survey on initialized, USB-staged 02.04–02.11 ROM copies.
 
 This covers application entry and selected workflows, not complete application
 coverage, strict MMIO qualification or physical installation.
@@ -106,7 +106,22 @@ MENU_GOLDENS = {
 }
 
 
-def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
+def normalize_run_cursor(frame: bytes) -> bytes:
+    """Normalize only the two observed RUN-MAT empty-expression cursor phases."""
+    column = [frame[16 * row] for row in range(8)]
+    require(
+        column in ([252, 196, 196, 196, 196, 196, 252, 0], [124, 68, 68, 68, 68, 68, 124, 0]),
+        "Unexpected RUN-MAT cursor bitmap",
+    )
+    result = bytearray(frame)
+    for row in range(7):
+        result[16 * row] &= 0x7F
+    return bytes(result)
+
+
+def verify(
+    emu: Path, staged: Path, work: Path, initial_message_index: int = 0
+) -> dict[str, object]:
     original = staged.read_bytes()
     experiment = build_mini_experiment(original)
     result = experiment.render
@@ -125,6 +140,13 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
     localized.write_bytes(result.image)
     # EXIT also leaves the stock Graph 75 reference's factory self-check.
     initial = ["usb-enable", "wait 25000000", *keys("EXIT", "MENU", "G", "MENU")]
+    # Regional builds may start in French or another built-in language.
+    # Normalize to English using the original selector, not RAM edits.
+    require(0 <= initial_message_index <= 4, "Unknown initial message language index")
+    if initial_message_index:
+        initial.extend(
+            keys("G", "F3", *("UP",) * initial_message_index, "F1", "EXIT", "EXIT", "MENU")
+        )
     choose = keys(
         "MENU",
         "G",
@@ -197,7 +219,15 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
         stock, en, zh, back = (
             (work / tag / f"{name}.raw").read_bytes() for tag in ("stock", "en", "zh", "back")
         )
-        require(stock == en == back, f"English fallback differs: {name}")
+        if name == "app-run" and initial_message_index:
+            require(
+                normalize_run_cursor(stock)
+                == normalize_run_cursor(en)
+                == normalize_run_cursor(back),
+                f"English fallback differs: {name}",
+            )
+        else:
+            require(stock == en == back, f"English fallback differs: {name}")
         if name in MENU_GOLDENS:
             require(
                 sha256(zh) == MENU_GOLDENS[name].get(sha256(stock)), f"Main menu differs: {name}"
@@ -256,11 +286,24 @@ def main() -> None:
     parser.add_argument("--emu98", type=Path, required=True)
     parser.add_argument("--staged", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--initial-message-index",
+        type=int,
+        choices=range(5),
+        default=0,
+        help="Observed stock language index (English=0, French=3)",
+    )
     args = parser.parse_args()
     args.out.mkdir()
     print(
         json.dumps(
-            verify(args.emu98.resolve(), args.staged.resolve(), args.out.resolve()), indent=2
+            verify(
+                args.emu98.resolve(),
+                args.staged.resolve(),
+                args.out.resolve(),
+                args.initial_message_index,
+            ),
+            indent=2,
         )
     )
 

@@ -36,7 +36,13 @@ def command(
     return result.stdout.strip()
 
 
-def verify(installer: Path, rom: Path, deep: bool = False) -> dict[str, object]:
+def verify(
+    installer: Path,
+    rom: Path,
+    deep: bool = False,
+    nor: Path | None = None,
+    nor_deep: bool = False,
+) -> dict[str, object]:
     original = rom.read_bytes()
     stock = original.ljust(ROM_SIZE, b"\xff")
     if len(stock) != ROM_SIZE or len(original) < OS_END:
@@ -46,6 +52,7 @@ def verify(installer: Path, rom: Path, deep: bool = False) -> dict[str, object]:
     if not profile["simulation_only"]:
         raise RuntimeError("Unexpected device admission")
     localized = files["simulation.bin"]
+    nor_result: object = None
     with TemporaryDirectory(prefix="csw-portable-") as folder:
         work = Path(folder)
         package = work / "package"
@@ -54,6 +61,15 @@ def verify(installer: Path, rom: Path, deep: bool = False) -> dict[str, object]:
             (package / name).write_bytes(files[name])
         input_file = work / "stock.bin"
         input_file.write_bytes(stock)
+        if nor is not None:
+            (package / "simulation.bin").write_bytes(localized)
+            args = [str(nor), str(input_file), str(package)]
+            if nor_deep:
+                args.append("--deep")
+            result = subprocess.run(args, capture_output=True, text=True, timeout=180, check=False)
+            if result.returncode:
+                raise RuntimeError(f"TimedNor: {result.stderr.strip()}")
+            nor_result = json.loads(result.stdout)
         if "stock," not in command(installer, "portable-check", input_file, package):
             raise RuntimeError("Stock state not recognized")
         command(installer, "portable-apply", input_file, package, work / "installed")
@@ -131,6 +147,7 @@ def verify(installer: Path, rom: Path, deep: bool = False) -> dict[str, object]:
         "recover_localized": True,
         "preserve_boot_storage": True,
         "rejected": negative,
+        **({"timed_nor": nor_result} if nor_result is not None else {}),
     }
 
 
@@ -140,12 +157,25 @@ def main() -> None:
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--deep", action="store_true")
+    parser.add_argument(
+        "--nor", type=Path, help="Optional host-only Emu98 TimedNor test executable"
+    )
+    parser.add_argument(
+        "--nor-deep",
+        action="store_true",
+        help="Cut at erase and first/middle/last program of each sector",
+    )
     parser.add_argument("roms", nargs="+", type=Path)
     args = parser.parse_args()
+    if args.nor_deep and args.nor is None:
+        parser.error("--nor-deep requires --nor")
+    nor = args.nor.resolve() if args.nor is not None else None
     results: list[dict[str, object]] = []
     with ProcessPoolExecutor(max_workers=args.jobs) as pool:
         futures = {
-            pool.submit(verify, args.installer.resolve(), rom.resolve(), args.deep): rom
+            pool.submit(
+                verify, args.installer.resolve(), rom.resolve(), args.deep, nor, args.nor_deep
+            ): rom
             for rom in args.roms
         }
         for future in as_completed(futures):

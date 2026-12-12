@@ -14,7 +14,7 @@
 <main>
 <header><h1>CASIOWIN zh-CN<span>汉化覆盖矩阵 · fx-9860G / 02.xx</span></h1><div class="meta"><a href="https://github.com/maxmixalex/casiowin-zh">GitHub ↗</a><span id="summary">加载中…</span></div></header>
 <div class="toolbar">
-<div class="legend"><span><b class="yes">✓</b>专项整机</span><span><b class="yes">○</b>离线通过</span><span><b class="part">◐</b>局部验证</span><span><b class="no">—</b>待验收</span><span><b class="missing">?</b>缺样本</span></div>
+<div class="legend"><span><b class="yes">✓</b>专项整机</span><span><b class="yes">○</b>离线 / 仿真</span><span><b class="part">◐</b>局部验证</span><span><b class="no">—</b>待验收</span><span><b class="missing">?</b>缺样本</span></div>
 <div class="controls"><select id="arch" aria-label="架构"><option value="all">全部架构</option><option>SH3</option><option>SH4A</option></select><select id="view" aria-label="矩阵视图"><option value="version">按版本</option><option value="build">按固件</option></select></div>
 </div>
 <div class="matrix" role="region" aria-label="汉化覆盖矩阵" tabindex="0"><table id="matrix"><caption class="error">加载覆盖记录…</caption></table></div>
@@ -58,16 +58,16 @@
   ],
   "missing": [{"arch": "SH3", "version": "02.06"}],
   "pending": [{"version": "02.04", "stamp": "2014.0121.1718", "id": "a5119fe0e554", "name": "3073"}, {"version": "02.08", "stamp": "2015.1201.1207", "id": "d3a697ae4019", "name": "3071"}, {"version": "02.08", "stamp": "2015.1201.1215", "id": "6cec3a098dc7", "name": "3073"}],
+  "nor": ["030998bde10b", "08e81eb21a18", "0b94151dd7b5", "152b5422e122", "21e8993c44da", "241bde139b19", "33e79493b696", "3643db302ada", "36455f06a633", "3966014a22fa", "43248c43f963", "45d83718d835", "50bdda9b864e", "62aab32111ef", "6aadf8bc18bb", "70f3667f451b", "7922ce58b188", "844538347c91", "8e037b2803b9", "8ec1f5766463", "8f42899d8752", "918360b026a1", "985acbba2cce", "a2d016144792", "abbde966111d", "ad2856f0bc9b", "bdcb1bc8cae8", "d1497561dfeb", "e61c311119c4", "fe0585e11d1c"],
   "offline": ["030998bde10b", "08e81eb21a18", "0b94151dd7b5", "152b5422e122", "21e8993c44da", "241bde139b19", "33e79493b696", "3643db302ada", "36455f06a633", "3966014a22fa", "43248c43f963", "45d83718d835", "50bdda9b864e", "62aab32111ef", "6aadf8bc18bb", "70f3667f451b", "7922ce58b188", "844538347c91", "8e037b2803b9", "8ec1f5766463", "8f42899d8752", "918360b026a1", "985acbba2cce", "a2d016144792", "abbde966111d", "ad2856f0bc9b", "bdcb1bc8cae8", "d1497561dfeb", "e61c311119c4", "fe0585e11d1c"]
-}
-</script>
+}</script>
 <script>
 'use strict';
-const features=[['基础资源',[['build','组合构建 / 逆向'],['offline','离线安装 / 恢复'],['device','实机安装准入'],['menu','主菜单'],['messages','消息语言','G1L'],['softkeys','软键菜单','G1N'],['setup','公共设置与异常','SET UP'],['help','采集帮助','Mini / Help']]],['原厂应用',[['run','计算','RUN-MAT'],['stat','统计','STAT'],['eact','活动','eACT'],['sheet','电子表格','SSHT'],['graph','绘图','GRAPH'],['dyna','动态绘图','DYNA'],['table','数表','TABLE'],['recur','递推','RECUR'],['conics','圆锥曲线','CONICS'],['equa','方程','EQUA'],['prgm','程序','PRGM'],['tvm','金融','TVM'],['econ','数据采集','E-CON'],['link','通信','LINK'],['memory','存储','MEMORY'],['system','系统','SYSTEM']]]];
+const features=[['基础资源',[['build','组合构建 / 逆向'],['offline','离线安装 / 恢复'],['nor','NOR 仿真 / 恢复'],['device','实机安装准入'],['menu','主菜单'],['messages','消息语言','G1L'],['softkeys','软键菜单','G1N'],['setup','公共设置与异常','SET UP'],['help','采集帮助','Mini / Help']]],['原厂应用',[['run','计算','RUN-MAT'],['stat','统计','STAT'],['eact','活动','eACT'],['sheet','电子表格','SSHT'],['graph','绘图','GRAPH'],['dyna','动态绘图','DYNA'],['table','数表','TABLE'],['recur','递推','RECUR'],['conics','圆锥曲线','CONICS'],['equa','方程','EQUA'],['prgm','程序','PRGM'],['tvm','金融','TVM'],['econ','数据采集','E-CON'],['link','通信','LINK'],['memory','存储','MEMORY'],['system','系统','SYSTEM']]]];
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
 const matrix=document.querySelector('#matrix'),arch=document.querySelector('#arch'),view=document.querySelector('#view');
 let data;
-function state(b,k){return k==='build'||(k==='offline'&&data.offline?.includes(b.id))||b.full.includes(k)?'yes':b.partial.includes(k)?'part':'no'}
+function state(b,k){return k==='build'||(k==='offline'&&data.offline?.includes(b.id))||(k==='nor'&&data.nor?.includes(b.id))||b.full.includes(k)?'yes':b.partial.includes(k)?'part':'no'}
 const statusText={yes:'专项整机通过',part:'局部、函数级或软键验证',no:'尚无专项证据',missing:'缺少固件样本'};
 function render(){
  const groups=[];
@@ -84,9 +84,9 @@ function render(){
   for(const [key,label,abbr] of rows){const tr=body.insertRow(),th=el('th',label,'rowhead');th.scope='row';if(abbr)th.append(el('small',abbr));tr.append(th);
    for(const {cols} of groups)for(const [i,c] of cols.entries()){const cell=tr.insertCell();if(i===cols.length-1)cell.classList.add('group-end');if(!c.bs.length){cell.append(el('span','?','missing val'));cell.title=statusText.missing;continue}
     const counts={yes:0,part:0,no:0};for(const b of c.bs)counts[state(b,key)]++;
-    cell.title=c.bs.map(b=>`${b.name} ${b.stamp} · ${key==='build'?'离线构建及精确逆向通过':key==='offline'&&state(b,key)==='yes'?'离线安装、卸载及双向恢复通过':statusText[state(b,key)]}${b.evidence?.[key]?' · '+b.evidence[key]:''}`).join('\n');
+    cell.title=c.bs.map(b=>`${b.name} ${b.stamp} · ${key==='build'?'离线构建及精确逆向通过':key==='offline'&&state(b,key)==='yes'?'离线安装、卸载及双向恢复通过':key==='nor'&&state(b,key)==='yes'?'主机 NOR 模型擦除、编程及中断双向恢复通过':statusText[state(b,key)]}${b.evidence?.[key]?' · '+b.evidence[key]:''}`).join('\n');
     if(!counts.yes&&!counts.part){cell.append(el('span','—','no val'));continue}
-    for(const [s,symbol] of [['yes',['build','offline'].includes(key)?'○':'✓'],['part','◐']])if(counts[s]){const v=el('span',symbol,`val ${s}`);if(view.value==='version')v.append(el('span',`${counts[s]}/${c.bs.length}`));cell.append(v)}
+    for(const [s,symbol] of [['yes',['build','offline','nor'].includes(key)?'○':'✓'],['part','◐']])if(counts[s]){const v=el('span',symbol,`val ${s}`);if(view.value==='version')v.append(el('span',`${counts[s]}/${c.bs.length}`));cell.append(v)}
    }
   }
  }

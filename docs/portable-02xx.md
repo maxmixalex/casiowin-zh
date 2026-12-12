@@ -719,3 +719,56 @@ PYTHONPATH=python/src python python/tests/portable_transaction_integration.py \
 Physical NOR programming, runtime RAM layout, contiguous source mapping and
 power-loss recovery on hardware remain unqualified. The existing physical
 admission profiles and on-device write guards are unchanged.
+
+
+## Dynamic storage mapping and timed NOR recovery (2026-12-12)
+
+The portable transaction now retains both validated sector orders and
+prepares a read-only mapped plan: unique even-aligned contiguous archive,
+complete live digest and map recheck, per-sector destination pages, changed
+bytes and erase requirements. Reopening and rechecking the archive rejects
+mutation after parsing; a missing, fragmented, damaged, ambiguous or
+misaligned raw source is rejected before any write. The plan is computed
+again immediately before execution, including source state and resources.
+Normal install/undo require the intact opposite endpoint; explicit recovery
+permits damaged affected sectors, but still verifies both projected OS
+endpoints and never admits unrelated damage.
+
+`emu98-portable-tests` executes this plan against the existing host-side
+Emu98 TimedNor x16 / 64 KiB model. It issues erase/program commands and
+checks completion, readback and full-image equality rather than copying an
+offline result over damaged sectors. Each cut starts a fresh NOR instance,
+reopens the original local transaction, and actually programs either endpoint
+through the model. The 33 recovered unique OS samples pass install, uninstall,
+and six cut cases each (198 cases, 396 recovery runs). Deeper tests cover
+Slim SH3, Roadstar 02.05, and two SH4A 02.04/02.11 samples at erase and
+first/middle/last program points of every affected sector (513 further cases,
+1,026 recovery runs). The latter two samples stage their recovery archive
+using original guest USB and locate the actual contiguous file after cold
+restart. Other samples stage the archive in an erased span of a disposable
+host vector; this is not a native filesystem allocator. A synthetic six-sector
+fixture adds 57 cases independently of private ROMs. All completed endpoints
+are byte-identical, including Bootcode, user storage and the recovery archive.
+
+```sh
+cmake -S . -B build-nor -DCMAKE_BUILD_TYPE=Release \
+  -DCSW_EMU98_INCLUDE=/path/to/emu98/include \
+  -DCSW_EMU98_CORE=/path/to/libemu98_core.a
+cmake --build build-nor
+ctest --test-dir build-nor -R emu98-portable-synthetic --output-on-failure
+PYTHONPATH=python/src python python/tests/portable_transaction_integration.py \
+  --installer build-nor/casiowin-installer --nor build-nor/emu98-portable-tests \
+  --out local/nor.json /path/to/local/roms/*.bin
+# Use --nor-deep for selected ROMs; the native USB case requires a previously
+# initialized stock SH4A ROM with both matching language files staged.
+PYTHONPATH=python/src:python/tests python python/tests/portable_nor_storage_integration.py \
+  --emu98 /path/to/emu98-cli --nor build-nor/emu98-portable-tests \
+  --staged /path/to/initialized-stock.bin
+```
+
+No guest RAM worker or physical write guard has changed. The model does not
+establish physical NOR identity, hardware timing, native recovery entry after
+OS damage, storage allocation under arbitrary fragmentation, or on-device RAM
+and execution safety. No physical device admission is expanded. The coverage
+matrix records NOR model verification separately from offline image validation
+and physical admission.

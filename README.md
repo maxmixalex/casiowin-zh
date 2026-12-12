@@ -115,6 +115,8 @@ record, not a signature or device admission certificate. Keep the original
 full ROM separately; never send the generated images or archive to hardware.
 The device Add-in still uses its existing fixed admission policy.
 
+The dynamic storage mapping and timed NOR recovery tests now cover the recovered corpus in Emu98’s host model. See the [qualification notes](docs/portable-02xx.md#dynamic-storage-mapping-and-timed-nor-recovery-2026-12-12). This does not enable guest-resident or physical programming.
+
 ## Offline recovery
 
 Before experiments on a virtual flash, create a locally verified recovery archive:

@@ -10,6 +10,7 @@ struct SectorSource {
     std::array<std::uint32_t, pages_per_sector> pages{};
     std::uint32_t changed{};
     bool erase{};
+    bool operator==(const SectorSource&) const = default;
 };
 
 // Ephemeral plan. No file handles or pointers are retained; storage offsets

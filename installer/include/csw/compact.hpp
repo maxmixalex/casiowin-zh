@@ -48,4 +48,8 @@ class CompactRecovery {
 // ambiguous placement fails closed. Full byte comparison, not a marker match,
 // establishes equivalence. This is a read-only mapping rehearsal.
 [[nodiscard]] Error locate_compact(Reader raw_flash, Reader packed, std::uint32_t& offset);
+// Dynamic variant for a verified local descriptor. The logical page count is
+// supplied by its bounded map, not by the compiled device profile.
+[[nodiscard]] Error locate_compact(Reader raw_flash, Reader packed, std::uint32_t& offset,
+                                   std::span<std::uint16_t> indices);
 } // namespace csw

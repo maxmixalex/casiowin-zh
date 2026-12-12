@@ -74,6 +74,7 @@ Error Transaction::open(Reader plan, Reader packed) {
         forward |= am;
         reverse |= bm;
         order_[i] = a;
+        reverse_[i] = b;
     }
     if (forward != reverse) {
         return Error::packet;
@@ -85,6 +86,7 @@ Error Transaction::open(Reader plan, Reader packed) {
         return error;
     }
     packed_ = packed;
+    packed_digest_ = digest_at(bytes, 92);
     count_ = count;
     boundary_ = boundary;
     stock_ = stock;
@@ -120,6 +122,11 @@ bool Transaction::read_sector(Reader current, std::uint32_t offset, Mode target,
 
 Error Transaction::verify_projection(Reader current) const {
     if (count_ == 0 || current.size != profile::rom_size) {
+        return Error::packet;
+    }
+    // The caller-owned archive can change after open(). Do not trust a cached
+    // page map unless the entire borrowed source still has the accepted digest.
+    if (!exact(packed_, packed_.size, packed_digest_)) {
         return Error::packet;
     }
     Sha256 stock, localized;
@@ -204,5 +211,74 @@ Error Transaction::restore(Reader current, Mode target, std::span<std::uint8_t> 
     actual.update(output.subspan(profile::os_start, profile::os_size));
     return actual.finish() == (target == Mode::stock ? stock_ : localized_) ? Error::ok
                                                                             : Error::target;
+}
+Error Transaction::prepare_mapped(Reader current, Reader language, Reader menu, Mode target,
+                                  bool recovery, std::span<std::uint8_t> workspace,
+                                  MappedPlan& plan) const {
+    plan = {};
+    if (workspace.size() != page_size || (target != Mode::stock && target != Mode::localized)) {
+        return Error::packet;
+    }
+    MappedPlan candidate;
+    auto error = inspect(current, candidate.source);
+    if (error != Error::ok) {
+        return error;
+    }
+    if (!recovery && (candidate.source == Mode::unknown || candidate.source == target)) {
+        return Error::firmware;
+    }
+    if (target == Mode::localized && verify_resources(language, menu) != Error::ok) {
+        return Error::resource;
+    }
+    std::array<std::uint16_t, max_sectors * 2 * pages_per_sector> map{};
+    const auto used = std::span(map).first(count_ * 2 * pages_per_sector);
+    error = locate_compact(current, packed_, candidate.base, used);
+    if (error != Error::ok) {
+        return error;
+    }
+    // Recheck the exact live archive, including its map, after locating it.
+    // Only storage offsets are retained; no borrowed file handles or pointers.
+    Sha256 live_hash;
+    for (std::uint32_t pos = 0; pos < packed_.size; pos += page_size) {
+        if (!current.read(candidate.base + pos, workspace)) {
+            return Error::io;
+        }
+        live_hash.update(workspace);
+    }
+    if (live_hash.finish() != packed_digest_ ||
+        !std::equal(used.begin(), used.end(), indices_.begin())) {
+        return Error::source;
+    }
+    candidate.count = count_;
+    candidate.target = target;
+    candidate.length = packed_.size;
+    candidate.packed_digest = packed_digest_;
+    const auto& order = target == Mode::localized ? order_ : reverse_;
+    std::array<std::uint8_t, 256> before{};
+    for (std::uint32_t i = 0; i < count_; ++i) {
+        auto& sector = candidate.sectors[i];
+        sector.offset = order[i];
+        const auto found = std::find(order_.begin(), order_.begin() + count_, sector.offset);
+        const auto bank = 2 * static_cast<std::uint32_t>(found - order_.begin()) +
+                          (target == Mode::stock ? 0u : 1u);
+        for (std::uint32_t p = 0; p < pages_per_sector; ++p) {
+            sector.pages[p] =
+                candidate.base + compact_header_size + map[bank * pages_per_sector + p] * page_size;
+            if (!current.read(sector.pages[p], workspace)) {
+                return Error::io;
+            }
+            for (std::uint32_t pos = 0; pos < page_size; pos += before.size()) {
+                if (!current.read(sector.offset + p * page_size + pos, before)) {
+                    return Error::io;
+                }
+                for (std::size_t j = 0; j < before.size(); ++j) {
+                    sector.changed += static_cast<std::uint32_t>(before[j] != workspace[pos + j]);
+                    sector.erase |= needs_erase(before[j], workspace[pos + j]);
+                }
+            }
+        }
+    }
+    plan = candidate;
+    return Error::ok;
 }
 } // namespace csw::portable

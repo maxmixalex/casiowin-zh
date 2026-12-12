@@ -72,6 +72,8 @@ PYTHONPATH=python/src python -m casiowin_zh.portable_package /path/to/rom.bin --
 
 `portable-recover-stock` 和 `portable-recover-localized` 可用原先匹配的本地包恢复中断镜像，输出至新目录。验证包含完整双端 OS 摘要、原厂校验和、保护范围及安装汉化时的资源摘要；保留 Bootcode 和用户存储。`host-plan.bin` 仅为私有离线事务描述，不是签名或实机准入凭据。保留独立的原始 ROM 备份，不得将这些镜像或归档刷入实机。计算器端 Add-in 仍使用原有固定准入策略。
 
+动态存储映射和 NOR 擦写、中断恢复已在 Emu98 主机侧模型中完成跨固件验收，详见[验证记录](docs/portable-02xx.md#dynamic-storage-mapping-and-timed-nor-recovery-2026-12-12)。计算器端动态写入及实机准入仍未开放。
+
 ## 离线恢复
 
 开展虚拟 Flash 实验前，可创建本地恢复归档：

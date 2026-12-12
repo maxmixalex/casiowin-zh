@@ -194,9 +194,16 @@ Error compact_recovery(std::span<const std::uint8_t> canonical, std::span<std::u
 }
 
 Error locate_compact(Reader raw_flash, Reader packed, std::uint32_t& offset) {
+    std::array<std::uint16_t, logical_pages> indices{};
+    return locate_compact(raw_flash, packed, offset, indices);
+}
+
+Error locate_compact(Reader raw_flash, Reader packed, std::uint32_t& offset,
+                     std::span<std::uint16_t> indices) {
     offset = 0;
-    CompactRecovery decoded;
-    if (raw_flash.size != profile::rom_size || decoded.open(packed) != Error::ok ||
+    std::uint32_t unique{};
+    if (raw_flash.size != profile::rom_size ||
+        read_compact_map(packed, indices, unique) != Error::ok ||
         packed.size > profile::rom_size - profile::firmware_size) {
         return Error::packet;
     }

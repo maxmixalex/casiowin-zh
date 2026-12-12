@@ -101,7 +101,7 @@ jobs:
             -DCSW_EMU98_CORE="$PWD/build-emu98/libemu98_core.a" \
             -DCSW_TEST_RAM_WORKER="$PWD/build-fx/csw-ram-worker.bin"
           cmake --build build-guest --parallel 2
-          ctest --test-dir build-guest -R emu98-ram-synthetic --output-on-failure
+          ctest --test-dir build-guest -R 'emu98-(ram|portable)-synthetic' --output-on-failure
       - uses: actions/upload-artifact@v4
         with:
           name: virtual-nor-test-worker

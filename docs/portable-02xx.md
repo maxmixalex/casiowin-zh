@@ -406,3 +406,40 @@ physical installer qualification.
 ```sh
 PYTHONPATH=python/src python python/tests/portable_legacy_stat_sheet_integration.py --emu98 /path/to/emu98-cli --staged /path/to/local-staged-stock.bin
 ```
+
+## Legacy spreadsheet transfers, program and storage management (2026-12-12)
+
+Eighteen observed native callers bind 37 additional shared compatibility
+rules, covering spreadsheet formula and transfer fields, old spelling of
+sheet names/lists, storage-directory headers and search, program search and
+rename, complete delete confirmation, and LINK completion/termination
+messages. One portable Fill heading and one legacy formula input rule also
+bind, for 474 shared, 243 compatibility and 111 legacy rules (828 total) on
+the two legacy 02.02 samples. The portable catalog adds reviewed early
+spellings and exact field patterns, preserving colons and native data.
+The fixed production translation catalog, G1L and G1N are unchanged.
+
+On the initialized 2011.0801.1932 full ROM, native Emu98 replay covers 94
+pages in four language states, including actual formula fill, variable
+readback, list/list-file/matrix round trips, cell jump and deletion,
+program creation/run and cancelled deletion, storage folder creation and
+LINK receive/cancel. All 376 frames and 259,840 non-translation pixels pass.
+Five explicitly reviewed blinking cursor/alpha-indicator phases are
+normalized for English fallback comparison only. Numeric fields, original
+file names, program tokens and per-route storage remain unchanged between
+languages. Bootcode/OS identity during replay and exact inverse pass. No
+new unknown MMIO is observed; the six stock peripheral gaps remain.
+LINK transport between two physical devices is not qualified. Physical
+installer admission remains unchanged.
+
+```sh
+PYTHONPATH=python/src python python/tests/portable_legacy_transfer_integration.py --emu98 /path/to/emu98-cli --staged /path/to/local-staged-stock.bin
+```
+
+Fourteen recovered independent OS samples (eight SH3 and six SH4A)
+compile and reverse exactly. The six SH4A G1L/G1N pairs are identical to
+the preceding build; the modern portable context gains the same reviewed
+field rules where the native caller is already bound. A separate exploratory
+02.03 replay of the 94 pages confirms program/storage management display,
+but transfer titles and selected field rows still contain English; this
+is not a completed 02.03 transfer qualification.

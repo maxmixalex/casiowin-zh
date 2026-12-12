@@ -268,8 +268,8 @@ std::uint32_t session_roundtrip(Package& package, const Bytes& stock, const Byte
         csw::portable::Transaction scratch;
         std::array<std::uint8_t, page_size> workspace{};
         require(session.prepare(reader(live), reader(package.descriptor), reader(package.packed),
-                                reader(package.language), reader(package.menu),
-                                workspace, scratch) == csw::Error::ok &&
+                                reader(package.language), reader(package.menu), workspace,
+                                scratch) == csw::Error::ok &&
                     session.mapping().target == target,
                 "session preparation failed");
         const auto total = session.mapping().count * csw::pages_per_sector;

@@ -161,11 +161,7 @@ bool hash_firmware(Reader reader, Digest& digest) {
     return true;
 }
 
-Mode firmware_mode(Reader firmware) {
-    Digest digest{};
-    if (!hash_firmware(firmware, digest)) {
-        return Mode::unknown;
-    }
+Mode firmware_digest_mode(const Digest& digest) {
     if (matches(digest, profile::stock_firmware_sha256)) {
         return Mode::stock;
     }
@@ -173,6 +169,11 @@ Mode firmware_mode(Reader firmware) {
         return Mode::localized;
     }
     return Mode::unknown;
+}
+
+Mode firmware_mode(Reader firmware) {
+    Digest digest{};
+    return hash_firmware(firmware, digest) ? firmware_digest_mode(digest) : Mode::unknown;
 }
 
 Result preflight(Reader firmware, Reader language, Reader menu, Reader patch) {

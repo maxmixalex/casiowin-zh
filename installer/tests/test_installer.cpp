@@ -101,6 +101,27 @@ void device_identity() {
 }
 
 void firmware_gate() {
+    const auto decode = [](std::string_view hex) {
+        csw::Digest result{};
+        constexpr std::string_view digits = "0123456789abcdef";
+        require(hex.size() == result.size() * 2, "invalid profile digest length");
+        for (std::size_t i = 0; i < result.size(); ++i) {
+            const auto hi = digits.find(hex[2 * i]);
+            const auto lo = digits.find(hex[2 * i + 1]);
+            require(hi != digits.npos && lo != digits.npos, "invalid profile digest digit");
+            result[i] = static_cast<std::uint8_t>((hi << 4) | lo);
+        }
+        return result;
+    };
+    const auto stock = decode(csw::profile::stock_firmware_sha256);
+    const auto localized = decode(csw::profile::patched_firmware_sha256);
+    require(csw::firmware_digest_mode(stock) == csw::Mode::stock &&
+                csw::firmware_digest_mode(localized) == csw::Mode::localized,
+            "authenticated digest must retain exact fixed ABI classification");
+    auto wrong = stock;
+    wrong.back() ^= 1;
+    require(csw::firmware_digest_mode(wrong) == csw::Mode::unknown,
+            "wrong digest must never admit fixed settings ABI");
     Memory invalid{std::vector<std::uint8_t>(csw::profile::rom_size)};
     require(csw::firmware_mode(invalid.reader()) == csw::Mode::unknown, "wrong OS rejected");
     const auto result = csw::preflight(invalid.reader(), {}, {}, {});

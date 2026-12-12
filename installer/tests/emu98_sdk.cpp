@@ -668,17 +668,33 @@ void portable_product_transition(emu98::Machine& machine, const Symbols& syms,
     machine.key("F6");
     reach(machine, syms.home, "unarmed action did not return to HOME");
     machine.run(12'000'000);
-    machine.write(syms.arm, 4, token);
-    machine.key("F1");
-    for (const auto& sector : std::span(plan.sectors).first(plan.count)) {
-        machine.set_breakpoint(syms.bridge);
-        machine.run(preparation_budget);
-        require(machine.at_breakpoint(), "portable preflight RAM probe not reached");
-        execute_bridge(machine, syms, sector, false);
+    const auto preflight = [&] {
+        machine.write(syms.arm, 4, token);
+        machine.key("F1");
+        for (const auto& sector : std::span(plan.sectors).first(plan.count)) {
+            machine.set_breakpoint(syms.bridge);
+            machine.run(preparation_budget);
+            require(machine.at_breakpoint(), "portable preflight RAM probe not reached");
+            execute_bridge(machine, syms, sector, false);
+            no_write();
+        }
+        reach(machine, syms.confirmation, "portable confirmation not reached");
         no_write();
-    }
-    reach(machine, syms.confirmation, "portable confirmation not reached");
+    };
+    preflight();
     const auto confirm_cycles = machine.cpu.cycles;
+    if (source == csw::Mode::stock) {
+        // Cancelling must discard the plan and token before a fresh F1
+        // preflight can begin. Never simulate a write to validate cancel.
+        machine.key("F6");
+        reach(machine, syms.home, "cancel did not return to HOME");
+        require(machine.peek(syms.arm, 4) == 0 && machine.cpu.r[5] == static_cast<unsigned>(source),
+                "cancel retained arm token or changed source mode");
+        no_write();
+        machine.run(12'000'000);
+        preflight();
+        std::cout << "PASS: portable cancel and fresh preflight, no NOR writes\n" << std::flush;
+    }
     no_write();
     std::cout << "PASS: portable HOME and preflight, " << plan.count
               << " read-only RAM probes, cycles " << home_cycles << '/' << confirm_cycles

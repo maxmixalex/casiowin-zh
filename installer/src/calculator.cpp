@@ -216,6 +216,7 @@ void release_portable_scratch() {
 }
 bool portable_started = false;
 csw::Mode portable_mode = csw::Mode::unknown;
+bool portable_settings_available = false;
 #else
 csw::RuntimePlan runtime_plan{};
 #endif
@@ -227,6 +228,7 @@ GXRAM alignas(16) static std::uint8_t probe_stack[1024]{};
 #ifdef CSW_PORTABLE_VIRTUAL
 int inspect_portable_in_os_world() {
     portable_mode = csw::Mode::unknown;
+    portable_settings_available = false;
     File descriptor("ZH_PLAN.BIN");
     File packed("ZH_PAGE.BIN");
     const csw::Reader raw{nullptr, csw::profile::rom_size, read_flash};
@@ -236,12 +238,21 @@ int inspect_portable_in_os_world() {
     auto error = portable_scratch->open(descriptor.reader(), packed.reader());
     if (error == csw::Error::ok) {
         error = portable_scratch->inspect(raw, portable_mode);
+        // inspect() authenticates both projections and checks the live bytes
+        // of every changed sector against the identified endpoint. Reuse that
+        // exact OS digest to decide whether the fixed settings ABI is available.
+        // product_settings() still rehashes live Flash immediately before use.
+        portable_settings_available =
+            error == csw::Error::ok && portable_mode != csw::Mode::unknown &&
+            csw::firmware_digest_mode(portable_scratch->endpoint_digest(portable_mode)) ==
+                portable_mode;
     }
     portable_scratch->close();
     const bool a = descriptor.close();
     const bool b = packed.close();
     if (!a || !b || error != csw::Error::ok) {
         portable_mode = csw::Mode::unknown;
+        portable_settings_available = false;
     }
     return 0;
 }
@@ -255,10 +266,9 @@ int prepare_runtime_in_os_world() {
     if (portable_scratch == nullptr || sector_workspace == nullptr) {
         return static_cast<int>(csw::Error::io);
     }
-    const auto error = portable_session.prepare(raw, descriptor.reader(), packed.reader(),
-                                                language.reader(), menu.reader(),
-                                                {sector_workspace, workspace_size},
-                                                *portable_scratch);
+    const auto error = portable_session.prepare(
+        raw, descriptor.reader(), packed.reader(), language.reader(), menu.reader(),
+        {sector_workspace, workspace_size}, *portable_scratch);
     const bool a = descriptor.close();
     const bool b = language.close();
     const bool c = menu.close();
@@ -781,13 +791,13 @@ int product_main() {
 #ifdef CSW_PORTABLE_VIRTUAL
         // Dynamic language selectors are not yet admitted. Keep the settings
         // shortcut only for the original audited OS ABI.
+        settings_available = false;
         if (allocate_portable_scratch()) {
             gint_world_switch(GINT_CALL(inspect_portable_in_os_world));
             release_portable_scratch();
             mode = portable_mode;
+            settings_available = portable_settings_available;
         }
-        const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
-        settings_available = mode != csw::Mode::unknown && csw::firmware_mode(firmware) == mode;
 #else
         const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
         mode = csw::firmware_mode(firmware);

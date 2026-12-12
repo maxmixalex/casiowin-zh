@@ -24,7 +24,8 @@ class Session {
     // Caller supplies temporary parser storage outside the limited SH stack
     // and static data region. No reader or pointer survives preparation.
     [[nodiscard]] Error prepare(Reader raw, Reader descriptor, Reader archive, Reader language,
-                                Reader menu, std::span<std::uint8_t> workspace, Transaction& scratch);
+                                Reader menu, std::span<std::uint8_t> workspace,
+                                Transaction& scratch);
     [[nodiscard]] const MappedPlan& mapping() const {
         return plan_;
     }

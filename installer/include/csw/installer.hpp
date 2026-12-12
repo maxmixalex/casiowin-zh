@@ -42,6 +42,9 @@ struct Result {
 void update_firmware_hash(Sha256& state, std::uint32_t offset, std::span<const std::uint8_t> bytes);
 [[nodiscard]] bool hash_firmware(Reader reader, Digest& digest);
 [[nodiscard]] bool verify(Reader reader, std::uint32_t size, std::string_view expected);
+// Classify an already authenticated OS digest with the same fixed admission
+// policy as firmware_mode. This does not authenticate a caller-supplied digest.
+[[nodiscard]] Mode firmware_digest_mode(const Digest& digest);
 [[nodiscard]] Mode firmware_mode(Reader firmware);
 [[nodiscard]] Result preflight(Reader firmware, Reader language, Reader menu, Reader patch);
 [[nodiscard]] const char* message(Error error);

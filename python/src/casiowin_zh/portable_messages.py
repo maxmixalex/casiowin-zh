@@ -101,6 +101,12 @@ def reviewed_message_entries(
             raise ValueError(f"Empty portable message translation {key}")
         if index < len(entries) and entries[index] == source.encode("ascii") + b"\0":
             selected[index] = translation
+    # Complete multi-line messages must retain their meaning even on a
+    # variant whose source differs on one line. Never localize half a warning.
+    for group in ((758, 759), tuple(range(536, 542)), (918, 919, 920)):
+        if not all(index in selected for index in group):
+            for index in group:
+                selected.pop(index, None)
     return selected
 
 

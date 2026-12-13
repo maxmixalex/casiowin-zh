@@ -223,13 +223,34 @@ def load_glyphs(
 # existing glyphs may be promoted for portable G1L resources. The message
 # compiler independently checks every original entry for a code collision.
 PORTABLE_MESSAGE_PROMOTIONS = frozenset(
-    "上例助右左帮录其他束果查格检次法活盖知矩确示窗等结行表覆试请转载输过量阵"
+    "上串产他令余例修停其册功助右启告命品容密左帮录快户打拟改教束果查格检模次此法注活满盖知矩码确示空窗符等算结继续编能融行表覆警计试请转载辑输过逻释量金闭阅阵"
 )
+# Reuse these original menu-only bitmaps in portable native messages.
+PORTABLE_MENU_MESSAGE_CODES = {
+    "余": 0xE5BC,
+    "启": 0xE5BE,
+    "容": 0xE5C1,
+    "释": 0xE5C6,
+}
 
 
 def load_portable_glyphs(locale: Path, architecture: str) -> dict[str, Glyph]:
     """Load the portable renderer banks without changing fixed-production glyphs."""
     glyphs = load_glyphs(locale / "glyphs.json", supplement=locale / "glyphs-sh3.json")
+    extra = load_glyphs(locale / "glyphs-portable-message.json")
+    existing_codes = {glyph.code for glyph in glyphs.values() if glyph.code is not None}
+    if glyphs.keys() & extra.keys() or any(
+        glyph.code in existing_codes for glyph in extra.values()
+    ):
+        raise ValueError("Portable message supplement collides with existing glyphs")
+    glyphs.update(extra)
+    for char, code in PORTABLE_MENU_MESSAGE_CODES.items():
+        glyph = glyphs.get(char)
+        if glyph is None or glyph.scope != "menu" or glyph.code is not None:
+            raise ValueError(f"Invalid portable menu glyph {char!r}")
+        if any(item.code == code for item in glyphs.values()):
+            raise ValueError(f"Duplicate portable menu glyph code {char!r}")
+        glyphs[char] = replace(glyph, code=code, scope="message")
     for char in PORTABLE_MESSAGE_PROMOTIONS:
         glyph = glyphs.get(char)
         if glyph is None or glyph.code is None:

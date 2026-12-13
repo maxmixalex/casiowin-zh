@@ -7,6 +7,10 @@
     "source": "Too Many Functions   ",
     "translation": "函数过多"
   },
+  "236": {
+    "source": "LogisticReg          ",
+    "translation": "逻辑回归"
+  },
   "302": {
     "source": "Graph to Table",
     "translation": "图形转数表"
@@ -15,6 +19,22 @@
     "source": "Select Formula Data  ",
     "translation": "选择公式数据"
   },
+  "313": {
+    "source": "F2:Auto Power Off    ",
+    "translation": "F2:自动关机"
+  },
+  "347": {
+    "source": " KBytes Free  ",
+    "translation": " KB 可用 "
+  },
+  "357": {
+    "source": " Tutorial Is Enabled ",
+    "translation": "       教程已启用"
+  },
+  "358": {
+    "source": "Tutorial Is Disabled ",
+    "translation": "       教程已停用"
+  },
   "361": {
     "source": "Data Select          ",
     "translation": "选择数据"
@@ -22,6 +42,10 @@
   "368": {
     "source": " Cancel Is Disabled  ",
     "translation": "        无法取消"
+  },
+  "369": {
+    "source": "Remainder    :",
+    "translation": "余数:"
   },
   "376": {
     "source": "Overwrite Check      ",
@@ -34,6 +58,10 @@
   "379": {
     "source": "F1 :Yes              ",
     "translation": "F1:是"
+  },
+  "382": {
+    "source": "Password Check       ",
+    "translation": "密码检查"
   },
   "397": {
     "source": "Uploading...         ",
@@ -54,6 +82,10 @@
   "407": {
     "source": "  Retry Duplication  ",
     "translation": "        重试复制"
+  },
+  "416": {
+    "source": "Tutorial             ",
+    "translation": "教程"
   },
   "417": {
     "source": "Linear Equation      ",
@@ -91,9 +123,17 @@
     "source": "Graph+Graph ",
     "translation": "图形+图形"
   },
+  "490": {
+    "source": "  Read User's Guide  ",
+    "translation": "      请参阅用户手册"
+  },
   "492": {
     "source": "   Confirmed:[EXE]   ",
     "translation": "      确定:[EXE]"
+  },
+  "493": {
+    "source": "         OFF:[ESC]   ",
+    "translation": "         关闭:[ESC]"
   },
   "512": {
     "source": " Backup Data Exists  ",
@@ -110,6 +150,46 @@
   "533": {
     "source": "(unknown)            ",
     "translation": "(未知)"
+  },
+  "536": {
+    "source": "Storage/SD memory is ",
+    "translation": "存储区/SD卡"
+  },
+  "537": {
+    "source": "nearly full.You may  ",
+    "translation": "空间快满,可能"
+  },
+  "538": {
+    "source": "be unable to save    ",
+    "translation": "无法保存"
+  },
+  "539": {
+    "source": "edits.               ",
+    "translation": "修改内容."
+  },
+  "540": {
+    "source": "Open this file       ",
+    "translation": "是否继续"
+  },
+  "541": {
+    "source": "anyway?              ",
+    "translation": "打开此文件?"
+  },
+  "553": {
+    "source": "Cable Type   :",
+    "translation": "线缆类型:"
+  },
+  "554": {
+    "source": "Wakeup       :",
+    "translation": "唤醒:"
+  },
+  "555": {
+    "source": "Capture      :",
+    "translation": "截屏:"
+  },
+  "558": {
+    "source": "F1:User Data         ",
+    "translation": "F1:用户数据"
   },
   "559": {
     "source": "F2:eActivity         ",
@@ -159,6 +239,10 @@
     "source": "    Yes:[EXE]        ",
     "translation": "    是:[EXE]"
   },
+  "595": {
+    "source": "    No :[EXIT]       ",
+    "translation": "    否:[EXIT]"
+  },
   "628": {
     "source": "     No Sheets       ",
     "translation": "        无表格"
@@ -167,9 +251,57 @@
     "source": "    No Other Data    ",
     "translation": "       无其他数据"
   },
+  "646": {
+    "source": "Message              ",
+    "translation": "消息"
+  },
+  "647": {
+    "source": "Menu                 ",
+    "translation": "菜单"
+  },
+  "648": {
+    "source": "Product ID           ",
+    "translation": "产品编号"
+  },
+  "649": {
+    "source": "User Name            ",
+    "translation": "用户名"
+  },
+  "679": {
+    "source": " MBytes Free  ",
+    "translation": " MB 可用 "
+  },
+  "732": {
+    "source": "Calculation",
+    "translation": "计算"
+  },
+  "733": {
+    "source": "Statistics",
+    "translation": "统计"
+  },
+  "735": {
+    "source": "Program Command",
+    "translation": "程序命令"
+  },
+  "736": {
+    "source": "Change Setup",
+    "translation": "修改设置"
+  },
+  "739": {
+    "source": "Table",
+    "translation": "数表"
+  },
+  "741": {
+    "source": "Financial(TVM)",
+    "translation": "金融(TVM)"
+  },
   "744": {
     "source": "Syntax Help :",
     "translation": "语法帮助:"
+  },
+  "749": {
+    "source": " <EDIT NOTE>  ",
+    "translation": " <编辑注释>"
   },
   "758": {
     "source": "To end recording,",
@@ -179,6 +311,18 @@
     "source": "press [AC]. ",
     "translation": "按[AC]."
   },
+  "793": {
+    "source": "String",
+    "translation": "字符串"
+  },
+  "813": {
+    "source": "      WARNING!      ",
+    "translation": "        警告!"
+  },
+  "907": {
+    "source": "Store In Vct Memory  ",
+    "translation": "存入向量存储"
+  },
   "910": {
     "source": "Mat/Vct Result",
     "translation": "矩阵/向量结果"
@@ -186,5 +330,17 @@
   "911": {
     "source": "Mat/Vct Result",
     "translation": "矩阵/向量结果"
+  },
+  "918": {
+    "source": "This function    ",
+    "translation": "此功能"
+  },
+  "919": {
+    "source": "is not available ",
+    "translation": "在此模拟器中"
+  },
+  "920": {
+    "source": "on this emulator.",
+    "translation": "不可用."
   }
 }

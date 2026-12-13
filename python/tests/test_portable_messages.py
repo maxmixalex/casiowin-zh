@@ -58,14 +58,23 @@ class PortableResourcesTest(unittest.TestCase):
             entries[int(key)] = text_value(row["source"]).encode("ascii") + b"\0"
         ids = load_int_list(load_object(TARGET)["active_ids"])
         selected = reviewed_message_entries(entries, ids)
-        self.assertEqual(len(selected), 47)
+        self.assertEqual(len(selected), 86)
         self.assertEqual(selected[163], "行变换")
         entries[163] = b"Different source\0"
         self.assertNotIn(163, reviewed_message_entries(entries, ids))
-        self.assertEqual(len(reviewed_message_entries(entries[:900], ids)), 44)
+        self.assertEqual(len(reviewed_message_entries(entries[:900], ids)), 79)
+        entries[537] = b"Different warning line\0"
+        self.assertTrue(
+            all(i not in reviewed_message_entries(entries, ids) for i in range(536, 542))
+        )
+        self.assertEqual(load_glyphs()["启"].scope, "menu")
         self.assertEqual(load_glyphs()["视"].scope, "context")
         glyphs = load_portable_glyphs(LOCALE, "sh4a")
         self.assertEqual(glyphs["行"].scope, "message")
+        self.assertEqual(glyphs["启"].rows, load_glyphs()["启"].rows)
+        self.assertEqual(glyphs["启"].scope, "message")
+        self.assertEqual(glyphs["教"].scope, "message")
+        self.assertNotIn("教", load_glyphs())
         self.assertEqual(glyphs["视"].scope, "context")
         code = glyphs["行"].code
         assert code is not None
@@ -81,17 +90,17 @@ class PortableResourcesTest(unittest.TestCase):
         message = compile_messages(rom)
         ids = load_int_list(load_object(TARGET)["active_ids"])
         stock_messages = english_table(discover_tables(rom), "message")
-        additions = reviewed_message_entries(stock_messages.entries, ids)
-        self.assertEqual(message.translated_count, len(ids) + len(additions))
+        message_additions = reviewed_message_entries(stock_messages.entries, ids)
+        self.assertEqual(message.translated_count, len(ids) + len(message_additions))
         self.assertEqual(
             (message.language, message.matches, message.table_length),
             build_language(
                 rom,
-                ids + sorted(additions),
+                ids + sorted(message_additions),
                 {
                     **load_object(LOCALE / "messages.json"),
                     **load_object(LOCALE / "messages-portable.json"),
-                    **{str(i): text for i, text in additions.items()},
+                    **{str(i): text for i, text in message_additions.items()},
                 },
                 load_portable_glyphs(LOCALE, "sh4a"),
                 mixed_spacing=True,

@@ -1,0 +1,84 @@
+# Portable UI audit
+
+The previous fixed-profile scanner did not exercise the portable renderer.
+The opt-in `tools/emu98-portable-ui-audit.patch` adds a host-only Grid observer
+to the pinned Emu98 test source (7839388751d8e90d6120147a3151fcce3e5db874).
+It reads original Grid arguments and the mapped LCD row on return; it does
+not change guest instructions, device state, or physical installation policy.
+Use a separate checkout of that source, apply the patch, and build the CLI:
+
+```sh
+cd /path/to/private/emu98-checkout
+git apply /path/to/casiowin-zh/tools/emu98-portable-ui-audit.patch
+cmake -S . -B build-audit -DCMAKE_BUILD_TYPE=Release -DEMU98_QT=OFF
+cmake --build build-audit --target emu98-cli --parallel
+```
+
+From the localization repository, use a private disposable stock ROM with
+matching G1L/G1N staged by the original language-resource USB workflow:
+
+```sh
+PYTHONPATH=python/src:python/tests python python/tests/portable_ui_audit.py \
+  --emu98 /path/to/emu98/build-audit/emu98-cli \
+  --staged /path/to/private/staged.bin --model fx-sh3-gii-experimental \
+  --no-econ --out /path/to/private/audit-sh3
+```
+
+For SH4A use `--model gii-sh4a-experimental` and `--factory` if the fixture
+requires EXIT from the original initialization screen. The default route
+corpus includes the larger E-CON suite; `--no-econ` omits that dedicated
+suite but retains ordinary E-CON application entry and survey routes.
+`--filter 'catalog|sys-reset|backup'` selects named paths for incremental
+verification; `--verify-english` additionally checks the patched English and
+restored English screens against stock. Every path reloads a clean menu
+snapshot. Reports and ROM images stay in the private output directory.
+
+## How to use results
+
+1. Run the common corpus for representative SH3 and SH4A builds. Deduplicate
+   key sequences and count distinct stock frames separately.
+2. Compare each recorded English word with the actual final stock and Chinese
+   pixels at the same position. Do not count intermediate overwritten text.
+3. Group by native caller and exact original source. Reuse the shared context
+   catalog where possible; mathematical symbols, user data, and native tokens
+   require separate review, not global string replacement.
+4. Bind groups to verified native message frames, original getter targets,
+   message IDs and native buffer origins. Recheck all affected key paths in
+   four language states before expanding the set of verified builds.
+
+This is an evidence-driven review queue, not a string translation percentage.
+The Grid observer does not trace Mini, arbitrary graphical text or softkeys.
+Pixel equality at one position can miss shifted or partially changed words.
+Neither candidate counts nor the deduplicated route count prove all branches
+were visited. Keep native files, command syntax and mathematical notation
+unless their actual UI context is reviewed.
+
+## First full-system pass (2026-12-13)
+
+| | SH3 GII 02.04 | SH4A Graph 75 02.05 |
+|---|---:|---:|
+| Routes | 515 | 515 |
+| Unique stock LCD frames (per fixture) | 483 | 480 |
+| Grid observations (per route, deduplicated) | 5,833 | 5,809 |
+| Word/source/caller candidates | 331 | 67 |
+| Existing-catalog candidate words | 257 | 1 |
+| Existing-catalog source/caller pairs | 178 | 1 |
+
+The reviewed batch covers 13 command-catalog categories in normal/reverse
+mode, reset options and confirmations, backup menus, memory destination and
+notification rows, E-CON homepage instructions and SH4A storage optimization
+completion. Earlier SH3 plural reset wording is checked against the exact
+original message ID. All eight SH3 archives bind 71 additional message-frame
+rules and five immutable E-CON rows; these are caller/state rules, not 76
+independent translated strings. The four SH4A reference builds compose with
+the additional scoped alias.
+
+Four-language replay on the same 45 SH3 paths reduces existing-catalog
+source/caller candidates from 78 to 5 and word-route hits from 254 to 23
+(includes tokens and other review candidates). On the one SH4A optimization
+path, the remaining candidate disappears. Across these 46 paths, all 184
+LCD frames pass; stock and restored English are byte-identical. The SH3
+run uses strict MMIO; SH4A has no new unknown accesses compared with stock.
+All twelve reference builds compose and reverse exactly. No physical
+installer admission is changed. The other scanned paths are not marked
+resolved without a subsequent replay.

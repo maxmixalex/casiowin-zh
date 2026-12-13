@@ -291,6 +291,132 @@ def bind_dialog_rows(
     return rules, bindings
 
 
+# Detect straight-line rows following a verified callee-saved Locate/Grid pair.
+# Only the two reviewed native functions are allowed to preserve register
+# state across calls; all other instructions/branches terminate the scan.
+def discover_shared_fixed_rows(
+    rom: bytes, abi: NativeABI, fixed: list[FixedSite]
+) -> list[tuple[FixedSite, int]]:
+    def op(at: int) -> int:
+        return int.from_bytes(rom[at : at + 2], "big")
+
+    tails = {
+        BASE + abi.grid + 0xD2: (0, 0),
+        BASE + abi.grid + 0xDE: (10, 0),
+        BASE + abi.grid + 0x12E: (1, None),
+        BASE + abi.grid + 0x13E: (11, None),
+    }
+    rows: dict[int, tuple[FixedSite, int]] = {}
+    for first in fixed:
+        start, end = first.start - BASE, first.caller - BASE
+        if start < OS_START + 12 or end > OS_END - 256:
+            continue
+        grid = (op(end - 4) >> 8) & 15
+        if not 8 <= grid <= 14 or op(end - 4) != 0x400B | (grid << 8):
+            continue
+        target = next(
+            (
+                read_literal(rom, at)
+                for at in range(start, end - 4, 2)
+                if op(at) >> 8 == 0xD0 | grid
+            ),
+            None,
+        )
+        if target not in tails:
+            continue
+        # The initial Locate call ends exactly at the verified first row.
+        locate_reg = (op(start - 4) >> 8) & 15
+        if (
+            not 8 <= locate_reg <= 14
+            or locate_reg == grid
+            or op(start - 4) != 0x400B | (locate_reg << 8)
+            or op(start - 6) >> 8 != 0xD0 | locate_reg
+            or read_literal(rom, start - 6) != BASE + abi.grid - 0x34
+        ):
+            continue
+        mode, fixed_bound = tails[target]
+        regs: dict[int, int] = {}
+        origin: dict[int, int] = {}
+        column: int | None = None
+
+        def step(at: int, regs: dict[int, int] = regs, origin: dict[int, int] = origin) -> bool:
+            word = op(at)
+            load = immediate(rom, at, word)
+            if load is not None and load[0] <= 7:
+                regs[load[0]] = load[1]
+                origin[load[0]] = at
+            elif word == 9 or word & 0xFF00 == 0x1F00:
+                # A NOP or a store into the native stack frame.
+                pass
+            elif word & 0xF00F == 0x6003 and (word >> 8) & 15 <= 7:
+                dst, src = (word >> 8) & 15, (word >> 4) & 15
+                if src in regs:
+                    regs[dst], origin[dst] = regs[src], origin[src]
+                else:
+                    regs.pop(dst, None)
+                    origin.pop(dst, None)
+            elif word & 0xF0F0 == 0x50F0 and (word >> 8) & 15 <= 7:
+                # Unknown stack data can be used by the original drawing
+                # code, but cannot be admitted as an immutable label.
+                dst = (word >> 8) & 15
+                regs.pop(dst, None)
+                origin.pop(dst, None)
+            else:
+                return False
+            return True
+
+        at = end
+        while at < end + 256:
+            word = op(at)
+            if word in (0x400B | (locate_reg << 8), 0x400B | (grid << 8)):
+                if not step(at + 2):
+                    break
+                if word == 0x400B | (locate_reg << 8):
+                    x, y = regs.get(4), regs.get(5)
+                    column = (
+                        x - 1
+                        if x is not None and 1 <= x <= 21 and y is not None and 1 <= y <= 8
+                        else None
+                    )
+                else:
+                    ptr, bound = (
+                        regs.get(4),
+                        fixed_bound if fixed_bound is not None else regs.get(5),
+                    )
+                    if (
+                        column is not None
+                        and ptr is not None
+                        and bound is not None
+                        and 0 <= bound <= 21
+                        and BASE + OS_START <= ptr < BASE + OS_END
+                    ):
+                        pos = ptr - BASE
+                        stop = rom.find(b"\0", pos, min(pos + 22, OS_END))
+                        if stop > pos and all(32 <= byte <= 126 for byte in rom[pos:stop]):
+                            caller = BASE + at + 4
+                            rows[caller] = (
+                                FixedSite(
+                                    caller,
+                                    BASE + origin[4],
+                                    ptr,
+                                    mode,
+                                    bound,
+                                    rom[pos : stop + 1],
+                                    grid,
+                                ),
+                                column,
+                            )
+                    column = None
+                regs.clear()
+                origin.clear()
+                at += 4
+            elif step(at):
+                at += 2
+            else:
+                break
+    return list(rows.values())
+
+
 def bind_fixed_context(
     rom: bytes, abi: NativeABI, locale: Path = LOCALE
 ) -> tuple[list[ContextRule], dict[int, FixedSite]]:
@@ -332,6 +458,16 @@ def bind_fixed_context(
         selected.extend(rows)
         bindings[site.caller] = site
     dialog_rules, dialog_sites = bind_dialog_rows(rom, abi, fixed)
+    # Shared straight-line native rows can reuse the same audited exact
+    # vocabulary. Unlike a global string replacement, each generated rule
+    # retains the immutable original source pointer and caller identity.
+    for site, col in discover_shared_fixed_rows(rom, abi, fixed):
+        if site.caller in bindings or site.caller in dialog_sites:
+            continue
+        matches = {rule for rule in catalog[site.pattern, site.bound] if rule.x == col}
+        if len(matches) == 1:
+            selected.append(replace(next(iter(matches)), caller=site.caller))
+            bindings[site.caller] = site
     if set(bindings) & set(dialog_sites):
         raise ValueError("Overlapping SH3 dialog rules")
     selected.extend(dialog_rules)
@@ -2144,6 +2280,8 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
                 *FINANCE_BUFFERS,
                 *APP_BUFFERS,
                 *MATH_BUFFERS,
+                1,  # verified original SP buffer
+                0x2C,  # native MEMORY notification frame
             )
             and not BASE + OS_START <= source < BASE + OS_END
         ):

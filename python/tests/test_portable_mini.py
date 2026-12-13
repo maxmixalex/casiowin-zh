@@ -36,6 +36,7 @@ from casiowin_zh.portable_mini import (
 )
 from casiowin_zh.portable_renderer import literal_address, locate, read_literal
 from casiowin_zh.renderer import BASE
+from casiowin_zh.sh3_audit_rows import CATEGORY_FRAMES, bind_audit_rows
 from casiowin_zh.sh3_context import (
     ERROR_PREFIX,
     GRAPH_HEADING_OFFSETS,
@@ -358,7 +359,7 @@ class PortableMiniTest(unittest.TestCase):
         )
         self.assertEqual(
             combined["bound_context_rules"],
-            1469 + len(errors) + transfer_rules + vector_rules + popup_rules + number_rules,
+            1545 + len(errors) + transfer_rules + vector_rules + popup_rules + number_rules,
         )
         math_rules, math_guards = bind_math_context(rom, result.render.abi)
         self.assertEqual(
@@ -633,7 +634,18 @@ class PortableMiniTest(unittest.TestCase):
         damaged[locate(rom, RESULT_ONE_FRAME) + 0x1B0 + 7] ^= 1
         with self.assertRaisesRegex(ValueError, "Unverified SH3 STAT result row call"):
             discover_stat_sites(bytes(damaged), result.render.abi)
-        self.assertEqual(combined["fixed_context_coordinate_rules"], 101)
+        self.assertEqual(combined["fixed_context_coordinate_rules"], 177)
+        audit_rows, audit_guards = bind_audit_rows(rom, result.render.abi)
+        self.assertEqual((len(audit_rows), len(audit_guards)), (71, 40))
+        self.assertEqual(sum(r.translation == "选择类别" for r in audit_rows), 1)
+        # Changing the original category message table invalidates only that
+        # reviewed group, not the unrelated memory and reset dialogs.
+        head, _, _, table_at, _, _, _ = next(f for f in CATEGORY_FRAMES if rom.count(f[0]) == 1)
+        category_table = read_literal(rom, locate(rom, head) + table_at) - BASE
+        damaged = bytearray(rom)
+        damaged[category_table + 3] ^= 1
+        retained, _ = bind_audit_rows(bytes(damaged), result.render.abi)
+        self.assertEqual(len(retained), 44)
         self.assertEqual(combined["grid_mini"], 19)
         self.assertEqual(combined["raw_menu"], 34)
         self.assertEqual(next(r.rule.translation for r in errors if r.message_id == 82), "数学错误")

@@ -108,7 +108,7 @@ class ContextSiteTests(unittest.TestCase):
     def test_shared_alias_catalog(self) -> None:
         aliases = load_shared_aliases()
         source = load_context() + load_context(LOCALE / "context-portable.tsv")
-        self.assertEqual(len(aliases), 167)
+        self.assertEqual(len(aliases), 168)
         self.assertEqual(sum(a.allow_date for a in aliases), 2)
         self.assertEqual(sum(a.ordinary_only for a in aliases), 0)
         self.assertEqual(sum(a.allow_econ for a in aliases), 2)

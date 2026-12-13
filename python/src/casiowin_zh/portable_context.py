@@ -45,6 +45,7 @@ from casiowin_zh.portable_pixel import select_pixel_labels
 from casiowin_zh.portable_renderer import RenderExperiment, grid_jump, native_layout
 from casiowin_zh.relocation import allocate_erased
 from casiowin_zh.renderer import BASE, context_code, date_code, pixel_label_code, pixel_painter
+from casiowin_zh.sh3_audit_rows import bind_audit_rows
 from casiowin_zh.sh3_context import (
     ERROR_BUFFER,
     ContextGuard,
@@ -347,6 +348,15 @@ def build_context_experiment(
         selected.extend(math_rules)
         callers.update({caller: caller for caller in math_callers})
         guards.extend(math_guards)
+        audit_rules, audit_guards = bind_audit_rows(rom, result.abi, locale)
+        audit_callers = {rule.caller for rule in audit_rules}
+        if set(callers) & audit_callers:
+            raise ValueError("Overlapping SH3 audit message rows")
+        selected.extend(audit_rules)
+        callers.update({caller: caller for caller in audit_callers})
+        guards.extend(audit_guards)
+        fixed_count += len(audit_callers)
+        fixed_rule_count += len(audit_rules)
         fixed_table = compile_context_guards(guards)
         pixel_rules = []
         legacy_count = 0

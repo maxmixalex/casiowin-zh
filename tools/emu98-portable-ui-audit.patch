@@ -1,0 +1,117 @@
+--- a/core/scheduler.cpp
++++ b/core/scheduler.cpp
+@@ -2,10 +2,39 @@
+ 
+ #include <algorithm>
+ #include <limits>
++#include <cstdlib>
++#include <iomanip>
++#include <iostream>
++#include <sstream>
++#include <string>
++#include <vector>
+ 
+ namespace emu98 {
+ namespace {
+ constexpr u64 never = std::numeric_limits<u64>::max();
++// Optional host-side localization audit. Only mapped array reads are used;
++// no guest code, RAM, timing or peripheral state is modified.
++struct AuditConfig {
++    u32 entry = 0, cursor = 0, vram = 0;
++    AuditConfig() {
++        if (const auto* raw = std::getenv("EMU98_UI_AUDIT")) {
++            std::istringstream input(raw);
++            input >> std::hex >> entry >> cursor >> vram;
++            if (!input || entry < 0x80010000 || entry >= 0x80250000 ||
++                cursor < 0x88000000 || cursor > 0x8807fb00 || vram != cursor + 17)
++                entry = 0;
++        }
++    }
++};
++struct AuditRow {
++    u32 pr, sp, x, y, mode, bound;
++    std::vector<u8> text;
++};
++const AuditConfig audit_config;
++thread_local std::vector<AuditRow> audit_pending;
++void audit_hex(std::ostream& out, u32 value) {
++    out << std::setw(2) << std::setfill('0') << value;
++}
+ } // namespace
+ void Machine::set_sr(u32 value) {
+     sh4_set_sr(cpu, value);
+@@ -154,6 +183,63 @@
+         if (at_breakpoint())
+             return;
+     }
++    if (audit_config.entry) {
++        // A Grid call returns with its original SP. Read the rendered row
++        // at that point, before the caller can overwrite it. Nested calls
++        // and IRQs are distinguished by the saved SP and return address.
++        try {
++            if (!audit_pending.empty() && cpu.pc == audit_pending.back().pr &&
++                cpu.r[15] == audit_pending.back().sp) {
++                auto row = std::move(audit_pending.back());
++                audit_pending.pop_back();
++                std::ostringstream out;
++                out << "UIROW " << std::hex << row.pr << ' ' << row.x << ' ' << row.y
++                    << ' ' << row.mode << ' ' << row.bound << ' ';
++                for (auto b : row.text)
++                    audit_hex(out, b);
++                out << ' ';
++                for (unsigned i = 0; i < 128; ++i)
++                    audit_hex(out, peek(audit_config.vram + row.y * 128 + i, 1));
++                std::clog << out.str() << '\n';
++            }
++            if (cpu.pc == audit_config.entry && audit_pending.size() < 16) {
++                const auto x = peek(audit_config.cursor, 1);
++                const auto y = peek(audit_config.cursor + 1, 1);
++                const auto ptr = cpu.r[5];
++                // Bound text to the verified native grid. Ignore arbitrary
++                // modes and data pointers outside array memory.
++                if (x < 21 && y < 8 && (cpu.r[6] == 0 || (cpu.r[6] <= 21 && cpu.r[6] > x)) &&
++                    (cpu.r[4] == 0 || cpu.r[4] == 1 || cpu.r[4] == 10 || cpu.r[4] == 11) &&
++                    ptr <= 0xfffffebfU) {
++                    AuditRow row{cpu.pr, cpu.r[15], x, y, cpu.r[4], cpu.r[6], {}};
++                    bool terminated = false, has_word = false;
++                    unsigned letters = 0;
++                    for (unsigned i = 0; i < 64; ++i) {
++                        const auto byte = peek(ptr + i, 1);
++                        row.text.push_back(u8(byte));
++                        if (byte == 0) {
++                            terminated = true;
++                            break;
++                        }
++                        if (byte >= 0xe5 && i + 1 < 64) {
++                            const auto second = peek(ptr + ++i, 1);
++                            if (second == 0) break;
++                            row.text.push_back(u8(second));
++                            letters = 0;
++                        } else if ((byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z')) {
++                            has_word = has_word || ++letters >= 3;
++                        } else {
++                            letters = 0;
++                        }
++                    }
++                    if (terminated && has_word)
++                        audit_pending.push_back(std::move(row));
++                }
++            }
++        } catch (const Fault&) {
++            // Unmapped source pointers are not UI evidence.
++        }
++    }
+     if (watchpoints_.empty() && !trace_instructions_ && !trace_ports_ && !trace_calls_)
+         Sh4Executor(cpu, pipeline_, *this).execute_next();
+     else {
+--- a/frontend/cli/main.cpp
++++ b/frontend/cli/main.cpp
+@@ -212,6 +212,8 @@
+         if (!(in >> a))
+             throw Fault("output path required");
+         output(a, m.visible_lcd(), cmd == "shot");
++        if (std::getenv("EMU98_UI_AUDIT"))
++            std::clog << "UIPAGE " << a << '\n';
+     } else if (cmd == "flash-save") {
+         if (!(in >> a))
+             throw Fault("output path required");

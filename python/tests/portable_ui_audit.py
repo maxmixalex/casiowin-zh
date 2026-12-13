@@ -1,0 +1,538 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Bulk, read-only localization audit on private USB-staged portable ROMs.
+
+Replay stock and Chinese on the same deduplicated route corpus. The opt-in
+Emu98 Grid observer records source text and the actual row after each native
+call returns. A word is a review candidate only if those pixels survive in
+both final LCD frames. It is not a translation-completeness measurement.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TypedDict
+
+from casiowin_zh.audit import context_matches, text_preview
+from casiowin_zh.build import OS_END, OS_START
+from casiowin_zh.catalog import LOCALE, load_context, object_dict
+from casiowin_zh.native import sha256
+from casiowin_zh.portable_mini import build_mini_experiment
+from casiowin_zh.porting import build_menu_only
+from casiowin_zh.renderer import BASE
+from coverage_navigation import coverage_navigation
+from deep_navigation import deep_navigation
+from econ_navigation import econ_navigation
+from emu98_integration import pixels, require
+from extended_navigation import extended_navigation
+from feedback_navigation import feedback_navigation
+from portable_modern_survey_integration import ROUTES as MODERN_ROUTES
+from setup_integration import application_navigation, catalog_navigation
+from sh3_emu98_language_integration import MODELS, press
+
+# The older corpus starts at the last icon on the four-column main menu.
+# Direct application selection is equivalent on the reviewed first/second
+# generation layouts and eliminates redundant cursor movement.
+ARROWS = {
+    ("UP",) * (3 - row) + ("LEFT",) * (3 - col): key
+    for row, line in enumerate(("1234", "5678", "9ABC", "DEFG"))
+    for col, key in enumerate(line)
+}
+WORD = re.compile(rb"[A-Za-z][A-Za-z0-9_-]*")
+RETAINED = frozenset(
+    [
+        "ans",
+        "casio",
+        "vernier",
+        "cma",
+        "ea-100",
+        "ea-200",
+        "ea100",
+        "ea200",
+        "list1",
+        "list2",
+        "list3",
+        "list4",
+        "list5",
+        "list6",
+        "list7",
+        "list8",
+        "list9",
+        "mat",
+        "vct",
+        "sin",
+        "cos",
+        "tan",
+        "log",
+        "exp",
+        "gcd",
+        "lcm",
+        "int",
+        "frac",
+        "abs",
+        "run-mat",
+        "run",
+        "norm",
+        "eng",
+        "fix",
+        "sci",
+        "rad",
+        "deg",
+        "gra",
+        "fft",
+        "usb",
+        "sd",
+        "rom",
+        "ram",
+        "g1a",
+        "g1l",
+        "g1n",
+        "anova",
+        "statgraph1",
+        "statgraph2",
+        "statgraph3",
+        "npv",
+        "irr",
+        "pmt",
+        "ppy",
+        "cpy",
+        "bond",
+        "cost",
+        "sell",
+        "fmin",
+        "fmax",
+        "xmin",
+        "xmax",
+        "ymin",
+        "ymax",
+        "xscale",
+        "yscale",
+        "tmin",
+        "tmax",
+        "tptch",
+        "trc",
+        "ycal",
+        "xcal",
+        "ncr",
+        "npr",
+        "ranint",
+        "ransamp",
+        "randnorm",
+        "randlist",
+        "ranlist",
+        "ran",
+        "tbl",
+        "var",
+        "exe",
+        "exit",
+        "ac/on",
+    ]
+)
+
+
+def direct_route(route: tuple[str, ...]) -> tuple[str, ...]:
+    if "EXE" in route:
+        n = route.index("EXE")
+        if route[:n] in ARROWS:
+            return (ARROWS[route[:n]], *route[n + 1 :])
+    return route
+
+
+def corpus(*, include_econ: bool = True) -> dict[str, tuple[str, ...]]:
+    all_routes = {f"modern-{name}": route for name, route in MODERN_ROUTES.items()}
+    for group, routes in (
+        ("apps", application_navigation()),
+        ("coverage", coverage_navigation()),
+        ("deep", deep_navigation()),
+        ("extended", extended_navigation()),
+        ("feedback", feedback_navigation()),
+        ("econ", econ_navigation() if include_econ else {}),
+    ):
+        all_routes.update(
+            {f"{group}-{name}": direct_route(route) for name, route in routes.items()}
+        )
+    all_routes.update(
+        {f"stat-{name}": ("2", *route) for name, route in catalog_navigation().items()}
+    )
+    seen: set[tuple[str, ...]] = set()
+    result = {}
+    for name, route in all_routes.items():
+        if route not in seen:
+            seen.add(route)
+            result[name] = route
+    return result
+
+
+@dataclass(frozen=True)
+class Row:
+    caller: int
+    x: int
+    y: int
+    mode: int
+    bound: int
+    source: bytes
+    rendered: bytes
+
+    @classmethod
+    def parse(cls, line: str) -> "Row":
+        marker, caller, x, y, mode, bound, source, rendered = line.split()
+        if marker != "UIROW":
+            raise ValueError("Not a Grid observation")
+        result = cls(
+            int(caller, 16),
+            int(x, 16),
+            int(y, 16),
+            int(mode, 16),
+            int(bound, 16),
+            bytes.fromhex(source),
+            bytes.fromhex(rendered),
+        )
+        if (
+            len(result.rendered) != 128
+            or not result.source.endswith(b"\0")
+            or not 0 <= result.x < (result.bound or 21) <= 21
+            or not 0 <= result.y < 8
+            or result.mode not in (0, 1, 10, 11)
+        ):
+            raise ValueError("Malformed Grid observation")
+        return result
+
+
+def cells(source: bytes) -> bytes:
+    """One byte per native Grid cell; never treat a double-byte glyph as Latin."""
+    result = bytearray()
+    i = 0
+    while i < len(source) and source[i]:
+        value = source[i]
+        if value >= 0xE5:
+            i += 2
+            result.append(32)
+        else:
+            i += 1
+            result.append(value if 32 <= value <= 126 else 32)
+    return bytes(result)
+
+
+def visible_words(row: Row, stock: bytes, chinese: bytes) -> list[tuple[str, int, int]]:
+    """Return word spans whose exact rendered pixels remain in both final screens."""
+    if len(stock) != 1024 or len(chinese) != 1024:
+        raise ValueError("Expected complete 128x64 LCD")
+    words = []
+    for match in WORD.finditer(cells(row.source)[: (row.bound or 21) - row.x]):
+        word = match.group().decode("ascii")
+        if len(re.findall(r"[A-Za-z]", word)) < 3:
+            continue
+        start, end = row.x + match.start(), row.x + match.end()
+        x, width = start * 6, (end - start) * 6
+        rendered = pixels(row.rendered, x, 0, width, 8)
+        # Uniform fill is not a rendered word. The first comparison excludes
+        # overwritten/transient draws. The second is exact, not OCR.
+        if len(set(rendered)) > 1 and rendered == pixels(stock, x, row.y * 8, width, 8) == pixels(
+            chinese, x, row.y * 8, width, 8
+        ):
+            words.append((word, start, end))
+    return words
+
+
+def observations(path: Path) -> dict[str, list[Row]]:
+    result = {}
+    pending: set[Row] = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("UIROW "):
+            pending.add(Row.parse(line))
+        elif line.startswith("UIPAGE "):
+            result[Path(line.split(maxsplit=1)[1]).stem] = sorted(
+                pending, key=lambda r: (r.y, r.x, r.caller, r.source, r.rendered)
+            )
+            pending.clear()
+    return result
+
+
+class Candidate(TypedDict):
+    caller: str
+    source_hex: str
+    source: str
+    word: str
+    catalog_candidates: list[str]
+    category: str
+    routes: list[str]
+    positions: list[list[int]]
+
+
+def report(work: Path, routes: dict[str, tuple[str, ...]]) -> dict[str, object]:
+    by_page = observations(work / "stock" / "grid.trace")
+    source_rules = load_context(LOCALE / "context.tsv") + load_context(
+        LOCALE / "context-portable.tsv"
+    )
+    grouped: dict[tuple[int, bytes, str], Candidate] = {}
+    pages = set()
+    hits = 0
+    unique_frames = set()
+    for name in routes:
+        stock, zh = ((work / tag / f"{name}.raw").read_bytes() for tag in ("stock", "zh"))
+        unique_frames.add(sha256(stock))
+        for row in by_page.get(name, ()):
+            for word, start, end in visible_words(row, stock, zh):
+                key = (row.caller, row.source, word)
+                item = grouped.get(key)
+                if item is None:
+                    # Context catalogue reuse is a review hint, not proof
+                    # that a new caller is safe or that an enum is translatable.
+                    candidates = sorted(
+                        {
+                            rule.translation
+                            for rule in source_rules
+                            if rule.x == row.x
+                            and rule.bound == row.bound
+                            and context_matches(rule.pattern, row.source)
+                            and rule.start <= start < end <= rule.end
+                        }
+                    )
+                    retained = (
+                        word.lower() in RETAINED or re.fullmatch(r"(?i)list\d+", word) is not None
+                    )
+                    item = {
+                        "caller": f"{row.caller:08x}",
+                        "source_hex": row.source.hex(),
+                        "source": text_preview(row.source),
+                        "word": word,
+                        "catalog_candidates": candidates,
+                        "category": "token-review"
+                        if retained
+                        else "catalog-reuse"
+                        if candidates
+                        else "untranslated-review",
+                        "routes": [],
+                        "positions": [],
+                    }
+                    grouped[key] = item
+                if name not in item["routes"]:
+                    item["routes"].append(name)
+                    pages.add(name)
+                    hits += 1
+                position = [start, row.y, end, row.mode]
+                if position not in item["positions"]:
+                    item["positions"].append(position)
+    categories = Counter(item["category"] for item in grouped.values())
+    fields = {
+        (item["caller"], item["source_hex"])
+        for item in grouped.values()
+        if item["category"] != "token-review"
+    }
+    reuse_fields = {
+        (item["caller"], item["source_hex"])
+        for item in grouped.values()
+        if item["category"] == "catalog-reuse"
+    }
+
+    def rank(row: Candidate) -> tuple[bool, bool, int, str]:
+        return (
+            row["category"] != "catalog-reuse",
+            row["category"] == "token-review",
+            -len(row["routes"]),
+            row["source"],
+        )
+
+    candidates_out = sorted(grouped.values(), key=rank)
+    return {
+        "routes": len(routes),
+        "distinct_stock_frames": len(unique_frames),
+        "routes_with_grid_observations": sum(bool(by_page.get(name)) for name in routes),
+        "native_grid_observations": sum(len(by_page.get(name, ())) for name in routes),
+        "pages_with_candidates": len(pages),
+        "word_route_hits": hits,
+        "unique_source_caller_word_candidates": len(grouped),
+        "review_source_caller_pairs": len(fields),
+        "catalog_reuse_source_caller_pairs": len(reuse_fields),
+        "categories": dict(categories),
+        "candidates": candidates_out,
+    }
+
+
+def collect(
+    emu: Path,
+    staged: Path,
+    model: str,
+    work: Path,
+    routes: dict[str, tuple[str, ...]],
+    *,
+    factory: bool = False,
+    verify_english: bool = False,
+) -> dict[str, object]:
+    original = staged.read_bytes()
+    built = build_mini_experiment(original).render
+    abi = built.abi
+    sh3 = abi.architecture == "sh3"
+    require(sh3 == (model in MODELS), "Incorrect CPU model")
+    require(original[OS_END:].count(built.language) == 1, "Missing native G1L")
+    require(original[OS_END:].count(build_menu_only(original)[0]) == 1, "Missing native G1N")
+    require(
+        built.image[:OS_START] == original[:OS_START] and built.image[OS_END:] == original[OS_END:],
+        "Boot or storage changed",
+    )
+    localized = work / "localized.bin"
+    localized.write_bytes(built.image)
+    if sh3:
+        initial = ["wait 25000000", *press("MENU", "G", "MENU")]
+        choose = press(
+            "G", "F3", *("DOWN",) * 5, "F1", "EXIT", "F6", "DOWN", "F1", "EXIT", "EXIT", "MENU"
+        )
+    else:
+        initial = [
+            "usb-enable",
+            "wait 25000000",
+            *press(*(("EXIT",) if factory else ()), "MENU", "G", "MENU"),
+        ]
+        choose = press(
+            "MENU",
+            "G",
+            "F3",
+            *("DOWN",) * 5,
+            "F1",
+            "EXIT",
+            "EXIT",
+            "MENU",
+            "G",
+            "F3",
+            "F6",
+            "DOWN",
+            "F1",
+            "EXIT",
+            "EXIT",
+            "MENU",
+        )
+
+    restore = press(
+        "G", "F3", "F6", "UP", "F1", "EXIT", "F6", *("UP",) * 5, "F1", "EXIT", "EXIT", "MENU"
+    )
+
+    # Every route starts at the same original menu state. Each disposable
+    # snapshot is reloaded; no route can mutate a later route's user data.
+    def run(tag: str, rom: Path, setup: list[str]) -> set[str]:
+        folder = work / tag
+        folder.mkdir()
+        commands = [*initial, *setup, "snapshot-save start.snap"]
+        for name, route in routes.items():
+            commands += ["snapshot-load start.snap", *press(*route), f"frame {name}.raw", "status"]
+        env = dict(os.environ)
+        if tag == "stock":
+            env["EMU98_UI_AUDIT"] = f"{BASE + abi.grid:x} {abi.cursor:x} {abi.vram:x}"
+        else:
+            env.pop("EMU98_UI_AUDIT", None)
+        result = subprocess.run(
+            [
+                str(emu),
+                str(rom),
+                "--nor-timed",
+                *(["--strict-mmio"] if sh3 else []),
+                "--model",
+                model,
+                "--replay",
+                "-",
+            ],
+            cwd=folder,
+            input="\n".join(commands) + "\n",
+            text=True,
+            capture_output=True,
+            check=False,
+            env=env,
+            timeout=1800,
+        )
+        (folder / "grid.trace").write_text(result.stderr, encoding="utf-8")
+        require(result.returncode == 0, f"{tag} replay failed: {result.stderr[-1000:]}")
+        statuses = [
+            object_dict(json.loads(line))
+            for line in result.stdout.splitlines()
+            if line.startswith("{")
+        ]
+        statuses = [s for s in statuses if "illegal" in s]
+        require(len(statuses) >= len(routes), f"Missing checkpoints: {tag}")
+        require(
+            all(s["illegal"] == s["exceptions"] == 0 for s in statuses), f"Native CPU fault: {tag}"
+        )
+        require(
+            all(
+                object_dict(s["nor"])["rejected_commands"] == 0
+                and object_dict(s["nor"])["busy"] is False
+                for s in statuses
+            ),
+            f"Unexpected NOR state: {tag}",
+        )
+        return {addr for s in statuses for addr in object_dict(s["unknown_mmio"])}
+
+    states = [("stock", staged, []), ("zh", localized, choose)]
+    if verify_english:
+        states += [("en", localized, []), ("back", localized, choose + restore)]
+    with ThreadPoolExecutor(max_workers=len(states)) as pool:
+        jobs = {tag: pool.submit(run, tag, rom, setup) for tag, rom, setup in states}
+        unknown = {tag: job.result() for tag, job in jobs.items()}
+    stock_unknown = unknown["stock"]
+    require(all(v <= stock_unknown for v in unknown.values()), "New unknown MMIO")
+    if verify_english:
+        for name in routes:
+            stock = (work / "stock" / f"{name}.raw").read_bytes()
+            require(
+                all((work / tag / f"{name}.raw").read_bytes() == stock for tag in ("en", "back")),
+                f"English fallback differs: {name}",
+            )
+    require(staged.read_bytes() == original, "Original fixture modified")
+    require(
+        any(observations(work / "stock" / "grid.trace").values()),
+        "No Grid events: use the opt-in UI audit build",
+    )
+    result = report(work, routes)
+    result.update(
+        model=model,
+        unknown_mmio=sorted(stock_unknown),
+        original_unchanged=True,
+        states=len(states),
+        english_fallback=verify_english,
+    )
+    return result
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--emu98", type=Path, required=True, help="Opt-in UI-audit build")
+    parser.add_argument("--staged", type=Path, required=True)
+    parser.add_argument("--model", choices=(*MODELS, "gii-sh4a-experimental"), required=True)
+    parser.add_argument("--factory", action="store_true")
+    parser.add_argument("--verify-english", action="store_true")
+    parser.add_argument("--no-econ", action="store_true")
+    parser.add_argument("--filter", default=".")
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    routes = {
+        name: route
+        for name, route in corpus(include_econ=not args.no_econ).items()
+        if re.search(args.filter, name)
+    }
+    require(bool(routes), "No matching routes")
+    args.out.mkdir()
+    (args.out / "routes.json").write_text(json.dumps(routes, indent=2) + "\n", encoding="utf-8")
+    result = collect(
+        args.emu98.resolve(),
+        args.staged.resolve(),
+        args.model,
+        args.out.resolve(),
+        routes,
+        factory=args.factory,
+        verify_english=args.verify_english,
+    )
+    (args.out / "audit.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(
+        json.dumps(
+            {k: v for k, v in result.items() if k != "candidates"}, ensure_ascii=False, indent=2
+        )
+    )
+
+
+if __name__ == "__main__":
+    main()

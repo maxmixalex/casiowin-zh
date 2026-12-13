@@ -37,6 +37,8 @@ restricted to the two profiles above. See [the firmware intake and porting
 record](docs/firmware-intake-02xx.md) for individual build and runtime results.
 No portable build is a hardware-qualified installation package.
 
+The [portable UI audit](docs/portable-ui-audit.md) batches native screen comparisons and groups untranslated text by original drawing context.
+
 An independent, emulator-only compressed manager candidate (`ZHCMP.G1A`, `CSW_BUILD_COMPRESSED_ADDIN=ON`) performs a quick read-only preflight, then generates or verifies its local LZ4 stock backup only after confirmation, with measured progress in the installation/removal screen. It uses the forward delta for page-level reconstruction. The existing physical candidate and its admission rules are unchanged. The complete integration and qualification boundaries are recorded in [compressed recovery](docs/compressed-recovery.md#compressed-manager-integration-virtual-candidate).
 
 The compressed candidate takes four input files: `ZHCMP.G1A`, `ZH_PATCH.BIN`, `ZH_CN.G1L`, and `ZH_MENU.G1N`. It creates `ZHBACKUP.BIN` locally (8.3 naming). After verified restart, retain both language files; the manager, matching patch and exact backup may be copied to a computer or SD and the internal copies removed. Restore all three to the internal storage root before maintenance. Direct SD-backed transactions remain unqualified and are not offered.

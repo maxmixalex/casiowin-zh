@@ -37,6 +37,8 @@ from casiowin_zh.portable_renderer import literal_address, locate, read_literal
 from casiowin_zh.renderer import BASE
 from casiowin_zh.sh3_context import (
     ERROR_PREFIX,
+    GRAPH_HEADING_OFFSETS,
+    GRAPH_HEADING_SOURCE,
     INFERENCE_FIELDS,
     INFERENCE_FORM,
     INFERENCE_TITLE,
@@ -89,8 +91,12 @@ from casiowin_zh.sh3_link import (
     shared_main_memory,
 )
 from casiowin_zh.sh3_math import (
+    CONIC_SELECT,
+    EACT_NAME,
     EQUA_MENU,
     EQUA_MENU_GII,
+    GRAPH_TABLE,
+    GRAPH_TABLE_GII,
     LIST_NUMBER_DIALOG,
     LIST_NUMBER_RANGE,
     LIST_NUMBER_TITLE,
@@ -292,7 +298,7 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["link_context_sites"], 3)
         self.assertEqual(combined["link_context_rules"], 37)
         self.assertEqual(combined["memory_context_sites"], 13)
-        self.assertEqual(combined["memory_context_rules"], 27)
+        self.assertEqual(combined["memory_context_rules"], 30)
         self.assertEqual(combined["finance_context_sites"], 34)
         self.assertEqual(combined["finance_context_rules"], 94)
         self.assertEqual(combined["program_context_sites"], 10)
@@ -304,22 +310,22 @@ class PortableMiniTest(unittest.TestCase):
         number_rules = 4 if number_sites else 0
         self.assertEqual(
             combined["math_context_sites"],
-            (57 if vector_rules else 54) + popup_rules + number_sites,
+            (57 if vector_rules else 54) + popup_rules + number_sites + 2,
         )
         self.assertEqual(
             combined["math_context_rules"],
-            78 + transfer_rules + vector_rules + popup_rules + number_rules,
+            84 + transfer_rules + vector_rules + popup_rules + number_rules,
         )
         self.assertEqual(
             combined["bound_context_rules"],
-            915 + len(errors) + transfer_rules + vector_rules + popup_rules + number_rules,
+            924 + len(errors) + transfer_rules + vector_rules + popup_rules + number_rules,
         )
         math_rules, math_guards = bind_math_context(rom, result.render.abi)
         self.assertEqual(
             (len(math_rules), len(math_guards)),
             (
-                78 + transfer_rules + vector_rules + popup_rules + number_rules,
-                (75 if vector_rules else 69) + popup_rules + number_sites,
+                84 + transfer_rules + vector_rules + popup_rules + number_rules,
+                (75 if vector_rules else 69) + popup_rules + number_sites + 3,
             ),
         )
         if popup_rules:
@@ -344,6 +350,17 @@ class PortableMiniTest(unittest.TestCase):
                 self.assertTrue(
                     any(g.caller == number + delta and g.source == buffer for g in math_guards)
                 )
+        early = rom.count(GRAPH_TABLE) == 1
+        graph = BASE + locate(rom, GRAPH_TABLE if early else GRAPH_TABLE_GII) + 0x2C
+        self.assertEqual(
+            {
+                g.value
+                for g in math_guards
+                if g.caller == graph and g.source == GRAPH_HEADING_SOURCE
+            },
+            set(GRAPH_HEADING_OFFSETS[0 if early else 1]),
+        )
+        self.assertEqual(len([r for r in math_rules if r.caller == graph]), 6)
         abi = result.render.abi
         dimension_rules = [r for r in math_rules if b"Dimension m" in r.pattern]
         self.assertEqual([r.translation for r in dimension_rules], ["维数"])
@@ -417,6 +434,8 @@ class PortableMiniTest(unittest.TestCase):
                 8 if rom.count(MATRIX_LIST_LATE) == 1 else 6,
             ),
             (bind_math_context, EQUA_MENU if rom.count(EQUA_MENU) == 1 else EQUA_MENU_GII, 0x28),
+            (bind_math_context, CONIC_SELECT, 0x2A),
+            (bind_math_context, EACT_NAME, 0xC),
             (bind_math_context, TABLE_TITLE, 0xE),
             (bind_math_context, VIEW_TITLE, 0xE),
             (bind_math_context, VIEW_ROW_FRAME, 0x40),

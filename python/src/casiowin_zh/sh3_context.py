@@ -1464,6 +1464,8 @@ def bind_stat_context(
 
 MEMORY_HEADER_SOURCE = 2  # the shared native header function has two audited stack layouts
 MEMORY_HEADER_OFFSETS = (0x48, 0x64)
+GRAPH_HEADING_SOURCE = 0x7D  # shared GRAPH/TABLE/DYNA native stack origins
+GRAPH_HEADING_OFFSETS = ((0x1EC, 0x264), (0x78, 0x1F0))
 MATRIX_ROW_PARENT = 0x7E  # audited row helper saved caller at SP+4
 SHEET_ROW_SOURCE = 0x7F  # shared SSHT normal row: two audited buffer origins
 SHEET_ROW_OFFSETS = (0x1B0, 0x1E4)
@@ -1476,6 +1478,7 @@ MATH_BUFFERS = (
     0x4C,
     0x50,
     0x68,
+    0x6C,
     0x70,
     0x78,
     0x94,
@@ -1531,6 +1534,7 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
                 0x10,
                 MEMORY_HEADER_SOURCE,
                 SHEET_ROW_SOURCE,
+                GRAPH_HEADING_SOURCE,
                 MATRIX_ROW_PARENT,
                 *STAT_BUFFERS,
                 *FINANCE_BUFFERS,
@@ -1550,6 +1554,15 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
                 or any(not BASE + OS_START <= ptr < BASE + OS_END for ptr in refs)
             ):
                 raise ValueError("Invalid or duplicate shared ROM source/parent")
+            payload = b"".join(struct.pack(">I", ptr) for ptr in sorted(refs))
+        elif source == GRAPH_HEADING_SOURCE:
+            refs = {row.value for row in rows}
+            if (
+                len(rows) != 2
+                or any(row.left for row in rows)
+                or tuple(sorted(refs)) not in GRAPH_HEADING_OFFSETS
+            ):
+                raise ValueError("Invalid graph heading stack origins")
             payload = b"".join(struct.pack(">I", ptr) for ptr in sorted(refs))
         elif source == SETUP_RIGHT:
             pairs = {(row.left, row.value) for row in rows}
@@ -1590,6 +1603,8 @@ def pointer_guard(base: int, table: int, context: int, fallback: int) -> bytes:
     a.branch("bt", "rom_sources")
     a.op(0x8800 | MEMORY_HEADER_SOURCE)
     a.branch("bt", "memory_header")
+    a.op(0x8800 | GRAPH_HEADING_SOURCE)
+    a.branch("bt", "graph_sources")
     a.op(0x8800 | MATRIX_ROW_PARENT)
     a.branch("bt", "matrix_parent")
     a.op(0x8800 | SHEET_ROW_SOURCE)
@@ -1673,6 +1688,11 @@ def pointer_guard(base: int, table: int, context: int, fallback: int) -> bytes:
     # Exact original row-helper frame stores its parent's PR at SP+4.
     # The helper loads the row pointer from its native row pointer array.
     a.op(0x51F1)  # mov.l @(4,r15),r1
+    a.branch("bra", "pointer_list")
+    a.op(9)
+    a.label("graph_sources")
+    a.op(0x6153)  # mov r5,r1
+    a.op(0x31F8)  # sub r15,r1: original source's frame-relative offset
     a.branch("bra", "pointer_list")
     a.op(9)
     a.label("rom_sources")

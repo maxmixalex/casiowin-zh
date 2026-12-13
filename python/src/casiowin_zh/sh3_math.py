@@ -21,6 +21,7 @@ from casiowin_zh.portable_renderer import NativeABI, locate, read_literal
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
 from casiowin_zh.sh3_context import (
+    GRAPH_HEADING_SOURCE,
     MATRIX_ROW_PARENT,
     SHEET_ROW_SOURCE,
     ContextGuard,
@@ -297,6 +298,15 @@ NUMBER_TITLE = b"\xf9\xc9\xf9\xc9Select Number    \0"
 NUMBER_RANGES = (b"    Fix[0~9]:    \0", b"    Sci[0~9]:    \0")
 
 
+# Shared eActivity and CONICS drawing frames. The relocated message getter
+# and native Grid calls are verified independently of the instruction bytes.
+CONIC_SELECT = bytes.fromhex(
+    "2fe62fd62fc62fb62fa62f962f866873db1d4f227fc481f26053e50181f42f614b0b6453"
+    "dc1965f3940fd319430b750c64034c0be515"
+)
+EACT_NAME = bytes.fromhex("e501d92f490b645365f39441d32e430b756cd22d6403420be515")
+
+
 def bind_math_context(
     rom: bytes, abi: NativeABI, locale: Path = LOCALE
 ) -> tuple[list[ContextRule], list[ContextGuard]]:
@@ -378,6 +388,14 @@ def bind_math_context(
         for pattern in NUMBER_RANGES:
             use(base + 0xA2, 0x78, 0x80169C3A, pattern)
 
+    base = locate(rom, CONIC_SELECT)
+    targets(base, ((0x10, locate_grid), (0x24, grid), (0x2A, getter)))
+    message(base, len(CONIC_SELECT), 0xC, 0x28, 0x11B, 0x8009886C)
+
+    base = locate(rom, EACT_NAME)
+    targets(base, ((2, locate_grid), (0xC, getter), (0x12, grid)))
+    message(base, len(EACT_NAME), 0x6C, 0xA, 0x21F, 0x8010F284)
+
     # Complete five-row equation selection frame, including original menu
     # F-key markers. Only the message-getter buffers are bound.
     menu = EQUA_MENU if rom.count(EQUA_MENU) == 1 else EQUA_MENU_GII
@@ -412,19 +430,34 @@ def bind_math_context(
     message(base + 0x104, 0x12, 0x50, 6, 0xB9, 0x800EB786)
     message(base + 0x104, 0x4C, 0x50, 0x40, 0xC3, 0x800EB7CA)
 
-    # GRAPH and TABLE share a heading function. Preserve the original colon
+    # GRAPH, TABLE and DYNA share a heading function. Preserve the original colon
     # and function-type suffix (Y=, r=, Param, ...).
     if rom.count(GRAPH_TABLE) == 1:
         base = locate(rom, GRAPH_TABLE)
         targets(base, ((8, locate_grid), (0x24, grid)))
         buffer = 0x1EC
+        dynamic_buffer = 0x264
         check_word(rom, base + 0x18, 0xFE98)
     else:
         base = locate(rom, GRAPH_TABLE_GII)
         targets(base, ((0x1A, locate_grid), (0x22, grid)))
         buffer = 0x78
-    for pattern in (b"Graph Func  :\x02", b"Table Func  :\x02"):
+        dynamic_buffer = 0x1F0
+    for pattern in (
+        b"Graph Func  :Param\0",
+        b"Table Func  :Param\0",
+        b"Graph Func  :\x02",
+        b"Table Func  :\x02",
+        b"Dynamic Func:Param\0",
+        b"Dynamic Func:\x02",
+    ):
         use(base + 0x2C, buffer, 0x80168356, pattern)
+    caller = BASE + base + 0x2C
+    del guards[caller]
+    shared_source_guards.extend(
+        ContextGuard(caller, GRAPH_HEADING_SOURCE, value=offset)
+        for offset in (buffer, dynamic_buffer)
+    )
 
     base = locate(rom, TABLE_TITLE)
     targets(base, ((0, locate_grid), (8, grid), (0xE, getter)))

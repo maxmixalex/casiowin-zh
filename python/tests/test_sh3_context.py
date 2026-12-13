@@ -10,6 +10,8 @@ from casiowin_zh.portable_renderer import NativeABI
 from casiowin_zh.renderer import BASE
 from casiowin_zh.sh3_context import (
     ERROR_BUFFER,
+    GRAPH_HEADING_OFFSETS,
+    GRAPH_HEADING_SOURCE,
     MATRIX_ROW_PARENT,
     MEMORY_HEADER_SOURCE,
     SETUP_LEFT,
@@ -194,3 +196,23 @@ class Sh3ContextTest(unittest.TestCase):
         for invalid in ([guard, guard], [ContextGuard(caller, SHEET_ROW_SOURCE, value=1)]):
             with self.assertRaisesRegex(ValueError, "Invalid unconditional"):
                 compile_context_guards(invalid)
+
+    def test_shared_graph_heading_stack_guard(self) -> None:
+        caller = BASE + 0x11000
+        for a, b in GRAPH_HEADING_OFFSETS:
+            rows = [
+                ContextGuard(caller, GRAPH_HEADING_SOURCE, value=b),
+                ContextGuard(caller, GRAPH_HEADING_SOURCE, value=a),
+            ]
+            self.assertEqual(
+                compile_context_guards(rows),
+                struct.pack(">5I", caller, GRAPH_HEADING_SOURCE, 8, a, b) + bytes(12),
+            )
+            for invalid in (
+                rows[:1],
+                [rows[0], rows[0]],
+                [*rows, rows[0]],
+                [rows[0], ContextGuard(caller, GRAPH_HEADING_SOURCE, value=a + 4)],
+            ):
+                with self.assertRaisesRegex(ValueError, "Invalid graph heading stack origins"):
+                    compile_context_guards(invalid)

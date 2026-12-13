@@ -213,7 +213,7 @@ int main(int argc, char** argv) {
         } else if (stat) {
             const bool matrix = stat_direct && argc == 15;
             if ((!matrix && argc != 14) || (n(13) != 0 && n(13) != 4 && n(13) != 0x10 && n(13) != 0x68 && n(13) != 0x50 && n(13) != 0x98 && n(13) != 0x18 && n(13) != 0x44 && n(13) != 0x64 && n(13) != 0x3c &&
-                                !(stat_direct && n(13) <= 0x24c && (n(13) & 3) == 0)))
+                                !(stat_direct && n(13) <= 0x264 && (n(13) & 3) == 0)))
                 throw Fault("invalid STAT fixture buffer offset");
             if (matrix) {
                 if (n(13) != 0x80 || n(14) < 0x80010000 || n(14) >= 0x80250000)

@@ -1120,3 +1120,32 @@ images are unchanged. The coverage matrix retains its previous partial/full
 categories: these are additional tests within existing SET UP coverage.
 
     PYTHONPATH=python/src:python/tests python python/tests/portable_setup_number_integration.py --emu98 /path/to/emu98-cli --staged /path/to/usb-staged.bin
+
+### eActivity, conics and dynamic graph headings
+
+The existing shared catalog now covers the SH3 eActivity directory, empty
+state and file-name dialog, the CONICS equation selector, and GRAPH/TABLE/
+DYNA headings including their exact Param suffix. Native caller and frame
+checks are retained; original directory names, filenames, equations and
+nontranslated values are preserved. No new glyphs or language resources
+are needed.
+
+Eight archived SH3 OS builds pass 200 positive and 448 negative native
+rendering cases (1,496 CPU executions), including wrong caller and wrong
+buffer rejection. Each also passes 21 whole-machine checkpoints in stock
+English, patched English, Chinese and restored English (672 LCD frames):
+GRAPH/TABLE/DYNA type changes, conic focus/vertex/radius, and eActivity
+create/cancel/save/reopen with the exact result 2+3=5. All runs use strict
+MMIO. The math paths leave flash unchanged; activity storage is identical
+across languages, with the saved file present and boot/OS unchanged.
+The eight runs check 28,672 translated glyph pixels and 1,105,472 preserved
+pixels outside translated fields (excluding the softkeys and one native
+save cursor column). All twelve available OS builds compose and reverse
+exactly; G1L/G1N and the four SH4A patched images are unchanged.
+
+The coverage matrix adds partial evidence for DYNA, CONICS and eACT on
+these eight SH3 builds (24 application/build combinations). It does not
+assert exhaustive text coverage, and physical installation admission
+remains unchanged.
+
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_misc_integration.py --emu98 /path/to/emu98-cli --rom /path/to/archive.bin --model fx-sh3-gii-experimental

@@ -16,6 +16,7 @@ from casiowin_zh.portable_renderer import locate
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
 from casiowin_zh.sh3_context import (
+    GRAPH_HEADING_SOURCE,
     MATRIX_ROW_PARENT,
     MEMORY_HEADER_OFFSETS,
     MEMORY_HEADER_SOURCE,
@@ -42,7 +43,7 @@ def verify(
     path: Path, harness: Path, math_only: bool = False, transfer_only: bool = False,
     navigation_only: bool = False, clear_only: bool = False, matrix_rows_only: bool = False,
     mixed_spacing_only: bool = False, list_number_only: bool = False,
-    number_dialog_only: bool = False,
+    number_dialog_only: bool = False, misc_only: bool = False,
 ) -> dict[str, object]:
     raw = path.read_bytes()
     rom = raw.ljust(ROM_SIZE, b"\xff")
@@ -110,6 +111,19 @@ def verify(
         selected_guards = [g for g in math_guards if g.caller in callers]
         if len(rules) != 4:
             raise ValueError("Missing numeric selector rules")
+    if misc_only:
+        rules = [
+            r for r in math + memory
+            if r.pattern.startswith((
+                b"Graph Func", b"Table Func", b"Dynamic Func", b"Select Equation",
+                b"eActivity Name", b"eAct List", b"     No Files", b"Storage Mem[",
+                b"Main Mem ", b"       No Data",
+            ))
+        ]
+        callers = {r.caller for r in rules}
+        selected_guards = [g for g in math_guards + mg if g.caller in callers]
+        if len(rules) != 15:
+            raise ValueError(f"Missing shared misc rules: {len(rules)}")
     if mixed_spacing_only:
         rules = [r for r in rules if r.mixed_spacing]
         callers = {r.caller for r in rules}
@@ -124,6 +138,10 @@ def verify(
         if g.source == 0:
             end = rom.index(0, g.value - BASE)
             exact_sources.setdefault(g.caller, {})[rom[g.value - BASE:end + 1]] = g.value
+    graph_origins = {}
+    for g in selected_guards:
+        if g.source == GRAPH_HEADING_SOURCE:
+            graph_origins.setdefault(g.caller, []).append(g.value)
     matrix_parents = {g.caller: g.value for g in selected_guards if g.source == MATRIX_ROW_PARENT}
     columns = {r.caller: r.x for r in rules}
     guards = {g.caller: 0 if g.source == STAT_STACK_BASE else g.source for g in selected_guards}
@@ -148,7 +166,7 @@ def verify(
         if b"\x01" in r.pattern and not r.date_layout
     )
     cases.extend(date_cases)
-    if math_only:
+    if math_only or misc_only:
         cases = [(r, r.pattern) for r in rules if not r.pattern.endswith(b"\x02")]
         for r in rules:
             if not r.pattern.endswith(b"\x02"):
@@ -161,8 +179,12 @@ def verify(
                 suffixes = (b"\xe5\xa5\0", b"\xe5\xa6\0", b"\xe5\xa7\0")
             elif r.pattern.startswith(b"Outliers  :"):
                 suffixes = (b"Unknown\0",)
-            elif b" Func " in r.pattern:
-                suffixes = (b"Y=\0", b"r=\0", b"Param\0")
+            elif r.pattern.startswith((b"Graph Func", b"Table Func", b"Dynamic Func")):
+                # Param has its own exact rule and must not be tested as an
+                # untranslated prefix suffix.
+                suffixes = (b"Y=\0", b"r=\0", b"Unknown\0")
+            elif r.pattern.startswith((b"Storage Mem[", b"eAct List")):
+                suffixes = (b"        ]\0", b" TEST   ]\0")
             elif r.pattern.startswith((b"Mat ", b"Vct ")) and b":None" in r.pattern:
                 suffixes = (b"    \0",)
             elif r.pattern.startswith(b"Table Setting"):
@@ -208,7 +230,9 @@ def verify(
             stop = caller + 2 if kind == "context-stat-wrong-caller" else caller
             buffer = guards[caller]
             if buffer == MEMORY_HEADER_SOURCE:
-                buffer = MEMORY_HEADER_OFFSETS[int(s.startswith(b"Storage Mem["))]
+                buffer = MEMORY_HEADER_OFFSETS[int(s.startswith((b"Storage Mem[", b"eAct List")))]
+            if buffer == GRAPH_HEADING_SOURCE:
+                buffer = sorted(graph_origins[caller])[int(s.startswith(b"Dynamic Func"))]
             if buffer == SHEET_ROW_SOURCE:
                 buffer = SHEET_ROW_OFFSETS[int(s.startswith((b"1st Cell  :", b"Cell Range:")))]
             parent = matrix_parents.get(caller)
@@ -408,6 +432,7 @@ if __name__ == "__main__":
     parser.add_argument("--mixed-spacing-only", action="store_true")
     parser.add_argument("--list-number-only", action="store_true")
     parser.add_argument("--number-dialog-only", action="store_true")
+    parser.add_argument("--misc-only", action="store_true")
     parser.add_argument("rom", type=Path, nargs="+")
     args = parser.parse_args()
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -427,6 +452,7 @@ if __name__ == "__main__":
                 args.mixed_spacing_only,
                 args.list_number_only,
                 args.number_dialog_only,
+                args.misc_only,
             ),
             args.rom,
         ):

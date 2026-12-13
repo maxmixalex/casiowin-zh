@@ -57,7 +57,7 @@ FIELDS = {
     "equation-poly-select": ((0, 21, 0), (0, 21, 1), (0, 21, 6)),
     "graph-root": ((0, 12, 0),),
     "graph-type": ((0, 12, 0),),
-    "graph-param": ((0, 12, 0),),
+    "graph-param": ((0, 12, 0), (13, 21, 0)),
     "graph-return": ((0, 12, 0),),
     "graph-function": ((0, 12, 0),),
     "table-root": ((0, 12, 0),),

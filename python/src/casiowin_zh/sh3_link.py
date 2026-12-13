@@ -340,6 +340,16 @@ def bind_memory_directory_context(
     translated = shared(0x80113562, b"\xf9\xc9\xf9\xc9     No Data     \0").translation.strip()
     add(ContextRule(0, 0, 21, 0, 21, no_data, "        " + translated, 0, 0, ""), tail + 0x3E, 4)
     add(storage_rule, tail + 0x18, 0x8C)
+    # The empty-directory helper also serves eActivity. Check its alternate
+    # native message ID and reuse the same original stack-buffer guards.
+    if message_id(rom, empty + 0x2E) != 535:
+        raise ValueError("Unverified SH3 empty-activity message ID")
+    exact_message(messages, 534, b"eAct List  \0")
+    no_files = exact_message(messages, 535, b"     No Files        \0")
+    add(shared(0x8010E314, no_files), tail + 0x3E, 4)
+    activity_rule = shared(0x8010E2F0, b"eAct List  [\x02")
+    add(activity_rule, tail + 0x18, 0x8C)
+    add(activity_rule, title + 0x2C, MEMORY_HEADER_SOURCE)
 
     search = locate(rom, MEMORY_SEARCH)
     targets(search, ((0, grid - 0x34), (0xC, getter), (0x14, grid + 0x12E)))

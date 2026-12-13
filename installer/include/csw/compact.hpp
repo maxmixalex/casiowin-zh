@@ -56,4 +56,6 @@ class CompactRecovery {
 // compact header and its authenticated map. Does not interpret the map.
 // The caller must still verify the digest of the located live archive.
 [[nodiscard]] Error locate_compact_exact(Reader raw_flash, Reader packed, std::uint32_t& offset);
+// Locate a byte-exact, even-aligned immutable file of arbitrary size.
+[[nodiscard]] Error locate_storage_file(Reader raw_flash, Reader file, std::uint32_t& offset);
 } // namespace csw

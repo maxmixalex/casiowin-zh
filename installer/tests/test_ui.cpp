@@ -97,7 +97,9 @@ unsigned row_bits(char32_t ch, int row) {
             {U'I', {14, 4, 4, 4, 4, 4, 14}},      {U'K', {17, 18, 20, 24, 20, 18, 17}},
             {U'i', {4, 0, 12, 4, 4, 4, 14}},      {U'f', {6, 8, 8, 30, 8, 8, 8}},
             {U'x', {0, 0, 17, 10, 4, 10, 17}},    {U'-', {0, 0, 0, 14, 0, 0, 0}},
-            {U'G', {14, 17, 16, 23, 17, 17, 14}},
+            {U'G', {14, 17, 16, 23, 17, 17, 14}}, {U'O', {14, 17, 17, 17, 17, 17, 14}},
+            {U'C', {14, 17, 16, 16, 16, 17, 14}}, {U'Z', {31, 1, 2, 4, 8, 16, 31}},
+            {U'_', {0, 0, 0, 0, 0, 0, 31}},       {U'N', {17, 25, 21, 19, 17, 17, 17}},
         };
         for (const auto& glyph : latin) {
             if (glyph.ch == ch) {
@@ -459,6 +461,63 @@ int main(int argc, char** argv) {
         rejected(error);
         check_text(25, 7, U"检查失败");
         capture("rejected-" + std::to_string(static_cast<int>(error)), 0x20);
+    }
+    for (unsigned offset = 0; offset <= help_line_count(3, true, true) - help_visible_lines;
+         ++offset) {
+        help(3, offset, true, true);
+        capture("compressed-help-" + std::to_string(offset), 0x2f);
+    }
+    for (auto mode : {Mode::stock, Mode::localized}) {
+        const auto suffix = mode == Mode::stock ? "-install" : "-uninstall";
+        checked(mode, true);
+        check_text(25, 7, U"预检通过");
+        capture("quick-checked" + std::string(suffix), 0x21);
+        for (auto stage :
+             {BackupStage::system, BackupStage::measure, BackupStage::write, BackupStage::verify}) {
+            const auto label = stage == BackupStage::system    ? U"校验系统"
+                               : stage == BackupStage::measure ? U"准备备份"
+                               : stage == BackupStage::write   ? U"备份中"
+                                                               : U"校验备份";
+            const std::uint32_t total = stage == BackupStage::system    ? csw::profile::os_size
+                                        : stage == BackupStage::verify  ? csw::profile::rom_size
+                                        : stage == BackupStage::measure ? 393216u
+                                                                        : 175346u;
+            for (auto done : {0u, total / 2, total}) {
+                backup_progress(mode, stage, done, total);
+                check_phase(0);
+                check_text(4, 3, mode == Mode::stock ? U"正在安装" : U"正在卸载");
+                check_text(4, 36, label);
+                const auto divisor = total < 1000000 ? 1u : 1024u;
+                check_counter(36, std::to_string(done / divisor) + "/" +
+                                      std::to_string(total / divisor) +
+                                      (divisor == 1 ? " B" : " KiB"));
+                const auto filled = done * 114u / total;
+                for (unsigned col = 0; col < 114; ++col) {
+                    for (int y = 47; y <= 50; ++y) {
+                        const bool solid =
+                            stage == BackupStage::system || stage == BackupStage::verify;
+                        const bool ink =
+                            col < filled && (solid || (static_cast<unsigned>(y) + col) % 2 == 0);
+                        require(at(6 + static_cast<int>(col), y) == static_cast<unsigned>(ink),
+                                "Incorrect backup progress fill");
+                    }
+                }
+                capture("backup-" + std::to_string(static_cast<int>(stage)) + suffix + "-" +
+                            std::to_string(done),
+                        0, Footer::passive);
+            }
+        }
+    }
+    rejected(Error::io, true);
+    check_centered(28, U"文件读写错误");
+    capture("compressed-io-rejected", 0x20);
+    rejected(Error::source, true);
+    check_centered(40, U"ZHBACKUP.BIN");
+    capture("compressed-rejected", 0x20);
+    for (auto error : {Error::io, Error::firmware, Error::resource, Error::packet, Error::source,
+                       Error::target}) {
+        rejected(error, true);
+        capture("compressed-all-rejected-" + std::to_string(static_cast<int>(error)), 0x20);
     }
     unsupported();
     capture("unsupported", 0x20);

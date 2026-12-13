@@ -16,7 +16,9 @@ void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVer
           bool restart_required = false, bool settings_available = true);
 // Advance the ellipsis only from the ordinary UI context, never an ISR or OS world.
 void checking(unsigned frame);
-void checked(Mode mode);
+void checked(Mode mode, bool quick = false);
+enum class BackupStage { system, measure, write, verify };
+void backup_progress(Mode mode, BackupStage stage, std::uint32_t done, std::uint32_t total);
 // completed_pages is measured in pages actually read back successfully.
 void progress(Mode mode, unsigned sector, unsigned completed_pages, bool preparing = false,
               unsigned sectors = static_cast<unsigned>(profile::install_order.size()));
@@ -34,10 +36,11 @@ struct Languages {
 void settings(Mode mode, const Languages& languages, unsigned selected, bool failed = false);
 inline constexpr unsigned help_topics = 4;
 inline constexpr unsigned help_visible_lines = 5;
-[[nodiscard]] unsigned help_line_count(unsigned topic, bool portable = false);
-void help(unsigned topic, unsigned offset = 0, bool portable = false);
+[[nodiscard]] unsigned help_line_count(unsigned topic, bool portable = false,
+                                       bool compressed = false);
+void help(unsigned topic, unsigned offset = 0, bool portable = false, bool compressed = false);
 void finished(Mode mode, bool success);
-void rejected(Error error);
+void rejected(Error error, bool compressed = false);
 void unsupported();
 void unarmed();
 void hardware_rejected();

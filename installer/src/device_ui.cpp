@@ -394,15 +394,37 @@ void checking(unsigned frame) {
     dupdate();
 }
 
-void checked(Mode mode) {
+void checked(Mode mode, bool quick) {
     dclear(C_WHITE);
     bold_check(5, 4);
-    text(25, 7, U"检查通过");
+    text(25, 7, quick ? U"预检通过" : U"检查通过");
     divider(20);
     centered(28, mode == Mode::stock ? U"准备安装中文补丁" : U"准备卸载中文补丁");
     centered(40, U"请勿断电或重启");
     key(0, U"确认");
     key(5, U"取消");
+    dupdate();
+}
+
+void backup_progress(Mode mode, BackupStage stage, std::uint32_t done, std::uint32_t total) {
+    dclear(C_WHITE);
+    text(4, 3, action(mode));
+    phase(0);
+    const auto label = stage == BackupStage::system    ? U"校验系统"
+                       : stage == BackupStage::measure ? U"准备备份"
+                       : stage == BackupStage::write   ? U"备份中"
+                                                       : U"校验备份";
+    text(4, 36, label);
+    done = std::min(done, total);
+    // Keep exact byte counts for small files; all scan totals are page-aligned.
+    if (total < 1000000)
+        counter(done, total, U" B");
+    else
+        counter(done / 1024u, total / 1024u, U" KiB");
+    const auto columns = total == 0 ? 0u : done * bar_columns(1) / total;
+    progress_bar(1, columns,
+                 stage == BackupStage::verify || stage == BackupStage::system ? columns : 0);
+    centered(56, U"请勿断电或重启");
     dupdate();
 }
 
@@ -579,7 +601,21 @@ constexpr auto portable_usage_help = wrap_help(std::array<std::u32string_view, 8
     U"写入失败时不要断电，保留备份并检查原因。",
 });
 
-std::span<const std::u32string_view> help_lines(unsigned topic, bool portable) {
+constexpr auto compressed_usage_help = wrap_help(std::array<std::u32string_view, 12>{
+    U"模拟测试。先保存电脑端完整备份。",
+    U"传入管理器、ZH_PATCH.BIN、G1L 和 G1N。",
+    U"确认后生成或校验本机 ZHBACKUP.BIN。",
+    U"空间不足时停止。取消时不写入备份。",
+    U"确认后请勿断电或重启。完成时按机背 RESTART。",
+    U"重启并确认汉化正常后，管理器、补丁、备份可保存到电脑或 SD 卡，再删除本机文件。",
+    U"请保留完整备份。",
+    U"使用汉化时请保留 G1L 和 G1N 在原位置。",
+    U"再次安装或卸载前，将管理器、补丁和备份传回存储根目录。",
+    U"先切换两项语言为英文，再选卸载。",
+    U"卸载成功并重启后可删除汉化文件。",
+    U"写入失败时不要断电，保留备份并检查原因。",
+});
+std::span<const std::u32string_view> help_lines(unsigned topic, bool portable, bool compressed) {
     switch (topic) {
     case 0:
         return std::span(message_help.lines).first(message_help.count);
@@ -588,6 +624,8 @@ std::span<const std::u32string_view> help_lines(unsigned topic, bool portable) {
     case 2:
         return std::span(patch_help.lines).first(patch_help.count);
     default:
+        if (compressed)
+            return std::span(compressed_usage_help.lines).first(compressed_usage_help.count);
         return portable ? std::span(portable_usage_help.lines).first(portable_usage_help.count)
                         : std::span(usage_help.lines).first(usage_help.count);
     }
@@ -624,11 +662,12 @@ void settings(Mode mode, const Languages& languages, unsigned selected, bool fai
     dupdate();
 }
 
-unsigned help_line_count(unsigned topic, bool portable) {
-    return static_cast<unsigned>(help_lines(std::min(topic, help_topics - 1), portable).size());
+unsigned help_line_count(unsigned topic, bool portable, bool compressed) {
+    return static_cast<unsigned>(
+        help_lines(std::min(topic, help_topics - 1), portable, compressed).size());
 }
 
-void help(unsigned topic, unsigned offset, bool portable) {
+void help(unsigned topic, unsigned offset, bool portable, bool compressed) {
     dclear(C_WHITE);
     topic = std::min(topic, help_topics - 1);
     text(4, 4, U"汉化帮助");
@@ -637,7 +676,7 @@ void help(unsigned topic, unsigned offset, bool portable) {
     constexpr std::array<std::u32string_view, help_topics> tabs{U"消息", U"菜单", U"补丁", U"使用"};
     right(4, titles[topic]);
     divider(12);
-    const auto lines = help_lines(topic, portable);
+    const auto lines = help_lines(topic, portable, compressed);
     const auto max_offset = lines.size() > help_visible_lines
                                 ? static_cast<unsigned>(lines.size()) - help_visible_lines
                                 : 0u;
@@ -662,7 +701,7 @@ void help(unsigned topic, unsigned offset, bool portable) {
     dupdate();
 }
 
-void rejected(Error error) {
+void rejected(Error error, bool compressed) {
     dclear(C_WHITE);
     failure_title();
     switch (error) {
@@ -676,16 +715,16 @@ void rejected(Error error) {
         centered(44, U"ZH_MENU.G1N");
         break;
     case Error::io:
-        centered(28, U"文件读取错误");
+        centered(28, compressed ? U"文件读写错误" : U"文件读取错误");
         centered(40, U"检查存储空间");
         break;
     case Error::source:
         centered(28, U"备份不匹配");
-        centered(40, U"ZH_PAGE.BIN");
+        centered(40, compressed ? U"ZHBACKUP.BIN" : U"ZH_PAGE.BIN");
         break;
     default:
         centered(28, U"备份校验失败");
-        centered(40, U"ZH_PAGE.BIN");
+        centered(40, compressed ? U"ZHBACKUP.BIN" : U"ZH_PAGE.BIN");
         break;
     }
     key(5, U"返回");

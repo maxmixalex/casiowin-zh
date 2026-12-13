@@ -4,6 +4,9 @@
 #include "csw/compact.hpp"
 #include "csw/runtime.hpp"
 #include "csw/ram_probe.hpp"
+#ifdef CSW_COMPRESSED_VIRTUAL
+#include "csw/compressed_device.hpp"
+#endif
 #ifdef CSW_PORTABLE_VIRTUAL
 #include "csw/portable_runtime.hpp"
 #if !defined(CSW_VIRTUAL_SDK_TEST) || !defined(CSW_PRODUCT_UI) || defined(CSW_DEVICE_INSTALLER)
@@ -162,10 +165,12 @@ csw::Mode last_mode = csw::Mode::unknown;
 csw::PreparationSummary last_summary{};
 std::uint8_t* sector_workspace = nullptr;
 #endif
-#ifdef CSW_PRODUCT_UI
+#if defined(CSW_PRODUCT_UI) && !defined(CSW_COMPRESSED_VIRTUAL)
 std::uint8_t* sector_workspace = nullptr;
 #endif
+#ifndef CSW_COMPRESSED_VIRTUAL
 constexpr std::size_t workspace_size = 4096;
+#endif
 
 #ifndef CSW_PRODUCT_UI
 int check_in_os_world() {
@@ -188,6 +193,7 @@ int check_in_os_world() {
 }
 
 #endif
+#ifndef CSW_COMPRESSED_VIRTUAL
 #ifdef CSW_PORTABLE_VIRTUAL
 csw::portable::Session portable_session;
 csw::portable::Transaction* portable_scratch = nullptr;
@@ -509,15 +515,27 @@ csw::Error execute_runtime() {
 }
 #endif
 
+#endif // !CSW_COMPRESSED_VIRTUAL
+
 bool supported_hardware() {
     return gint[HWMPU] == HWMPU_SH7305 && gint[HWCALC] == HWCALC_FX9860G_SH4 &&
            (gint[HWROM] & ~HW_LOADED) == csw::profile::rom_size &&
            (gint[HWFS] & ~HW_LOADED) == HWFS_CASIOWIN;
 }
 
+#if defined(CSW_COMPRESSED_VIRTUAL)
+constexpr std::uint32_t virtual_arm_token = 0x43535756u;
+#endif
 #ifdef CSW_PRODUCT_UI
+#ifdef CSW_COMPRESSED_VIRTUAL
+constexpr bool compressed_ui = true;
+#else
+constexpr bool compressed_ui = false;
+#endif
 void clear_product_plan() {
-#ifdef CSW_PORTABLE_VIRTUAL
+#ifdef CSW_COMPRESSED_VIRTUAL
+    csw::compressed_device::cancel();
+#elif defined(CSW_PORTABLE_VIRTUAL)
     portable_session.cancel();
 #else
     runtime_plan = {};
@@ -525,7 +543,9 @@ void clear_product_plan() {
 }
 
 csw::Mode prepared_source() {
-#ifdef CSW_PORTABLE_VIRTUAL
+#ifdef CSW_COMPRESSED_VIRTUAL
+    return csw::compressed_device::source();
+#elif defined(CSW_PORTABLE_VIRTUAL)
     return portable_session.mapping().source;
 #else
     return runtime_plan.source;
@@ -533,6 +553,9 @@ csw::Mode prepared_source() {
 }
 
 csw::Error prepare_product() {
+#ifdef CSW_COMPRESSED_VIRTUAL
+    return csw::compressed_device::prepare();
+#else
     csw::ui::checking(0);
     clear_product_plan();
     sector_workspace = static_cast<std::uint8_t*>(std::malloc(workspace_size));
@@ -557,6 +580,7 @@ csw::Error prepare_product() {
         error = rehearse_runtime(true);
     }
     return error;
+#endif
 }
 
 #ifdef CSW_DEVICE_INSTALLER
@@ -743,7 +767,7 @@ void product_settings(csw::Mode mode) {
 }
 
 void product_help() {
-#ifdef CSW_PORTABLE_VIRTUAL
+#if defined(CSW_PORTABLE_VIRTUAL) || defined(CSW_COMPRESSED_VIRTUAL)
     constexpr bool portable = true;
 #else
     constexpr bool portable = false;
@@ -752,15 +776,16 @@ void product_help() {
     unsigned offset = 0;
     constexpr std::array<int, csw::ui::help_topics> topics{KEY_F1, KEY_F2, KEY_F3, KEY_F4};
     for (;;) {
-        csw::ui::help(topic, offset, portable);
+        csw::ui::help(topic, offset, portable, compressed_ui);
         const int key = product_key();
         if (key == KEY_F6 || key == KEY_EXIT) {
             return;
         }
         if (key == KEY_UP && offset != 0) {
             --offset;
-        } else if (key == KEY_DOWN && offset + csw::ui::help_visible_lines <
-                                          csw::ui::help_line_count(topic, portable)) {
+        } else if (key == KEY_DOWN &&
+                   offset + csw::ui::help_visible_lines <
+                       csw::ui::help_line_count(topic, portable, compressed_ui)) {
             ++offset;
         } else {
             const auto it = std::find(topics.begin(), topics.end(), key);
@@ -788,7 +813,9 @@ int product_main() {
     bool settings_available = true;
     if (hardware) {
         csw::ui::checking(1);
-#ifdef CSW_PORTABLE_VIRTUAL
+#ifdef CSW_COMPRESSED_VIRTUAL
+        mode = csw::compressed_device::inspect(settings_available);
+#elif defined(CSW_PORTABLE_VIRTUAL)
         // Dynamic language selectors are not yet admitted. Keep the settings
         // shortcut only for the original audited OS ABI.
         settings_available = false;
@@ -847,7 +874,8 @@ int product_main() {
         auto error = prepare_product();
         if (error != csw::Error::ok || prepared_source() != mode) {
             clear_product_plan();
-            csw::ui::rejected(error == csw::Error::ok ? csw::Error::firmware : error);
+            csw::ui::rejected(error == csw::Error::ok ? csw::Error::firmware : error,
+                              compressed_ui);
             wait_back();
             continue;
         }
@@ -859,11 +887,11 @@ int product_main() {
             continue;
         }
 #endif
-        // The confirmation handler uses GETKEY_NONE and never enters the OS
-        // world. Retain the validated plan, but recheck the live archive,
-        // mapping and OS immediately before the first write.
+        // The confirmation handler is key-only. Compressed mode retains only
+        // its quick preflight result; full backup preparation runs afterwards.
+        // Other paths retain the validated plan and recheck before writing.
         clearevents();
-        csw::ui::checked(mode);
+        csw::ui::checked(mode, compressed_ui);
         const auto decision = csw_confirm_key();
         if (decision != KEY_F1) {
             clear_product_plan();
@@ -882,15 +910,16 @@ int product_main() {
             continue;
         }
 #endif
-        // No OS-world calls since the first preparation; avoid a second
-        // full archive search and projection. Revalidate actual live bytes.
-#ifndef CSW_PORTABLE_VIRTUAL
+        // The fixed paths already completed preparation. Compressed mode
+        // performs all persistent backup work after this confirmation.
+#if !defined(CSW_PORTABLE_VIRTUAL) && !defined(CSW_COMPRESSED_VIRTUAL)
         const csw::Reader firmware{nullptr, csw::profile::rom_size, read_firmware};
         const csw::Reader raw{nullptr, csw::profile::rom_size, read_flash};
         error = csw::revalidate_runtime(firmware, raw, runtime_plan);
         if (error != csw::Error::ok || prepared_source() != mode) {
             clear_product_plan();
-            csw::ui::rejected(error == csw::Error::ok ? csw::Error::firmware : error);
+            csw::ui::rejected(error == csw::Error::ok ? csw::Error::firmware : error,
+                              compressed_ui);
             wait_back();
             continue;
         }
@@ -904,12 +933,20 @@ int product_main() {
         }
 #endif
         settings_locked = true;
+#ifdef CSW_COMPRESSED_VIRTUAL
+        error = csw::compressed_device::execute();
+#else
         error = execute_runtime();
+#endif
         clear_product_plan();
-#ifdef CSW_PORTABLE_VIRTUAL
+#if defined(CSW_PORTABLE_VIRTUAL) || defined(CSW_COMPRESSED_VIRTUAL)
+#ifdef CSW_COMPRESSED_VIRTUAL
+        if (error != csw::Error::ok && !csw::compressed_device::started()) {
+#else
         if (error != csw::Error::ok && !portable_started) {
+#endif
             settings_locked = false;
-            csw::ui::rejected(error);
+            csw::ui::rejected(error, compressed_ui);
             wait_back();
             continue;
         }

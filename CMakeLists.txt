@@ -45,6 +45,15 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(csw-installer PRIVATE -Wall -Wextra -Wconversion -Wshadow -Werror)
 endif()
 
+# Experimental compressed recovery. No physical writer or product UI links
+# this target until integration and admission are independently qualified.
+add_library(csw-compression STATIC installer/src/page_codec.cpp installer/src/split_recovery.cpp installer/src/split_plan.cpp installer/src/split_session.cpp)
+target_include_directories(csw-compression PUBLIC installer/include)
+target_link_libraries(csw-compression PUBLIC csw-installer)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(csw-compression PRIVATE -Wall -Wextra -Wconversion -Wshadow -Werror)
+endif()
+
 if(FXSDK_PLATFORM STREQUAL "fx")
     # Cross compilation and container creation are the SDK's responsibility.
     include(GenerateG1A)
@@ -88,8 +97,32 @@ if(FXSDK_PLATFORM STREQUAL "fx")
         csw_product(zhport ZHPORT "ZH Port Test" CSW_VIRTUAL_SDK_TEST)
         target_compile_definitions(zhport PRIVATE CSW_PORTABLE_VIRTUAL=1)
     endif()
+    option(CSW_BUILD_COMPRESSED_ADDIN "Build harness-armed compressed UI integration (SH4A only)" OFF)
+    if(CSW_BUILD_COMPRESSED_ADDIN)
+        add_executable(zhcmp installer/src/calculator.cpp installer/src/device_ui.cpp
+            installer/src/compressed_device.cpp installer/src/os_version.S
+            installer/ram/probe_call.S installer/ram/split_sdk.cpp)
+        target_compile_definitions(zhcmp PRIVATE CSW_PRODUCT_UI=1 CSW_VIRTUAL_SDK_TEST=1 CSW_COMPRESSED_VIRTUAL=1)
+        target_include_directories(zhcmp PRIVATE installer/assets)
+        target_link_libraries(zhcmp PRIVATE csw-compression Gint::Gint)
+        target_compile_options(zhcmp PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-O2;-Wall;-Wextra;-Werror;-fno-exceptions;-fno-rtti;-fno-jump-tables;-fno-stack-protector;-fno-builtin>)
+        target_compile_options(csw-compression PRIVATE -O2 -fno-exceptions -fno-rtti)
+        generate_g1a(TARGET zhcmp OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ZHCMP.G1A"
+            NAME "ZH Compress Test" INTERNAL "@ZHCMP" VERSION "00.35.0000"
+            ICON "${CMAKE_CURRENT_SOURCE_DIR}/installer/assets/icon.png")
+    endif()
     if(CSW_BUILD_INSTALLER_CANDIDATE)
         csw_product(zhinst ZHINST "ZH Install" CSW_DEVICE_INSTALLER installer/ram/nor_guard.cpp)
+    endif()
+    option(CSW_BUILD_BACKUP_TEST "Build harness-armed storage-only compressed backup test" OFF)
+    if(CSW_BUILD_BACKUP_TEST)
+        add_executable(zhbk installer/src/backup_test.cpp)
+        target_compile_definitions(zhbk PRIVATE CSW_BACKUP_VIRTUAL=1)
+        target_link_libraries(zhbk PRIVATE csw-compression Gint::Gint)
+        target_compile_options(zhbk PRIVATE -O2 -Wall -Wextra -Werror -fno-exceptions -fno-rtti)
+        generate_g1a(TARGET zhbk OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ZHBK.G1A"
+            NAME "ZH Backup Test" INTERNAL "@ZHBK" VERSION "00.35.0000"
+            ICON "${CMAKE_CURRENT_SOURCE_DIR}/installer/assets/icon.png")
     endif()
     option(CSW_BUILD_VIRTUAL_WORKER "Build freestanding worker for Emu98 tests only" OFF)
     if(CSW_BUILD_VIRTUAL_WORKER)
@@ -115,6 +148,32 @@ if(FXSDK_PLATFORM STREQUAL "fx")
         endfunction()
         csw_virtual_worker(csw-ram-worker)
         csw_virtual_worker(csw-portable-worker -DCSW_PORTABLE_VIRTUAL=1 -DCSW_PORTABLE_FREESTANDING=1)
+        foreach(ARCH m3 m4-nofpu)
+            set(NAME csw-split-${ARCH}-worker)
+            add_custom_command(
+                OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${NAME}.bin"
+                BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/${NAME}.elf"
+                COMMAND "${CMAKE_CXX_COMPILER}" -std=c++20 -${ARCH} -mb -Os -ffreestanding
+                        -fno-exceptions -fno-rtti -fno-pic -fno-stack-protector -fno-unwind-tables
+                        -fno-asynchronous-unwind-tables -fno-builtin -fno-jump-tables
+                        -Wall -Wextra -Werror -nostdlib -DCSW_SPLIT_FREESTANDING=1
+                        -I${CMAKE_CURRENT_SOURCE_DIR}/installer/include
+                        -I${CMAKE_CURRENT_BINARY_DIR}/generated
+                        -T${CMAKE_CURRENT_SOURCE_DIR}/installer/ram/worker.ld
+                        ${CMAKE_CURRENT_SOURCE_DIR}/installer/ram/split_worker.cpp
+                        ${CMAKE_CURRENT_SOURCE_DIR}/installer/src/page_codec.cpp
+                        ${CMAKE_CURRENT_SOURCE_DIR}/installer/src/split_recovery.cpp
+                        -o "${CMAKE_CURRENT_BINARY_DIR}/${NAME}.elf"
+                COMMAND "${CMAKE_OBJCOPY}" -O binary -j .worker
+                        "${CMAKE_CURRENT_BINARY_DIR}/${NAME}.elf"
+                        "${CMAKE_CURRENT_BINARY_DIR}/${NAME}.bin"
+                DEPENDS installer/ram/split_worker.cpp installer/ram/worker.ld
+                        installer/src/page_codec.cpp installer/src/split_recovery.cpp
+                        installer/include/csw/page_codec.hpp installer/include/csw/split_recovery.hpp
+                        installer/include/csw/ram_worker.hpp
+                VERBATIM)
+            add_custom_target(${NAME} ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/${NAME}.bin")
+        endforeach()
     endif()
 elseif(CMAKE_CROSSCOMPILING)
     message(FATAL_ERROR "Only fxSDK's fx-9860G cross target is supported")
@@ -126,6 +185,12 @@ else()
     target_link_libraries(casiowin-installer PRIVATE csw-installer)
     include(CTest)
     if(BUILD_TESTING)
+        add_executable(compression-tests installer/tests/test_compression.cpp)
+        target_link_libraries(compression-tests PRIVATE csw-compression)
+        add_test(NAME compression-tests COMMAND compression-tests)
+        add_executable(split-session-tests installer/tests/test_split_session.cpp)
+        target_link_libraries(split-session-tests PRIVATE csw-compression)
+        add_test(NAME split-session-tests COMMAND split-session-tests)
         add_executable(installer-tests installer/tests/test_installer.cpp)
         target_link_libraries(installer-tests PRIVATE csw-installer)
         add_test(NAME installer-tests COMMAND installer-tests)
@@ -147,6 +212,21 @@ else()
         set(CSW_TEST_PORTABLE_WORKER "" CACHE FILEPATH "Cross-compiled dynamic virtual RAM test worker")
         set(CSW_TEST_COMPACT "" CACHE FILEPATH "Private compact recovery stored in CSW_TEST_ROM")
         if(CSW_EMU98_INCLUDE AND CSW_EMU98_CORE)
+            add_executable(emu98-split-guest-tests installer/tests/emu98_split_guest.cpp)
+            target_include_directories(emu98-split-guest-tests PRIVATE "${CSW_EMU98_INCLUDE}")
+            target_link_libraries(emu98-split-guest-tests PRIVATE csw-compression "${CSW_EMU98_CORE}")
+            add_executable(emu98-split-tests installer/tests/emu98_split.cpp)
+            target_include_directories(emu98-split-tests PRIVATE "${CSW_EMU98_INCLUDE}")
+            target_link_libraries(emu98-split-tests PRIVATE csw-compression "${CSW_EMU98_CORE}")
+            add_executable(emu98-compressed-sdk-tests installer/tests/emu98_compressed_sdk.cpp)
+            target_include_directories(emu98-compressed-sdk-tests PRIVATE "${CSW_EMU98_INCLUDE}")
+            target_link_libraries(emu98-compressed-sdk-tests PRIVATE csw-compression "${CSW_EMU98_CORE}")
+            add_executable(emu98-backup-tests installer/tests/emu98_backup.cpp)
+            target_include_directories(emu98-backup-tests PRIVATE "${CSW_EMU98_INCLUDE}")
+            target_link_libraries(emu98-backup-tests PRIVATE csw-compression "${CSW_EMU98_CORE}")
+            add_executable(emu98-compression-tests installer/tests/emu98_compression.cpp)
+            target_include_directories(emu98-compression-tests PRIVATE "${CSW_EMU98_INCLUDE}")
+            target_link_libraries(emu98-compression-tests PRIVATE csw-compression "${CSW_EMU98_CORE}")
             add_executable(emu98-portable-tests installer/tests/emu98_portable.cpp)
             target_include_directories(emu98-portable-tests PRIVATE "${CSW_EMU98_INCLUDE}")
             target_link_libraries(emu98-portable-tests PRIVATE csw-installer "${CSW_EMU98_CORE}")

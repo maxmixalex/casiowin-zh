@@ -818,7 +818,7 @@ def bind_econ_context(
 # the native return address (four trailing bytes); offsets describe the
 # original buffer at the Grid entry, not an emulator-specific address.
 ECON_FORM_SOURCE = 0x7C
-ECON_FORM_OFFSETS = (0x15C, 0x19C, 0x1C4, 0x1E4, 0x2F4)
+ECON_FORM_OFFSETS = (0x84, 0x15C, 0x19C, 0x1C4, 0x1E4, 0x2F4)
 ECON_FORM_PARENTS = (
     # channel configuration
     (0x1C4, 22, -10, "d51d3efc4c0b64e365d264f3d31b67e3e664430b740468b3d919"),
@@ -880,7 +880,7 @@ def bind_econ_form_context(
     rom: bytes, abi: NativeABI, locale: Path = LOCALE
 ) -> tuple[list[ContextRule], list[ContextGuard]]:
     """Port the shared translated labels to verified native generated rows."""
-    parents = discover_econ_form_parents(rom, abi)
+    parents = discover_econ_form_parents(rom, abi) + discover_econ_probe_parents(rom, abi)
     source = load_context(locale / "context.tsv")
     prefixes = (
         b" CH ",
@@ -903,6 +903,10 @@ def bind_econ_form_context(
         b"Real Scroll :",
         b" Gph",
         b"      [Voltage]",
+        b" Slope    :",
+        b" Intercept:",
+        b" Unit Name:",
+        b" Warm-up  :",
     )
     titles = (b"Channel Setup\0", b"Graph Setup\0", b"Mode:Graph Analysis\0")
     catalog = [
@@ -949,7 +953,232 @@ def combine_econ_context(
     # their exact behavior; avoid duplicate patterns when forms overlap.
     keys = {(r.caller, r.pattern, r.x, r.bound) for r in forms}
     rules = forms + [r for r in rules if (r.caller, r.pattern, r.x, r.bound) not in keys]
-    return rules, guards + form_guards
+    extra, extra_guards = bind_econ_extra_context(rom, abi, locale)
+    return rules + extra, guards + form_guards + extra_guards
+
+
+# These complete row layouts use the same native argument order in the eight
+# reviewed SH3 builds. Only PC-relative literal displacements are relocated.
+ECON_LIST_HEADER = bytes.fromhex(
+    "d81ce501480b6453dc1b902300fe880189078802890a8803890d880b8910a0350009d4164c0be515a00ee331d4144c0be515a009e332d4134c0be515a004e332d4114c0be515"
+)
+ECON_LIST_EMPTY = bytes.fromhex(
+    "da2c6e53db2cdd2d60ed88048b1ae504480be401904800fe880189078802890888038906880b8907a0120009e515a00564b3e515a00264a3e51564d34c0b0009"
+)
+ECON_CONVERTER_ENTRY = bytes.fromhex(
+    "dd232f864f227fac1f421f531f61e5014d0b6453dc1fd4204c0be515e5024d0be401d81ed41e480b1f44e5024d0be40ad41ce5154c0b2f42e5054d0be4016ef3d51a7e14d918490b64e3db1950a1880489058803893088028931a0330009d515"
+)
+ECON_CONVERTER_ROWS = bytes.fromhex(
+    "d55aa0040009d55aa0010009d5594b0b64e3e5154c0b64e3d557490b64e3e5064d0be40150a28806890388058904a0060009d552a0040009d551a0010009d54d4b0b64e3e5154c0b64e3e5074d0be40150a3880089058808890688098907a00b0009d548a0040009d547a0010009d547490b64e3a0030009d53e4b0b64e3e5154c0b64e3"
+)
+ECON_PROBE_ENTRY = bytes.fromhex(
+    "2fe6e301901f6e432fd62fc62fb62fa62f962f864f223f0cdd1360631f7188062f328f366953"
+)
+ECON_PROBE_ROWS = bytes.fromhex(
+    "67c3e60265e34d0b64f3e600d74765e34d0b64f3d546480b64c365c3d3456493430b742467c3e60465e34d0b64f3d542480b64c3d23f65c36493420b743067c3e60565e34d0b64f3d53c480b64b3659375134a0b64b3e615d33965c3430b64b367c3e60665e34d0b64f3d536480b64b3d235e60a65f37508420b549865f375084a0b64b3d5314a0b64b3e615d32c65c3430b64b367c3e60765e34d0b64f3"
+)
+ECON_PROBE_EDIT = bytes.fromhex(
+    "60e3880289098804890a8805890b8806890c8807890da0110009d71ea00a0009d71ea0070009d71da0040009d71da0010009d71ce60065e34d0b64f3"
+)
+ECON_CONFIRM_ENTRY = bytes.fromhex(
+    "2fa62f962f864f22d30d7ffc2f42430be405d80cd90cda0ddb0ddc0edd0ede0fd30f430b"
+)
+ECON_CONFIRM_ROWS = bytes.fromhex(
+    "e5024d0be404d4414e0b0009e5034d0be405d43fa0100009e5024d0be404d43d4e0b0009e5034d0be405d43ba0040009e5034d0be408d4394e0b0009e5054d0be407d4374e0b0009e5064d0be407d4354e0b0009"
+)
+ECON_MEMORY_NUMBER = bytes.fromhex(
+    "dd47e80ede47eb01ec02d347430be40360f28801890f8804891c8805892a880689388807894c880a896088098b01a0970009a0a60009e5034e0be405d43b4d0b0009e5054e0be407d4394d0b0009"
+)
+ECON_SAMPLE_ENTRY = bytes.fromhex("2fe6e5012fd62fc62fb64f222f46dd584d0b6453de57d4584e0be515db57")
+ECON_SAMPLE_PROMPT = bytes.fromhex("e5074d0be406e515d4134e0b0009")
+
+
+def econ_local_site(rom: bytes, shape: bytes) -> int | None:
+    pattern = b"".join(
+        re.escape(shape[i : i + 1]) + b"." if shape[i] >> 4 == 13 else re.escape(shape[i : i + 2])
+        for i in range(0, len(shape), 2)
+    )
+    sites = [
+        m.start()
+        for m in re.compile(pattern, re.S).finditer(rom, OS_START, OS_END)
+        if not m.start() % 2
+    ]
+    return sites[0] if len(sites) == 1 else None
+
+
+def econ_literal_text(rom: bytes, load: int, expected: bytes) -> int:
+    ptr = read_literal(rom, load)
+    pos = ptr - BASE
+    if not OS_START <= pos <= OS_END - len(expected) or rom[pos : pos + len(expected)] != expected:
+        raise ValueError("Unverified E-CON row source")
+    return ptr
+
+
+def discover_econ_probe_parents(rom: bytes, abi: NativeABI) -> list[tuple[int, int]]:
+    entry = econ_local_site(rom, ECON_PROBE_ENTRY)
+    start = econ_local_site(rom, ECON_PROBE_ROWS)
+    if entry is None or start is None or start - entry != 0x154:
+        return []
+    try:
+        if read_literal(rom, entry + 0x18) != discover_econ_sites(rom, abi)[0].entry:
+            return []
+        for delta, label in (
+            (0x14, b" Slope    :\0"),
+            (0x2E, b" Intercept:\0"),
+            (0x48, b" Unit Name:\0"),
+            (0x6A, b" Warm-up  :\0"),
+            (0x84, b"sec\0"),
+        ):
+            econ_literal_text(rom, start + delta, label)
+    except ValueError:
+        return []
+    return [(BASE + start + delta, 0x84) for delta in (0x2E, 0x48, 0x6A, 0x9E)]
+
+
+def bind_econ_extra_context(
+    rom: bytes, abi: NativeABI, locale: Path = LOCALE
+) -> tuple[list[ContextRule], list[ContextGuard]]:
+    """Bind the native setup/probe directory, converter, and fixed prompts."""
+    if abi.architecture != "sh3":
+        return [], []
+    source = load_context(locale / "context.tsv")
+    rules: list[ContextRule] = []
+    guards: list[ContextGuard] = []
+
+    def shared(caller: int, original: int, pattern: bytes) -> None:
+        rule = next(r for r in source if r.caller == original and r.pattern == pattern)
+        rules.append(replace(rule, caller=BASE + caller))
+
+    def fixed(
+        caller: int, load: int, original: int, pattern: bytes, multiple: bool = False
+    ) -> None:
+        ptr = econ_literal_text(rom, load, pattern)
+        shared(caller, original, pattern)
+        guards.append(
+            ContextGuard(BASE + caller, 0, value=ptr)
+            if multiple
+            else ContextGuard(BASE + caller, ptr)
+        )
+
+    # Editing uses the same native form with a distinct group of immutable
+    # title strings; preserve the current user-defined name and parameters.
+    entry = econ_local_site(rom, ECON_PROBE_ENTRY)
+    edit = econ_local_site(rom, ECON_PROBE_EDIT)
+    if (
+        entry is not None
+        and edit is not None
+        and edit - entry == 0x92
+        and read_literal(rom, entry + 0x18) == discover_econ_sites(rom, abi)[0].entry
+    ):
+        caller = discover_econ_sites(rom, abi)[1].caller
+        for offset, label, translation in (
+            (0x1A, b"Edit Probe Name\0", "编辑探头名称"),
+            (0x20, b"Edit Slope\0", "编辑斜率"),
+            (0x26, b"Edit Intercept\0", "编辑截距"),
+            (0x2C, b"Edit Unit Name\0", "编辑单位名称"),
+            (0x32, b"Edit Warm-up\0", "编辑预热时间"),
+        ):
+            ptr = econ_literal_text(rom, edit + offset, label)
+            rules.append(ContextRule(caller, 0, 21, 0, 21, label, translation, 0, 0, ""))
+            guards.append(ContextGuard(caller, ECON_FORM_SOURCE, value=ptr))
+
+    head = econ_local_site(rom, ECON_LIST_HEADER)
+    empty = econ_local_site(rom, ECON_LIST_EMPTY)
+    if (
+        head is not None
+        and empty is not None
+        and empty - head == 0xB4
+        and (
+            read_literal(rom, head) == BASE + abi.grid - 0x34
+            and read_literal(rom, head + 8) == BASE + abi.grid + 0x12E
+        )
+    ):
+        for delta, orig, label in (
+            (0x28, 0x801AAD90, b"Setup-MEM List\0"),
+            (0x32, 0x801AADA2, b"Custom Probe List\0"),
+            (0x3C, 0x801AADA2, b"Assign Custom Probe\0"),
+            (0x46, 0x801AADAE, b"Sample Data List\0"),
+        ):
+            fixed(head + delta, head + delta - 6, orig, label)
+        for delta, orig, label in (
+            (0, 0x801AAE12, b"   No Custom Probe\0"),
+            (4, 0x801AADF6, b"    No Setup-MEM\0"),
+            (6, 0x801AAE1E, b"   No Sample Data\0"),
+        ):
+            fixed(empty + 0x40, empty + delta, orig, label, multiple=True)
+
+    entry = econ_local_site(rom, ECON_CONVERTER_ENTRY)
+    rows = econ_local_site(rom, ECON_CONVERTER_ROWS)
+    if (
+        entry is not None
+        and rows is not None
+        and rows - entry == 0xB8
+        and (
+            read_literal(rom, entry) == BASE + abi.grid - 0x34
+            and read_literal(rom, entry + 0x14) == BASE + abi.grid + 0x12E
+        )
+    ):
+        for load, label in (
+            (entry + 0x40, b"F1:Calculator :\0"),
+            (rows + 0x18, b"F2:Model Type :\0"),
+            (rows + 0x62, b"F3:Calibration:None\0"),
+            (rows + 0x68, b"F3:Calibration:CH 1\0"),
+            (rows + 0x6E, b"F3:Zero Adjust:CH 1\0"),
+        ):
+            econ_literal_text(rom, load, label)
+        for delta, original, patterns in (
+            (0x18, 0x801B071A, (b"F1:Calculator :\x02",)),
+            (0x4A, 0x801B074C, (b"F2:Model Type :\x02",)),
+            (0x84, 0x801B0794, (b"F3:Calibration:None\0", b"F3:Calibration:\x02")),
+        ):
+            for pattern in patterns:
+                shared(rows + delta, original, pattern)
+            guards.append(ContextGuard(BASE + rows + delta, 0x14))
+        rules.append(
+            ContextRule(BASE + rows + 0x84, 0, 21, 3, 14, b"F3:Zero Adjust:\x02", "清零", 0, 0, "")
+        )
+
+    entry = econ_local_site(rom, ECON_CONFIRM_ENTRY)
+    rows = econ_local_site(rom, ECON_CONFIRM_ROWS)
+    if (
+        entry is not None
+        and rows is not None
+        and rows - entry == 0x144
+        and (
+            read_literal(rom, entry + 0x1C) == BASE + abi.grid - 0x34
+            and read_literal(rom, entry + 0x1E) == BASE + abi.grid + 0xD2
+        )
+    ):
+        for delta, load, orig, pattern in (
+            (0xC, 6, 0x801AE680, b"Initialize\0"),
+            (0x3C, 0x12, 0x801AE690, b"Current Setup?\0"),
+            (0x48, 0x42, 0x801AE6D8, b"Yes:[F1]\0"),
+            (0x54, 0x4E, 0x801AE6E8, b"No :[F6]\0"),
+        ):
+            fixed(rows + delta, rows + load, orig, pattern)
+
+    number = econ_local_site(rom, ECON_MEMORY_NUMBER)
+    if (
+        number is not None
+        and read_literal(rom, number) == BASE + abi.grid + 0xD2
+        and read_literal(rom, number + 4) == BASE + abi.grid - 0x34
+    ):
+        econ_literal_text(rom, number + 0x48, b"[1~99]:\0")
+        fixed(number + 0x42, number + 0x3C, 0x801AD306, b"Memory Number\0")
+
+    entry = econ_local_site(rom, ECON_SAMPLE_ENTRY)
+    rows = econ_local_site(rom, ECON_SAMPLE_PROMPT)
+    if (
+        entry is not None
+        and rows is not None
+        and rows - entry == 0x150
+        and (
+            read_literal(rom, entry + 0xE) == BASE + abi.grid - 0x34
+            and read_literal(rom, entry + 0x14) == BASE + abi.grid + 0x12E
+        )
+    ):
+        fixed(rows + 0xE, rows + 8, 0x801AEF3E, b"Press:[EXE]\0")
+    return rules, guards
 
 
 # The original exception dispatcher uses a 50/52-row table of error numbers

@@ -1209,3 +1209,30 @@ No physical sensor acquisition or installer admission is claimed. The matrix
 adds evidence to the existing eight partial E-CON entries, not new cells.
 
     PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_econ_form_integration.py --help
+
+
+### E-CON setup memory, custom probes and converter
+
+The SH3 E-CON context stage now includes 583 rules at 22 rendering
+sites. Setup memory and sample-data lists, custom-probe selection and
+editing, memory-number and confirmation dialogs, and converter settings
+reuse native UI text and shared translations. Numeric values, file names,
+probe units and calculator model names remain native. Existing help glyphs
+for zero adjustment are reused in the portable SH3 context only.
+
+All eight archived SH3 builds pass 23 key-driven checkpoints in stock
+English, patched English, Chinese and restored English (736 LCD frames).
+Tests save and reopen a named configuration and a custom probe at slot 1,
+enter probe editing and parameter pages, switch converter models and
+check cancellation/confirmation screens. The 94,080 glyph pixels and
+336,640 preserved pixels pass; storage is byte-identical across languages,
+with no CPU exceptions or unknown MMIO. Twelve reference builds compose
+and reverse exactly, with unchanged G1L/G1N and SH4A patched images.
+142 unit tests pass and 20 skip; Ruff and Mypy pass.
+
+This does not qualify actual sensor acquisition, calibration, zeroing or
+program generation. The converter's missing-sensor error and the invalid
+setup-name prompt still need localization. Coverage cells and physical
+installation admission remain unchanged.
+
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_econ_storage_integration.py --help

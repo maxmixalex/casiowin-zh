@@ -26,8 +26,8 @@ from casiowin_zh.catalog import (
     compile_pixel_labels,
     encode_text,
     load_context,
-    load_glyphs,
     load_pixel_labels,
+    load_portable_glyphs,
     portable_context_label,
 )
 from casiowin_zh.context_sites import (
@@ -383,7 +383,7 @@ def build_context_experiment(
         )
     if not selected:
         raise ValueError("No uniquely matched context rules")
-    glyphs = load_glyphs(locale / "glyphs.json", supplement=locale / "glyphs-sh3.json")
+    glyphs = load_portable_glyphs(locale, result.abi.architecture)
     records, pool, directory = compile_context(selected, glyphs, mixed_spacing=True)
     directory = remap_directory(directory, callers)
     # Preserve the exact 2.05 date/duration rendering logic. Text is still

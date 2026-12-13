@@ -215,6 +215,15 @@ def load_glyphs(
     return glyphs
 
 
+def load_portable_glyphs(locale: Path, architecture: str) -> dict[str, Glyph]:
+    """Reuse existing help bitmaps for the SH3 zero-adjustment field."""
+    glyphs = load_glyphs(locale / "glyphs.json", supplement=locale / "glyphs-sh3.json")
+    if architecture == "sh3":
+        for char in "清零":
+            glyphs[char] = replace(glyphs[char], scope="context")
+    return glyphs
+
+
 # These dedicated native PRGM resources insert BASIC command tokens. Keep
 # their original spelling; the surrounding navigation categories can be localized.
 PROGRAM_COMMAND_MENU_IDS = frozenset({254, *range(517, 539), *range(541, 546), *range(555, 559)})

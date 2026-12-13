@@ -14,7 +14,7 @@ from pathlib import Path
 from casiowin_zh.architecture import startup_family
 from casiowin_zh.assembler import Assembler
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START, ROM_SIZE
-from casiowin_zh.catalog import LOCALE, compile_glyphs, load_glyphs
+from casiowin_zh.catalog import LOCALE, compile_glyphs, load_portable_glyphs
 from casiowin_zh.native import sha256
 from casiowin_zh.portable_messages import compile_messages
 from casiowin_zh.renderer import BASE, NativeLayout, grid_wrapper, pixel_painter
@@ -264,10 +264,7 @@ def build_experiment(rom: bytes, locale: Path = LOCALE) -> RenderExperiment:
     abi = discover_abi(rom)
     msg = compile_messages(rom, locale)
     # The historically SH3-only extension is shared by portable renderers.
-    glyphs = load_glyphs(
-        locale / "glyphs.json",
-        supplement=locale / "glyphs-sh3.json",
-    )
+    glyphs = load_portable_glyphs(locale, abi.architecture)
     primary, extension = compile_glyphs(glyphs)
     base = candidate_base(rom)
     layout = native_layout(rom, abi, msg.body_offset, base)

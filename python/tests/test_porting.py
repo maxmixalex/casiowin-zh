@@ -60,14 +60,16 @@ class PortingTest(unittest.TestCase):
             self.skipTest("CASIOWIN_TEST_PORT_ROM not supplied")
         rom = Path(path).read_bytes()
         data, profile, count = build_menu_only(rom)
-        self.assertEqual((profile, count), ("casio-menu-0202", 625))
         table = english_table(discover_tables(rom), "menu")
+        self.assertEqual(
+            (profile, count), ("casio-menu-0202", 625 + len(reviewed_menu_entries(table)))
+        )
         entries = unpack_resource(data, "menu", count=1102, identity=table.identity)
         self.assertEqual(entries[0], b"Chinese\0")
         self.assertEqual(entries[994], table.entries[994])
         self.assertNotEqual(entries[965], table.entries[965])
         self.assertEqual(
-            sum(a != b for a, b in zip(entries[1:], table.entries[1:], strict=True)), 625
+            sum(a != b for a, b in zip(entries[1:], table.entries[1:], strict=True)), count
         )
         self.assertEqual(build_menu_only(rom[OS_START:])[0], data)
         self.assertEqual(build_menu_only(bytes([0xA5]) * OS_START + rom[OS_START:])[0], data)

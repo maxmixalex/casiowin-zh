@@ -991,6 +991,8 @@ ECON_FORM_PARENTS = (
     # channel configuration
     (0x1C4, 22, -10, "d51d3efc4c0b64e365d264f3d31b67e3e664430b740468b3d919"),
     (0x1C4, 22, -10, "8b02d523490b64e365d264f3d22167e36683420b74047801e304"),
+    # Photogate subtype description shares the native channel buffer.
+    (0x1C4, 22, -8, "0009d52d4c0b64e367e365d264f3d22be60a420b7404a0700009"),
     (0x1C4, 22, -8, "952b35fc490b64e367e365d264f3d213e60a420b7404d312e507"),
     # sample configuration, including computed duration and FFT
     (0x1E4, 22, -8, "0009d51b4b0b64e367e365c264f3d219e602420b7408d5184a0b"),
@@ -1081,6 +1083,7 @@ def bind_econ_form_context(
         b"Graph Setup\0",
         b"Mode:Graph Analysis\0",
         b"100~999Lum Int\0",
+        b"Open to Open\0",
     )
     catalog = [
         r

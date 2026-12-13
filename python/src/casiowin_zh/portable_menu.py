@@ -15,9 +15,15 @@ from casiowin_zh.bitmap import main_menu
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START
 from casiowin_zh.catalog import LOCALE, load_glyphs, load_main_menu
 from casiowin_zh.native import HEADER_SIZE, sha256
-from casiowin_zh.portable_renderer import RenderExperiment, build_experiment, locate, read_literal
+from casiowin_zh.portable_renderer import (
+    RenderExperiment,
+    build_experiment,
+    locate,
+    native_layout,
+    read_literal,
+)
 from casiowin_zh.relocation import allocate_erased
-from casiowin_zh.renderer import BASE, MainMenuLayout, NativeLayout, menu_code
+from casiowin_zh.renderer import BASE, MainMenuLayout, menu_code
 
 HEADER_PREFIX = bytes.fromhex("e6046403e5004618470b6e0364e3")
 ICON_PREFIX = bytes.fromhex("64f3e64ce500470bec103ec38907")
@@ -154,7 +160,7 @@ def build_menu_experiment(rom: bytes, locale: Path = LOCALE) -> RenderExperiment
     )
     # The language guard needs only the relocated message-table body offset.
     count = struct.unpack_from(">H", result.language, HEADER_SIZE + 12)[0] + 1
-    native = NativeLayout(active=result.abi.active, body=14 + 2 * count)
+    native = native_layout(rom, result.abi, 14 + 2 * count, result.base, result.language)
     header, table, icons = main_menu(
         rom,
         load_main_menu(locale / "main-menu.json"),

@@ -20,6 +20,7 @@ from casiowin_zh.catalog import (
 )
 from casiowin_zh.native import NATIVE_HEADER, unpack_resource
 from casiowin_zh.portable_messages import (
+    PORTABLE_LANGUAGE_NAME,
     RESET_BANNER_SOURCE,
     check_promoted_codes,
     compile_messages,
@@ -66,11 +67,11 @@ class PortableResourcesTest(unittest.TestCase):
             entries[int(key)] = text_value(row["source"]).encode("ascii") + b"\0"
         ids = load_int_list(load_object(TARGET)["active_ids"])
         selected = reviewed_message_entries(entries, ids)
-        self.assertEqual(len(selected), 86)
+        self.assertEqual(len(selected), 87)
         self.assertEqual(selected[163], "行变换")
         entries[163] = b"Different source\0"
         self.assertNotIn(163, reviewed_message_entries(entries, ids))
-        self.assertEqual(len(reviewed_message_entries(entries[:900], ids)), 79)
+        self.assertEqual(len(reviewed_message_entries(entries[:900], ids)), 80)
         entries[537] = b"Different warning line\0"
         self.assertTrue(
             all(i not in reviewed_message_entries(entries, ids) for i in range(536, 542))
@@ -110,6 +111,7 @@ class PortableResourcesTest(unittest.TestCase):
             },
             load_portable_glyphs(LOCALE, "sh4a"),
             mixed_spacing=True,
+            language_name=PORTABLE_LANGUAGE_NAME,
         )
         self.assertEqual(
             (message.language, message.table_length), (reference_language, reference_length)

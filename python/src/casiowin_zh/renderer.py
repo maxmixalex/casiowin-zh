@@ -71,6 +71,9 @@ class NativeLayout:
     context_records: int = CONTEXT_RECORDS
     context_code: int = CONTEXT_CODE
     date_code: int = DATE_CODE
+    language_name: bytes = NAME
+    language_probe_offset: int = 0
+    language_probe: bytes = b""
 
 
 DEFAULT_LAYOUT = NativeLayout()
@@ -110,9 +113,27 @@ def guard(
     emit(0x6133)
     literal(0, layout.body)
     emit(0x310C)
-    for c in NAME:
+    for c in layout.language_name:
         emit(0x6014)
         emit(0x8800 | c)
+        branch("bf", fallback)
+    # Portable packages use the ordinary display name Chinese. Keep an
+    # independent exact resource probe so a foreign same-named table
+    # does not activate our renderer.
+    if layout.language_probe:
+        if not 0 < layout.language_probe_offset <= table_len - len(layout.language_probe):
+            raise ValueError("Language identity probe outside resource")
+        if len(layout.language_probe) != 4 or layout.language_probe_offset % 4:
+            raise ValueError("Invalid aligned language identity probe")
+        emit(0x6133)
+        literal(0, layout.language_probe_offset)
+        emit(0x310C)
+        emit(0x6013)
+        emit(0xC803)
+        branch("bf", fallback)
+        emit(0x6112)
+        literal(0, int.from_bytes(layout.language_probe, "big"))
+        emit(0x3100)
         branch("bf", fallback)
 
 
@@ -408,7 +429,12 @@ def grid_wrapper(table_len: int, count: int, *, layout: NativeLayout = DEFAULT_L
     emit(0x3C0C)
     emit(0x6D43)
     literal(10, BASE + layout.matches)
-    emit(0xEB00 | count)
+    if not 0 < count <= 191:
+        raise ValueError("Message match directory count outside allocation")
+    if count < 128:
+        emit(0xEB00 | count)
+    else:
+        literal(11, count)
     label("candidate")
     emit(0x60A1)
     emit(0x600D)

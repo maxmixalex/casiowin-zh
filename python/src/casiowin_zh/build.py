@@ -170,9 +170,10 @@ def build_language(
     glyphs: dict[str, Glyph],
     *,
     mixed_spacing: bool = False,
+    language_name: bytes = b"Chinese-Z10\0",
 ) -> tuple[bytes, bytes, int]:
     entries, _ = read_native(rom, OFFSETS["message"], "message", COUNTS["message"])
-    entries[0] = b"Chinese-Z10\0"
+    entries[0] = language_name
     widths: dict[int, int] = {}
     if not active_ids or len(set(active_ids)) != len(active_ids):
         raise ValueError("Invalid active message inventory")

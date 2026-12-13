@@ -145,6 +145,7 @@ def grid_mini_support(
     *,
     native: NativeLayout = DEFAULT_LAYOUT,
     layout: GridMiniLayout = DEFAULT_GRID_LAYOUT,
+    support_limit: int = GRID_MINI_SUPPORT_LIMIT,
 ) -> bytes:
     """Guard and stock/draw continuations in the existing blank menu gap."""
     a = Assembler(BASE + layout.support)
@@ -197,7 +198,7 @@ def grid_mini_support(
     stock = a.finish()
     result = code.ljust(draw_offset, b"\xff") + draw
     result = result.ljust(layout.stock - layout.support, b"\xff") + stock
-    if len(result) > GRID_MINI_SUPPORT_LIMIT:
+    if len(result) > support_limit:
         raise ValueError("Grid-mini support exceeds its slot")
     return result
 

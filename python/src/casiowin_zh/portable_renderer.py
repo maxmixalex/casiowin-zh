@@ -15,8 +15,8 @@ from casiowin_zh.architecture import startup_family
 from casiowin_zh.assembler import Assembler
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START, ROM_SIZE
 from casiowin_zh.catalog import LOCALE, compile_glyphs, load_portable_glyphs
-from casiowin_zh.native import sha256
-from casiowin_zh.portable_messages import compile_messages
+from casiowin_zh.native import HEADER_SIZE, NATIVE_HEADER, sha256
+from casiowin_zh.portable_messages import PORTABLE_LANGUAGE_NAME, compile_messages
 from casiowin_zh.renderer import BASE, NativeLayout, grid_wrapper, pixel_painter
 
 GRID_ANCHOR = bytes.fromhex(
@@ -228,8 +228,20 @@ class RenderExperiment:
     ranges: tuple[tuple[int, bytes, bytes], ...]
 
 
-def native_layout(rom: bytes, abi: NativeABI, body_offset: int, base: int) -> NativeLayout:
-    """Shared placement and ABI for the portable renderer components."""
+def native_layout(
+    rom: bytes, abi: NativeABI, body_offset: int, base: int, language: bytes
+) -> NativeLayout:
+    """Shared placement, ABI and independent resource identity."""
+    payload = language[HEADER_SIZE:]
+    if payload[body_offset : body_offset + len(PORTABLE_LANGUAGE_NAME)] != PORTABLE_LANGUAGE_NAME:
+        raise ValueError("Unexpected portable language name")
+    # The reviewed System Manager translation is present in every portable
+    # resource. Bind its first two glyphs at the actual compiled offset.
+    entry_offset = struct.unpack_from(">H", payload, NATIVE_HEADER.size + 2 * 310)[0]
+    probe_offset = (body_offset + entry_offset + 3) & ~3
+    probe = payload[probe_offset : probe_offset + 4]
+    if entry_offset == 0xFFFF or len(probe) != 4 or any(c == 0 for c in probe):
+        raise ValueError("Missing portable language identity")
     sh3 = abi.architecture == "sh3"
     prefix_words = 6 if sh3 else 5
     return NativeLayout(
@@ -246,6 +258,9 @@ def native_layout(rom: bytes, abi: NativeABI, body_offset: int, base: int) -> Na
         space=base + 0x1D00,
         grid=abi.grid,
         body=body_offset,
+        language_name=PORTABLE_LANGUAGE_NAME,
+        language_probe_offset=probe_offset,
+        language_probe=probe,
         return_pc=abi.print_entry + (0x70 if sh3 else 0x5C if abi.legacy else 0x56),
         source_register=13 if sh3 else 11 if abi.legacy else 12,
         grid_prefix=tuple(
@@ -267,7 +282,7 @@ def build_experiment(rom: bytes, locale: Path = LOCALE) -> RenderExperiment:
     glyphs = load_portable_glyphs(locale, abi.architecture)
     primary, extension = compile_glyphs(glyphs)
     base = candidate_base(rom)
-    layout = native_layout(rom, abi, msg.body_offset, base)
+    layout = native_layout(rom, abi, msg.body_offset, base, msg.language)
     patches = {
         abi.grid: grid_jump(abi, layout.wrapper),
         abi.draw_literal: struct.pack(">I", BASE + layout.code),

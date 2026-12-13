@@ -70,7 +70,8 @@ read-only preflight; only a new F1 at the successful preflight screen confirms
 writing. F6 or EXIT returns to HOME, and EXIT on HOME quits. Failed preflight
 returns to HOME without writing. Cold-restart only after the verified success
 screen; keep power and backups on a write failure. The original SYSTEM → LANG
-menu still selects message language (Chinese-Z10) and menu language (Chinese);
+menu still selects message language (Chinese-Z10 for the frozen installer package,
+Chinese for new portable emulator candidates) and menu language (Chinese);
 restore English before uninstalling. The uninstaller restores only the audited
 firmware sectors and leaves `ZH_CN.G1L`, `ZH_MENU.G1N`, `ZH_PAGE.BIN` and all
 other storage files intact. Remove the two language files manually after a

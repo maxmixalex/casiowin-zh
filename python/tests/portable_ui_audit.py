@@ -417,6 +417,7 @@ def version_message_report(
         return {"fields_checked": 0, "fields_passed": 0, "review": []}
     glyphs = load_portable_glyphs(LOCALE, architecture)
     messages = {
+        b"OS                   \0": "操作系统",
         b"Message              \0": "消息",
         b"Menu                 \0": "菜单",
         b"User Name            \0": "用户名",
@@ -431,10 +432,10 @@ def version_message_report(
         seen: set[tuple[int, bytes]] = set()
         for row in stock_rows.get(name, ()):
             text = messages.get(row.source)
-            if text is None or row.x != 0 or row.bound not in (0, 20):
+            if text is None or row.x != 0 or row.bound not in (0, 20, 21):
                 continue
             key = (row.y, row.source)
-            field = Field(0, 120, text, 0)
+            field = Field(0, (row.bound or 20) * 6, text, 0)
             if key in seen or not field_survives(row, stock, field):
                 continue
             seen.add(key)

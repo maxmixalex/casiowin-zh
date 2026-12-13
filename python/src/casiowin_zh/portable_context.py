@@ -432,7 +432,7 @@ def build_context_experiment(
     length = len(result.language) - HEADER_SIZE
     count = struct.unpack_from(">H", result.language, HEADER_SIZE + 12)[0] + 1
     layout = replace(
-        native_layout(rom, result.abi, 14 + 2 * count, result.base),
+        native_layout(rom, result.abi, 14 + 2 * count, result.base, result.language),
         context_code=base,
         date_code=base + 0x400,
         context_directory=base + directory_at,

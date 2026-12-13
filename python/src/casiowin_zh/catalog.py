@@ -223,7 +223,7 @@ def load_glyphs(
 # existing glyphs may be promoted for portable G1L resources. The message
 # compiler independently checks every original entry for a code collision.
 PORTABLE_MESSAGE_PROMOTIONS = frozenset(
-    "上串产他令余例修停其册功助右启告命品容密左帮录快户打拟改教束果查格检模次此法注活满盖知矩码确示空窗符等算结继续编能融行表覆警计试请转载辑输过逻释量金闭阅阵"
+    "上串产他令余作例修停其册功助右启告命品容密左帮录快户打拟操改教束果查格检模次此法注活满盖知矩码确示空窗符等算结继续编能融行表覆警计试请转载辑输过逻释量金闭阅阵"
 )
 # Reuse these original menu-only bitmaps in portable native messages.
 PORTABLE_MENU_MESSAGE_CODES = {

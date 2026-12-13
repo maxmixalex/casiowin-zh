@@ -51,6 +51,10 @@ SOURCE_IDS = {
 }
 
 
+PORTABLE_LANGUAGE_NAME = b"Chinese\0"
+PORTABLE_MATCH_LIMIT = (0x2000 - 0x1D04) // 4
+
+
 # Keep the old, fixed production packet reproducible. Layout-specific
 # corrections apply to the portable builder on both CPU families and require
 # the full reviewed original string. The original field is 21 six-pixel cells.
@@ -175,11 +179,9 @@ def compile_messages(data: bytes, locale: Path = LOCALE) -> MessageResource:
     if any(entry is not None and token in entry for entry in entries):
         raise ValueError("Reserved localized spacing token collides with native resource")
     ids += sorted(reviewed)
-    # The native match-count immediate is signed; fail before compiling an
-    # oversized directory rather than wrapping the count.
-    if not 0 < len(ids) < 128:
+    if not 0 < len(ids) <= PORTABLE_MATCH_LIMIT:
         raise ValueError("Portable message match directory exceeds capacity")
-    entries[0] = b"Chinese-Z10\0"
+    entries[0] = PORTABLE_LANGUAGE_NAME
     widths: dict[int, int] = {}
     for index in ids:
         old = entries[index]

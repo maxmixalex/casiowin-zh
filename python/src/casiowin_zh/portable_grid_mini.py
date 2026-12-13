@@ -253,7 +253,7 @@ def build_grid_mini_experiment(
     table_at = aligned(text_start + len(pool))
     code_at = aligned(table_at + len(table))
     support_at = code_at + 0x100
-    bound_at = support_at + 0xC0
+    bound_at = support_at + 0xD0
     new_end = bound_at + ((SH3_BOUND_LIMIT if sh3 else 0xE0) if bounds else 0)
     if new_end > (context.context_base & ~0xFFFF) + 0x10000:
         raise ValueError("Grid-mini expansion would cross its virtual sector")
@@ -262,14 +262,15 @@ def build_grid_mini_experiment(
     count = struct.unpack_from(">H", result.language, HEADER_SIZE + 12)[0] + 1
     length = len(result.language) - HEADER_SIZE
     native = replace(
-        native_layout(rom, result.abi, 14 + 2 * count, result.base), context_text=text_start
+        native_layout(rom, result.abi, 14 + 2 * count, result.base, result.language),
+        context_text=text_start,
     )
     layout = GridMiniLayout(
         entry=entry,
         code=code_at,
         support=support_at,
-        draw=support_at + 0x80,
-        stock=support_at + 0xA0,
+        draw=support_at + 0x90,
+        stock=support_at + 0xB0,
         bound=bound_at,
         print_entry=native.print_entry,
         pool_start=BASE + text_start,
@@ -299,7 +300,7 @@ def build_grid_mini_experiment(
         text_start: pool,
         table_at: table,
         code_at: grid_mini_code(BASE + table_at, layout=layout),
-        support_at: grid_mini_support(length, native=native, layout=layout),
+        support_at: grid_mini_support(length, native=native, layout=layout, support_limit=0xD0),
     }
     if bound_sites:
         patches[bound_at] = sh3_grid_bound_code(

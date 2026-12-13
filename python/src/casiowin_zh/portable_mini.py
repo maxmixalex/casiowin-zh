@@ -745,7 +745,9 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
     if compact and not mini.sh3:
         raise ValueError("Slim compact language requires SH3 Mini ABI")
     native = replace(
-        native_layout(rom, result.abi, NATIVE_HEADER.size + 2 * count, result.base),
+        native_layout(
+            rom, result.abi, NATIVE_HEADER.size + 2 * count, result.base, result.language
+        ),
         context_text=text_start,
     )
     # The Slim G1L file class has a 16-bit size limit. Keep every native

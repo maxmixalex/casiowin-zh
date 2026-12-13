@@ -219,7 +219,7 @@ def add_raw_menu(
     if base + SPAN > (base & ~0xFFFF) + 0x10000:
         raise ValueError("No virtual raw menu sector candidate")
     count = struct.unpack_from(">H", result.language, HEADER_SIZE + 12)[0] + 1
-    layout = native_layout(rom, result.abi, 14 + 2 * count, result.base)
+    layout = native_layout(rom, result.abi, 14 + 2 * count, result.base, result.language)
     patches = {
         abi.hook: raw_menu_jump(abi, base),
         base: raw_menu_payload(len(result.language) - HEADER_SIZE, layout, abi, base, bytes(table)),

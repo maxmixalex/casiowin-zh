@@ -328,3 +328,36 @@ are different OS builds: their respective OS-window SHA-256 values are
 `406c4761ce8a7aab1a398523928cdb3e7827a62133b6fa6f98dea736dfd45377`.
 1,775,120 of 2,359,296 bytes differ at equal offsets; this does not imply the
 same proportion of functional differences. Keep separate binary targets.
+
+### Native qualification of the additional SH4A archives
+
+The 2011.0801.1921 02.02 archive and all seven 2015.1201 02.09 updater
+builds now complete original initialization, native USB transfer of the
+matching G1L/G1N files, cold restart and byte-exact native USB readback.
+The original Bootcode/OS is preserved. The 02.02 pair is 55,557 bytes;
+each 02.09 pair is 61,567 bytes. All eight compose with exact inverse.
+The workflow uses only disposable archive prefixes and does not write a
+physical device or publish firmware bytes.
+
+    PYTHONPATH=python/src:python/tests python python/tests/portable_sh4a_archive_integration.py --emu98 /path/to/emu98-cli --archive /path/to/local-archive.bin --out /path/to/private-work
+
+The new 02.09 builds exposed missing ordinary-state STAT heading and
+marker-label bindings. Six unique local instruction signatures cover the
+three observed native layouts and reuse the exact existing `StatGraph1/2/3`
+and `Mark Type` translations. The selected/inverse routes are retained.
+After the fix, all seven builds match the current, independently replayed
+02.05 STAT golden frames, including the global mixed-script spacing rule.
+Each passes the existing 60-page survey in four language states: 1,680
+LCD frames and 302,400 nontranslation pixel comparisons in total. Three
+French-default builds are normalized through the original English selector.
+Matrix storage matches in all four states; there are no new unknown MMIO
+accesses or native CPU faults compared with stock. The 02.02 archive also
+passes the 16-page shared body-language suite (64 frames, unchanged flash),
+with exact stock/localized frame pairs for its distinct initialized layout.
+
+All eight move from pending into the matrix, with only the observed
+application-level coverage. Corpus: 43 independent OS windows; 39 in the
+matrix, four pending. Three pending SH3 updater archives still reach
+OSUpdate without normal application boot; the remaining SH3 02.04 variant
+was not available in this run. No additional installer/NOR or physical
+write admission is claimed. The missing SH3 02.06 sample is still missing.

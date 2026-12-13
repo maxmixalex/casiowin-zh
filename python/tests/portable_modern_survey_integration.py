@@ -82,15 +82,16 @@ ROUTES = {
 }
 
 # Reviewed native 02.05 reference frames; identical titles and marker rows
-# are expected on the other two fixtures. These are not admission digests.
+# are expected on the other fixtures, with the global two-pixel mixed-script
+# spacing rule. These are not admission digests.
 STAT_GOLDENS = {
-    "other-stat": "16c9fa4c3497f633bf59fff788dd9dd058b31576a49244632848f2fb4e5cdae8",
-    "stat-graph-1": "16c9fa4c3497f633bf59fff788dd9dd058b31576a49244632848f2fb4e5cdae8",
-    "stat-graph-2": "711e9ba669f1f33d0a54a1b2e7e4487bde07f5e424c964924976313d95a386ef",
-    "stat-graph-3": "d40baa1861067fa29450c9de40322e6c9c82689eb5c553f267147f3298b52ddd",
-    "stat-mark-1": "184c2a5f1d2a11c1a43fdf4a87a48092109b3a34da33ae59d16d912194e7a72f",
-    "stat-mark-2": "5f8e51edb70069fb344bb8623140124bc225e2808260c296a63d12beac20b4b4",
-    "stat-mark-3": "7afc1393b47153182576030bef71a65284494dedda98dcbebf235fcb94afa705",
+    "other-stat": "0f7c5a34e321e28d39751dd32348484331da07862ca8898a70661e5eaf4ece23",
+    "stat-graph-1": "0f7c5a34e321e28d39751dd32348484331da07862ca8898a70661e5eaf4ece23",
+    "stat-graph-2": "fe3c830c81d757f76e8add6de0057bdf10faae0956439ad545158d8e4ee5a013",
+    "stat-graph-3": "911a25d9a51e4f3b4a052e19b69c61c0b16068306d7c68bcccf7b815eca9c684",
+    "stat-mark-1": "f6522221d719d25366c889c2b1c04637e9c8b51385f6cff41a26b3346bb861fa",
+    "stat-mark-2": "9c12e82921343c175fe73dba036cc47115b6e360a1366b2f60bec6367d6a29c0",
+    "stat-mark-3": "c7c333a31b1bf84ba52f19e9b26deb67e87a3c771af6421c85d4ebccc3cc87dc",
 }
 
 
@@ -117,6 +118,66 @@ def normalize_run_cursor(frame: bytes) -> bytes:
     for row in range(7):
         result[16 * row] &= 0x7F
     return bytes(result)
+
+
+def verify_frames(work: Path, initial_message_index: int = 0) -> tuple[dict[str, str], int]:
+    """Check all native LCD frames and matrix storage from a completed replay."""
+    checked = 0
+    frames: dict[str, str] = {}
+    for name in ROUTES:
+        stock, en, zh, back = (
+            (work / tag / f"{name}.raw").read_bytes() for tag in ("stock", "en", "zh", "back")
+        )
+        if name == "app-run" and initial_message_index:
+            require(
+                normalize_run_cursor(stock)
+                == normalize_run_cursor(en)
+                == normalize_run_cursor(back),
+                f"English fallback differs: {name}",
+            )
+        else:
+            require(stock == en == back, f"English fallback differs: {name}")
+        if name in MENU_GOLDENS:
+            require(
+                sha256(zh) == MENU_GOLDENS[name].get(sha256(stock)), f"Main menu differs: {name}"
+            )
+        if name in STAT_GOLDENS:
+            require(sha256(zh) == STAT_GOLDENS[name], f"STAT frame differs: {name}")
+            # List names, sample frequency, marker and its selected row are untouched.
+            require(
+                pixels(stock, 72, 16, 56, 32) == pixels(zh, 72, 16, 56, 32),
+                f"STAT values differ: {name}",
+            )
+            checked += 56 * 32
+        if name in ("system-reset", "system-reset-next"):
+            require(
+                pixels(stock, 0, 0, 30, 8) == pixels(zh, 0, 0, 30, 8), "Left reset ornament changed"
+            )
+            require(
+                pixels(stock, 96, 0, 30, 8) == pixels(zh, 94, 0, 30, 8),
+                "Right reset ornament changed",
+            )
+            checked += 480
+        if name == "system-power":
+            require(stock[896:] == zh[896:], "Numeric power softkeys changed")
+            checked += 1024
+        if name in (
+            "modern-matrix-create",
+            "modern-matrix-value",
+            "modern-matrix-reopen",
+            "modern-matrix-cancel",
+        ):
+            require(stock[:896] == zh[:896], f"Matrix content changed: {name}")
+            checked += 7168
+        if name.startswith("modern-matrix-"):
+            storage = (work / "stock" / f"{name}.bin").read_bytes()[OS_END:]
+            for tag in ("en", "zh", "back"):
+                require(
+                    (work / tag / f"{name}.bin").read_bytes()[OS_END:] == storage,
+                    f"Matrix storage differs: {name}/{tag}",
+                )
+        frames[name] = sha256(zh)
+    return frames, checked
 
 
 def verify(
@@ -213,61 +274,7 @@ def verify(
         mmio = {tag: job.result() for tag, job in jobs.items()}
     for tag in ("en", "zh", "back"):
         require(mmio[tag] <= mmio["stock"], f"New unknown MMIO: {tag}")
-    checked = 0
-    frames: dict[str, str] = {}
-    for name in ROUTES:
-        stock, en, zh, back = (
-            (work / tag / f"{name}.raw").read_bytes() for tag in ("stock", "en", "zh", "back")
-        )
-        if name == "app-run" and initial_message_index:
-            require(
-                normalize_run_cursor(stock)
-                == normalize_run_cursor(en)
-                == normalize_run_cursor(back),
-                f"English fallback differs: {name}",
-            )
-        else:
-            require(stock == en == back, f"English fallback differs: {name}")
-        if name in MENU_GOLDENS:
-            require(
-                sha256(zh) == MENU_GOLDENS[name].get(sha256(stock)), f"Main menu differs: {name}"
-            )
-        if name in STAT_GOLDENS:
-            require(sha256(zh) == STAT_GOLDENS[name], f"STAT frame differs: {name}")
-            # List names, sample frequency, marker and its selected row are untouched.
-            require(
-                pixels(stock, 72, 16, 56, 32) == pixels(zh, 72, 16, 56, 32),
-                f"STAT values differ: {name}",
-            )
-            checked += 56 * 32
-        if name in ("system-reset", "system-reset-next"):
-            require(
-                pixels(stock, 0, 0, 30, 8) == pixels(zh, 0, 0, 30, 8), "Left reset ornament changed"
-            )
-            require(
-                pixels(stock, 96, 0, 30, 8) == pixels(zh, 94, 0, 30, 8),
-                "Right reset ornament changed",
-            )
-            checked += 480
-        if name == "system-power":
-            require(stock[896:] == zh[896:], "Numeric power softkeys changed")
-            checked += 1024
-        if name in (
-            "modern-matrix-create",
-            "modern-matrix-value",
-            "modern-matrix-reopen",
-            "modern-matrix-cancel",
-        ):
-            require(stock[:896] == zh[:896], f"Matrix content changed: {name}")
-            checked += 7168
-        if name.startswith("modern-matrix-"):
-            storage = (work / "stock" / f"{name}.bin").read_bytes()[OS_END:]
-            for tag in ("en", "zh", "back"):
-                require(
-                    (work / tag / f"{name}.bin").read_bytes()[OS_END:] == storage,
-                    f"Matrix storage differs: {name}/{tag}",
-                )
-        frames[name] = sha256(zh)
+    frames, checked = verify_frames(work, initial_message_index)
     require(staged.read_bytes() == original, "Staged input changed")
     return {
         "pages": len(frames),

@@ -92,7 +92,51 @@ LEGACY_GOLDENS = {
 }
 
 
+# Native 2011.0801.1921 archive (blank storage initialized by the original
+# OS). These stock-frame pairs account for the distinct graph list and
+# default window/backup values, and the current mixed-script typography.
+# They are test oracles, never firmware admission fingerprints.
+ARCHIVE_GOLDENS = {
+    "graph": (
+        "77de724098487e86f4662127d1ab09b4224ed03a628b69c06d2fee01337c66a6",
+        GOLDENS["graph"],
+    ),
+    "table": (
+        "25282436fb3ed49f3cee2c195d00d3e93171410bc481696d6807f42ddb38faa8",
+        GOLDENS["table"],
+    ),
+    "recur": (
+        "6ce16559951ab84d78600f30fbf0898765077e6ac415f2ae635aa15d73611ede",
+        GOLDENS["recur"],
+    ),
+    "window": (
+        "55b9624ef80a2c777a91cee313f0bbd78d62be45c7cd218ede8650991d27909b",
+        "205dc035df744a95571a13b00f60cc767f56ff358f0d5c8db5b631e8acd1faac",
+    ),
+    "window-bottom": (
+        "561a5524c52dc7545c5d6c3d40281041ac0f2b99838eebd4683e448cd6b9440c",
+        "60eb6ed9d89b87dc5236cb66247f233fa6769e52cdb85a7a119177b2d1c25a29",
+    ),
+    "memory": (
+        "b1871b8eef0e9825eb463b405958b5d094363319ca5a4838d04a42561745897a",
+        "37cd9d41a05075534e938e9b097dad8ed48e30e8e23e0a7e61e9b818a0390d52",
+    ),
+    "memory-backup": (
+        "e86b6f0beb59273b76d28cb1121f35720cfef8f171d0d3a63e000661a5417d20",
+        "4beea0672f9bf60be488ebb7b280e1809b838f4f9766694a58588ca86609ad86",
+    ),
+    "stat": (
+        "08eb52b9481a7bf524e6ea373754a71c1152a3a17f9ef08bb514eeb1400a2b74",
+        "651e0c7fd186cde4c895853888d49857ae7aa80e25f7d2a5730386b46dbed8e8",
+    ),
+}
+
+
 def expected_frame(name: str, stock: bytes, legacy: bool) -> str:
+    if legacy and name in ARCHIVE_GOLDENS:
+        baseline, localized = ARCHIVE_GOLDENS[name]
+        if sha256(stock) == baseline:
+            return localized
     if legacy and name in LEGACY_GOLDENS:
         baseline, localized = LEGACY_GOLDENS[name]
         if sha256(stock) == baseline:

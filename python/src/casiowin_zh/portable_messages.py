@@ -71,6 +71,20 @@ def portable_message_text(
     return text
 
 
+def portable_message_cells(index: int, original: bytes) -> int:
+    """Native version-list headings reserve one cell for the scroll arrow."""
+    if index in (646, 647, 649):
+        expected = {
+            646: b"Message              \0",
+            647: b"Menu                 \0",
+            649: b"User Name            \0",
+        }
+        if original != expected[index]:
+            raise ValueError("Unreviewed native version heading")
+        return 20
+    return {645: 20, 810: 21}.get(index, min(len(original) - 1, 21))
+
+
 def reviewed_message_entries(
     entries: Entries, active_ids: list[int], locale: Path = LOCALE
 ) -> dict[int, str]:
@@ -176,7 +190,7 @@ def compile_messages(data: bytes, locale: Path = LOCALE) -> MessageResource:
             if index in reviewed
             else portable_message_text(index, old, translations, layouts)
         )
-        cells = {645: 20, 810: 21}.get(index, min(len(old) - 1, 21))
+        cells = portable_message_cells(index, old)
         if context_text_width(text, True) > cells * 6:
             raise ValueError(f"Message {index} exceeds native field")
         encoded = encode_text(text, glyphs, mixed_spacing=True)

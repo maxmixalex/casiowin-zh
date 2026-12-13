@@ -23,6 +23,7 @@ from casiowin_zh.portable_messages import (
     RESET_BANNER_SOURCE,
     check_promoted_codes,
     compile_messages,
+    portable_message_cells,
     portable_message_text,
     reviewed_message_entries,
 )
@@ -49,6 +50,13 @@ class PortableResourcesTest(unittest.TestCase):
             portable_message_text(334, b"RESET\0", translations, layouts)
         with self.assertRaisesRegex(ValueError, "preserve its original decorations"):
             portable_message_text(334, RESET_BANNER_SOURCE, translations, {"334": "重置"})
+
+    def test_version_heading_native_field_width(self) -> None:
+        self.assertEqual(portable_message_cells(646, b"Message              \0"), 20)
+        self.assertEqual(portable_message_cells(647, b"Menu                 \0"), 20)
+        self.assertEqual(portable_message_cells(649, b"User Name            \0"), 20)
+        with self.assertRaisesRegex(ValueError, "Unreviewed native version heading"):
+            portable_message_cells(646, b"Other\0")
 
     def test_reviewed_message_source_binding(self) -> None:
         rows = load_object(LOCALE / "messages-portable-extra.json")
@@ -92,20 +100,26 @@ class PortableResourcesTest(unittest.TestCase):
         stock_messages = english_table(discover_tables(rom), "message")
         message_additions = reviewed_message_entries(stock_messages.entries, ids)
         self.assertEqual(message.translated_count, len(ids) + len(message_additions))
-        self.assertEqual(
-            (message.language, message.matches, message.table_length),
-            build_language(
-                rom,
-                ids + sorted(message_additions),
-                {
-                    **load_object(LOCALE / "messages.json"),
-                    **load_object(LOCALE / "messages-portable.json"),
-                    **{str(i): text for i, text in message_additions.items()},
-                },
-                load_portable_glyphs(LOCALE, "sh4a"),
-                mixed_spacing=True,
-            ),
+        reference_language, reference_matches, reference_length = build_language(
+            rom,
+            ids + sorted(message_additions),
+            {
+                **load_object(LOCALE / "messages.json"),
+                **load_object(LOCALE / "messages-portable.json"),
+                **{str(i): text for i, text in message_additions.items()},
+            },
+            load_portable_glyphs(LOCALE, "sh4a"),
+            mixed_spacing=True,
         )
+        self.assertEqual(
+            (message.language, message.table_length), (reference_language, reference_length)
+        )
+        expected_matches = bytearray(reference_matches)
+        for position, index in enumerate(ids + sorted(message_additions)):
+            if index in (646, 647, 649):
+                expected_matches[4 * position + 2] = 20
+        self.assertEqual(message.matches, bytes(expected_matches))
+        self.assertEqual(len(message.matches), 4 * message.translated_count)
         table = english_table(discover_tables(rom), "menu")
         additions = reviewed_menu_entries(table)
         menu_ids = {x.index for x in (*load_menus(), *additions)}

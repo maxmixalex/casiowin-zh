@@ -33,7 +33,7 @@ from econ_navigation import econ_navigation
 from emu98_integration import pixels, require
 from extended_navigation import extended_navigation
 from feedback_navigation import feedback_navigation
-from portable_layout_audit import layout_report
+from portable_layout_audit import Field, field_raster, field_survives, layout_report
 from portable_modern_survey_integration import ROUTES as MODERN_ROUTES
 from portable_secondary_ui_audit import mini_report, softkey_report
 from setup_integration import application_navigation, catalog_navigation
@@ -151,6 +151,12 @@ def corpus(*, include_econ: bool = True) -> dict[str, tuple[str, ...]]:
     all_routes: dict[str, tuple[str, ...]] = {
         f"modern-{name}": route for name, route in MODERN_ROUTES.items()
     }
+    # Native System version-list fields use a different width from the
+    # ordinary full-width message headings. Retain their real scroll states.
+    all_routes["system-version-display"] = ("G", "F4")
+    all_routes["system-version-name"] = ("G", "F4", "F1")
+    for step in (1, 4, 5, 8, 12, 16):
+        all_routes[f"system-version-scroll-{step}"] = ("G", "F4", *("DOWN",) * step)
     for group, routes in (
         ("apps", application_navigation()),
         ("coverage", coverage_navigation()),
@@ -402,6 +408,44 @@ def report(work: Path, routes: dict[str, tuple[str, ...]]) -> dict[str, object]:
     }
 
 
+def version_message_report(
+    work: Path, routes: dict[str, tuple[str, ...]], architecture: str
+) -> dict[str, object]:
+    """Check reviewed direct G1L headings in their actual native UI fields."""
+    selected = {name for name in routes if name.startswith("system-version-")}
+    if not selected:
+        return {"fields_checked": 0, "fields_passed": 0, "review": []}
+    glyphs = load_portable_glyphs(LOCALE, architecture)
+    messages = {
+        b"Message              \0": "消息",
+        b"Menu                 \0": "菜单",
+        b"User Name            \0": "用户名",
+    }
+    counts = 0
+    passed = 0
+    review: list[dict[str, object]] = []
+    stock_rows = observations(work / "stock" / "grid.trace")
+    for name in sorted(selected):
+        stock = (work / "stock" / f"{name}.raw").read_bytes()
+        zh = (work / "zh" / f"{name}.raw").read_bytes()
+        seen: set[tuple[int, bytes]] = set()
+        for row in stock_rows.get(name, ()):
+            text = messages.get(row.source)
+            if text is None or row.x != 0 or row.bound not in (0, 20):
+                continue
+            key = (row.y, row.source)
+            field = Field(0, 120, text, 0)
+            if key in seen or not field_survives(row, stock, field):
+                continue
+            seen.add(key)
+            issues, _ = field_raster(zh, row.y * 8, field, glyphs, inverse=bool(row.mode & 8))
+            counts += 1
+            passed += int(not issues)
+            if issues:
+                review.append({"route": name, "translation": text, "issues": dict(issues)})
+    return {"fields_checked": counts, "fields_passed": passed, "review": review}
+
+
 def collect(
     emu: Path,
     staged: Path,
@@ -558,6 +602,7 @@ def collect(
             for name in routes
         ),
     )
+    result["version_messages"] = version_message_report(work, routes, abi.architecture)
     result["mini"] = mini_report(work, routes)
     result["softkeys"] = softkey_report(original, work, routes)
     result.update(

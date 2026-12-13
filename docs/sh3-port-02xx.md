@@ -1264,3 +1264,25 @@ program generation and unvisited status/error branches remain unqualified.
 Coverage matrix cells and physical installation admission are unchanged.
 
     PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_econ_dialog_integration.py --help
+
+### Centered interruption and EXIT dialogs (SH3 / SH4A)
+
+The portable compiler now centers only the exact original padded `Break`
+and `Press:[EXIT]` rows. It retains the two native padding cells, clears
+the entire inner 17-cell field, and uses the existing two-pixel blank
+token for alignment. The translation ink begins at x=56 and x=38;
+`[EXIT]` remains the original ASCII glyph sequence. The old fixed
+catalogue/recovery renderer is unchanged. Early SH4A also gains the
+missing `Break` rule at the already verified legacy error-title site.
+
+Native E-CON cancellation and RUN-MAT math/syntax and DYNA condition
+errors, including EXIT dismissal, pass four-state replay on SH3 02.04
+and SH4A 02.02/02.05 (96 frames, 15,264 checked pixels). A further
+112-frame SH3 E-CON confirmation regression passes. English fallback,
+dialog borders, native ASCII key glyphs and flash bytes are preserved.
+All twelve reference builds compose and invert exactly with unchanged
+G1L/G1N. The historical legacy LCD oracles retain exact non-prompt
+pixels; only the validated prompt relocation is accounted for. No new
+physical write admission or coverage-matrix cells.
+
+    PYTHONPATH=python/src:python/tests python python/tests/portable_error_dialog_integration.py --help

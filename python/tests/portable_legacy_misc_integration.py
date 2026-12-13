@@ -13,6 +13,7 @@ from casiowin_zh.native import sha256
 from casiowin_zh.portable_mini import build_mini_experiment, discover_layout
 from casiowin_zh.porting import build_menu_only
 from emu98_integration import keys, pixels, replay, require
+from portable_error_dialog_integration import previous_exit_layout
 
 EDIT = ("3", "F1", "F2", "1", "EXE")
 SAMPLE = ("D", "F1", "F2", "DOWN", "EXE")
@@ -259,7 +260,7 @@ MODERN_GOLDENS = {
     "conic-focus": "b4890476c418f2416ff9db0cfb399adcfb303a95ea15f8aa5400b6b8c84e7723",
     "conic-radius": "55fa0eac0635208fa31b0951f3d8ebd959d22a53b36518f933a36e610eec881d",
     "conic-vertex": "2b4a8e57b3f41bed9416e3493330ec7658f6bc6f2dbe1965107edd128757cc79",
-    "dynamic-error": "838725d2a8f9aa665af68fa0c3d1c8cf0bf5f0edf9b763fe701fd61f066abea0",
+    "dynamic-error": "452da00062fc7f2698195d511d013d5ef4d14797ab6e8a5f7224d540ab31f2aa",
     "dynamic-list": "515f48e76c8fbfed68d9ea6e03a14db6dfb3b1339e9a6fb463772c3b6c97c240",
     "dynamic-parametric": "ac8d5fbf5d020900f087b0850c88b5ea5a017c9ae36bad383788128d62774bcd",
     "dynamic-setup": "8d1c239399dd395875f18771082f01f4fd5d8788966bf8abfa9c021a80808650",
@@ -300,9 +301,9 @@ MODERN_GOLDENS = {
     "modern-matrix-list": "f0a6dc84a16906249ec96c5ec621280bb35a4363676717674689cd2ee22433a6",
     "modern-matrix-reopen": "7479a10ff926f376dfc519e660605b94408fb125e6dbc9b61390a579c07fba06",
     "modern-matrix-value": "cced43caadc62a43ba0c4a7d5ddf05673c679ed5949e163e0b4ddf67822b3234",
-    "run-math": "4b6b990a277de5265383b62ca1a799e3a2f86d2292901fb2d61f3de2c31d54df",
+    "run-math": "51d3aa083d01adf6afd2e0062d2e536b99fecd892daddfe6b93712a2d05afc6c",
     "run-setup": "64fe54d1431124c1319090dc72f9759722a386950a13b29baeaed36f48fc0388",
-    "run-syntax": "0fb1cc140cee9aba20ae53002407baf05ac462423054c1e8249f166044b2c20f",
+    "run-syntax": "369ebcd8c88da55d98d30e7d421748e7054b52e844ac66998953cc125c93c67a",
     "system-contrast": "82a4411d53e2e8ed9ddaf74f38272b161d10f665b07fe302936b294f36178294",
     "system-power": "06cb13169c28a2d40c8d9636e97306576c5a1afba235dff0c6025eba6987fda3",
     "system-reset": "c4ebde8c94fe6704ff4a2a0fe4a93ab825f4ddbbaa190dee0e72afae41f70e41",
@@ -445,6 +446,8 @@ def verify(emu: Path, staged: Path, work: Path, *, modern_203: bool = False) -> 
             if name in ("run-matrix-dim", "run-matrix-dim-n", "modern-matrix-dim")
             else zh
         )
+        if not modern_203 and name in ("dynamic-error", "run-math", "run-syntax"):
+            golden_frame = previous_exit_layout(stock, golden_frame)
         require(sha256(golden_frame) == goldens[name], f"Chinese LCD differs: {name}")
         expected_storage = (work / "stock" / f"{name}.bin").read_bytes()[OS_END:]
         for tag in ("en", "zh", "back"):

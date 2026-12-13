@@ -384,6 +384,7 @@ def build_context_experiment(
     if not selected:
         raise ValueError("No uniquely matched context rules")
     glyphs = load_portable_glyphs(locale, result.abi.architecture)
+    selected = [portable_context_label(rule) for rule in selected]
     records, pool, directory = compile_context(selected, glyphs, mixed_spacing=True)
     directory = remap_directory(directory, callers)
     # Preserve the exact 2.05 date/duration rendering logic. Text is still

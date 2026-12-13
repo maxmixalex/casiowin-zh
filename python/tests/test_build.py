@@ -39,6 +39,7 @@ from casiowin_zh.catalog import (
     compile_context_pool,
     compile_glyphs,
     compile_pixel_labels,
+    context_leading_padding,
     context_text_width,
     encode_context_field,
     encode_text,
@@ -756,6 +757,36 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(portable.pattern, rule.pattern)
         self.assertEqual((portable.start, portable.end), (rule.start, rule.end))
         self.assertEqual(rule.translation, "矩阵维数")
+
+    def test_portable_dialog_centering(self) -> None:
+        glyphs = load_glyphs()
+        rules = load_context() + load_context(LOCALE / "context-legacy.tsv")
+        count = 0
+        for original in rules:
+            portable = portable_context_label(original)
+            if not portable.centered:
+                continue
+            count += 1
+            self.assertFalse(original.centered)
+            self.assertEqual(portable.pattern, original.pattern)
+            self.assertEqual((portable.start, portable.end), (2, 19))
+            self.assertEqual(portable_context_label(portable), portable)
+            padding = context_leading_padding(portable, mixed_spacing=True)
+            self.assertEqual(padding, 44 if portable.translation == "中断" else 26)
+            self.assertEqual(
+                encode_context_field(portable, glyphs, mixed_spacing=True),
+                b" " * (padding // 6)
+                + CONTEXT_GAP_CODE.to_bytes(2, "big")
+                + encode_text(portable.translation, glyphs, context=True),
+            )
+            self.assertEqual(
+                encode_context_field(original, glyphs),
+                encode_text(original.translation, glyphs, context=True),
+            )
+            with self.assertRaisesRegex(ValueError, "portable spacing"):
+                encode_context_field(portable, glyphs)
+            self.assertFalse(portable_context_label(replace(original, x=2)).centered)
+        self.assertEqual(count, 10)
 
     def test_pixel_label_table(self) -> None:
         rules = load_pixel_labels()

@@ -16,7 +16,14 @@ from pathlib import Path
 
 from casiowin_zh.assembler import Assembler
 from casiowin_zh.build import OS_END, OS_START
-from casiowin_zh.catalog import LOCALE, ContextRule, load_context, load_glyphs, text_width
+from casiowin_zh.catalog import (
+    LOCALE,
+    ContextRule,
+    load_context,
+    load_glyphs,
+    portable_context_label,
+    text_width,
+)
 from casiowin_zh.native import sha256
 from casiowin_zh.portable_renderer import NativeABI, discover_abi, locate, read_literal
 from casiowin_zh.porting import discover_tables, english_table
@@ -1446,7 +1453,7 @@ def discover_error_rows(rom: bytes, abi: NativeABI) -> list[ErrorRow]:
         seen.add((caller, pattern))
         rows.append(
             ErrorRow(
-                ContextRule(caller, 0, 0, 2, end, pattern, text, 0, 0, ""),
+                portable_context_label(ContextRule(caller, 0, 0, 2, end, pattern, text, 0, 0, "")),
                 message_id,
                 getter,
                 BASE + abi.grid,

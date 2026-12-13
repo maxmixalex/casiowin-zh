@@ -60,6 +60,8 @@ class ContextRule:
     date_origin: int = 0
     # Verified relocated E-CON caller for numeric-unit and duration layouts.
     econ_origin: int = 0
+    # Portable-only centering of the original padded dialog text field.
+    centered: bool = False
 
     @property
     def mixed_spacing(self) -> bool:
@@ -338,13 +340,22 @@ def load_context(path: Path = LOCALE / "context.tsv") -> list[ContextRule]:
 
 
 def portable_context_label(rule: ContextRule) -> ContextRule:
-    """Use a mode-neutral dimension title in the portable matrix/vector editor.
-
-    The fixed Roadstar recovery build retains the original catalogue verbatim.
-    The native field already contains m×n after the translated prefix.
-    """
+    """Normalize reviewed portable labels without changing the fixed catalogue."""
     if rule.pattern == b"\xf9\xc9\xf9\xc9Dimension m\xa9n    \0" and rule.translation == "矩阵维数":
         return replace(rule, translation="维数")
+    # Both native padding tokens are retained. Clear the full inner row,
+    # then center the actual translation width rather than the English field.
+    dialog = {
+        b"\xf9\xc9\xf9\xc9      Break      \0": "中断",
+        b"\xf9\xc9\xf9\xc9   Press:[EXIT]  \0": "按[EXIT]键",
+    }
+    if (
+        (rule.x, rule.bound, rule.end) == (0, 0, 19)
+        and rule.start in (2, 3, 7)
+        and not rule.secondary_translation
+        and dialog.get(rule.pattern) == rule.translation.strip()
+    ):
+        return replace(rule, start=2, translation=rule.translation.strip(), centered=True)
     return rule
 
 
@@ -472,6 +483,19 @@ def context_text_width(text: str, mixed_spacing: bool = False) -> int:
     )
 
 
+def context_leading_padding(rule: ContextRule, *, mixed_spacing: bool = False) -> int:
+    """Center within a cleared field, using the native two-pixel blank token."""
+    if not rule.centered:
+        return 0
+    if not mixed_spacing:
+        raise ValueError("Centered context requires the portable spacing renderer")
+    remaining = (rule.end - rule.start) * 6 - context_text_width(rule.translation, mixed_spacing)
+    if remaining < 0 or rule.secondary_translation:
+        raise ValueError("Invalid centered context field")
+    # Round half the available width to the nearest two pixels, ties right.
+    return (remaining + 2) // 4 * 2
+
+
 def encode_context_field(
     rule: ContextRule,
     glyphs: dict[str, Glyph],
@@ -483,7 +507,13 @@ def encode_context_field(
     cells = rule.secondary_end - rule.secondary_start if secondary else rule.end - rule.start
     if context_text_width(text, mixed_spacing) > cells * 6:
         raise ValueError(f"Mixed-script translation exceeds its native field: {text!r}")
-    return encode_text(text, glyphs, context=True, mixed_spacing=mixed_spacing)
+    padding = 0 if secondary else context_leading_padding(rule, mixed_spacing=mixed_spacing)
+    spaces, narrow = divmod(padding, 6)
+    return (
+        b" " * spaces
+        + CONTEXT_GAP_CODE.to_bytes(2, "big") * (narrow // CONTEXT_GAP_WIDTH)
+        + encode_text(text, glyphs, context=True, mixed_spacing=mixed_spacing)
+    )
 
 
 CONTEXT_RECORD = struct.Struct(">HHBBBBHBB")

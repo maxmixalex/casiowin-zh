@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START, ROM_SIZE
-from casiowin_zh.catalog import CONTEXT_GAP_WIDTH, mixed_script_boundary, LOCALE, load_glyphs, text_width
+from casiowin_zh.catalog import CONTEXT_GAP_WIDTH, mixed_script_boundary, LOCALE, load_glyphs, text_width, context_leading_padding
 from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.porting import discover_tables, english_table
@@ -84,7 +84,7 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
             stock, english, chinese = (run(row, tag) for tag in ("stock", "en", "zh"))
             if stock != english or stock[1024:] != chinese[1024:] or stock == chinese:
                 raise ValueError((path.name, rule, "frame, buffer or return mismatch"))
-            x = rule.start * 6
+            x = rule.start * 6 + context_leading_padding(rule, mixed_spacing=True)
             for index, char in enumerate(rule.translation):
                 if index and mixed_script_boundary((rule.translation)[index - 1], char):
                     x += CONTEXT_GAP_WIDTH

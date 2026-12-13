@@ -38,7 +38,7 @@ ROUTES = {
 # frames from the reviewed clean archive; not used by the ROM builder.
 GOLDENS = {
     "stock": "8ed1b1a6622265798a730da8b756cdb4592f941ee074dc0fe3ab5084bd83fe33",
-    "zh": "836324dba8f7ccab403c6e0b6380a868e5a87f1ed8fb62d2e923e85e9aef8e11",
+    "zh": "1008240f48c053ed4903551f087e7d899ad900c8529ff9f63cf78ef7aab9b7e1",
 }
 FIXTURE = "a2bdaf281c1b888b83e68852e1a252c12691b4cc55270ae0a21b267e389090d0"
 

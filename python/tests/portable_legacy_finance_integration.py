@@ -16,6 +16,7 @@ from casiowin_zh.native import sha256
 from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.porting import build_menu_only
 from emu98_integration import keys, pixels, replay, require
+from portable_error_dialog_integration import previous_exit_layout
 from sh3_emu98_finance_results_integration import ROUTES as RESULT_ROUTES
 
 simple = ("C", "F1", "1", "0", "0", "EXE", "5", "EXE", "1", "0", "0", "0", "EXE")
@@ -176,7 +177,8 @@ def verify(emu: Path, staged: Path, work: Path) -> dict[str, object]:
             for tag in ("stock", "en", "zh", "back")
         ]
         require(a == b == d, f"English fallback differs: {name}")
-        require(sha256(c) == GOLDENS[name], f"Chinese LCD differs: {name}")
+        golden_frame = previous_exit_layout(a, c) if name in ("math-error", "syntax-error") else c
+        require(sha256(golden_frame) == GOLDENS[name], f"Chinese LCD differs: {name}")
         if name in ("simple-si", "simple-sfv", "cost", "sale", "margin", "period"):
             require(
                 pixels(a, 18, 8, 110, 8) == pixels(c, 18, 8, 110, 8),

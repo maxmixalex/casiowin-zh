@@ -643,7 +643,7 @@ class PortableMiniTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unverified SH3 STAT result row call"):
             discover_stat_sites(bytes(damaged), result.render.abi)
         scan_rules, scan_guards = bind_scan_rows(rom)
-        self.assertIn((len(scan_rules), len(scan_guards)), ((72, 66), (70, 64)))
+        self.assertIn((len(scan_rules), len(scan_guards)), ((79, 73), (77, 71)))
         self.assertEqual(combined["fixed_context_coordinate_rules"], 185 + len(scan_rules))
         audit_rows, audit_guards = bind_audit_rows(rom, result.render.abi)
         self.assertEqual(

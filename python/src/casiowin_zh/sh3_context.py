@@ -2305,6 +2305,7 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
                 0x2C,  # native MEMORY notification frame
                 0x41,  # native power-setting row
                 0x88,  # native file-name dialog
+                0x5C,  # native eActivity file-name buffer
                 0x184,  # native search title
                 0x2F8,  # native list-sort dialog
             )

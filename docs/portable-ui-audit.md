@@ -1,7 +1,7 @@
 # Portable UI audit
 
 The previous fixed-profile scanner did not exercise the portable renderer.
-The opt-in `tools/emu98-portable-ui-audit.patch` adds a host-only Grid observer
+The opt-in `tools/emu98-portable-ui-audit.patch` adds a host-only Grid/Mini observer
 to the pinned Emu98 test source (7839388751d8e90d6120147a3151fcce3e5db874).
 It reads original Grid arguments and the mapped LCD row on return; it does
 not change guest instructions, device state, or physical installation policy.
@@ -47,7 +47,9 @@ snapshot. Reports and ROM images stay in the private output directory.
    four language states before expanding the set of verified builds.
 
 This is an evidence-driven review queue, not a string translation percentage.
-The Grid observer does not trace Mini, arbitrary graphical text or softkeys.
+The original pass below traced Grid only. The extended audit now also observes
+Mini and the verified Grid-Mini wrapper, and compares native softkey bitmaps.
+Untraced graphical drawing and overwritten labels remain unqualified.
 Pixel equality at one position can miss shifted or partially changed words.
 Neither candidate counts nor the deduplicated route count prove all branches
 were visited. Keep native files, command syntax and mathematical notation
@@ -176,3 +178,56 @@ been requalified. This incremental scan does not assert that every route from
 the prior 1,030-route corpus is free of defects, nor does it cover Mini and
 softkey text exhaustively. Physical installer admission and the application
 coverage matrix are unchanged.
+
+## Extended batch sweep (2026-12-13)
+
+The route corpus now includes the existing deeper math, inference, E-CON
+sensor/form/storage/dialog regressions. It deduplicates 979 paths per
+representative build. The full stock/Chinese Grid and first Mini-return
+sweep has these results (before the following repairs):
+
+| Evidence | SH3 GII 02.04 | SH4A Graph 75 02.05 |
+|---|---:|---:|
+| Paths | 979 | 979 |
+| Distinct stock frames | 755 | 833 |
+| Native Grid observations | 20,855 | 29,808 |
+| Paired translated fields passing layout checks | 3,177 | 3,539 |
+| Existing-catalog caller/source candidates | 28 | 2 |
+| Native table-matched softkeys with exact expected bitmap | 2,034 | 2,053 |
+| Native table-matched softkey discrepancies | 0 | 0 |
+| Initial Mini return-column observations | 1,604 | 1,604 |
+
+The native Mini observer now distinguishes a returned pixel column from
+an observed changed-pixel extent. The latter is a lower bound, used for
+zero-return help calls and the four-pixel Grid-Mini graph wrapper, not a
+claimed complete glyph width. In the subsequent 206-path SH3 subset,
+2,917 observations include 1,594 Mini delta and 48 Grid-Mini delta calls.
+1,204 observations survive in the final stock raster. The default
+`No Title` is retained in 118 preview paths; this originates in a formatted
+editable name buffer. It is a review candidate, not permission to rewrite
+user names or blindly translate all matching bytes. Brand identifiers and
+numeric graph readouts are likewise preserved. A separate small SH4A
+replay checks the new observer on help, previews and graph routes.
+
+The softkey census extracts the visible 19 columns of each native 24-bit
+row in all six slots, matches the original menu table and compares the
+corresponding generated G1N raster. Multiple indistinguishable source
+entries with differing output bitmaps are ambiguous. Unmatched bitmaps
+include self-drawn softkeys and plot readouts; no blanket translation or
+full coverage claim is made. The 4,087 table-matched slots pass on the
+full two-state sweep. All paired Grid fields pass; this excludes occluded,
+unpaired and special rows and is not a general aesthetic proof.
+
+Reviewed repairs: seven SH3 groups (activity capacity and total-byte
+suffix, free-space label, EXIT prompt, activity name, list deletion,
+and root directory) at 13 local frame variants. Actual stock routes on
+all eight SH3 archives locate the same seven groups. The native SP+0x5c
+activity-name buffer is explicitly admitted only through the verified
+caller/source rule. Three SH4A portable context rules fix the name prompt
+and the complete run-configuration confirmation. The shared suppressed
+second line stays suppressed, as with the original delete/read/overwrite
+translations. The representative focused replay checks stock, Chinese,
+patched English and restored English. All twelve reference builds reverse
+exactly and retain their G1L/G1N bytes. No fixed-production catalogue or
+physical installer admission changes. The full baseline report remains
+separate from the focused post-fix report.

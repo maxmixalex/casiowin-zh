@@ -48,8 +48,8 @@ class ContextSiteTests(unittest.TestCase):
 
     def test_packaged_anchors(self) -> None:
         anchors = load_anchors()
-        self.assertEqual(len(anchors), 377)
-        self.assertEqual(len({a.caller for a in anchors}), 377)
+        self.assertEqual(len(anchors), 380)
+        self.assertEqual(len({a.caller for a in anchors}), 380)
 
     def test_legacy_catalog(self) -> None:
         rules = load_context(LOCALE / "context-legacy.tsv")
@@ -65,7 +65,7 @@ class ContextSiteTests(unittest.TestCase):
         source = load_context()
         extra = load_context(LOCALE / "context-portable.tsv")
         anchors = {a.caller for a in load_anchors()}
-        self.assertEqual(len(extra), 34)
+        self.assertEqual(len(extra), 37)
         self.assertTrue({r.caller for r in extra} <= anchors)
         math = [r for r in extra if r.caller in (0x8016C5D8, 0x8016C5E4)]
         self.assertEqual({r.translation for r in math}, {"最小", "最大", "步长"})

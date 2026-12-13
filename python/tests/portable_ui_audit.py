@@ -23,7 +23,8 @@ from casiowin_zh.build import OS_END, OS_START
 from casiowin_zh.catalog import LOCALE, load_context, load_portable_glyphs, object_dict
 from casiowin_zh.native import sha256
 from casiowin_zh.portable_context import build_context_experiment
-from casiowin_zh.portable_mini import build_mini_experiment
+from casiowin_zh.portable_grid_mini import discover_grid_mini, discover_sh3_grid_mini
+from casiowin_zh.portable_mini import build_mini_experiment, discover_layout
 from casiowin_zh.porting import build_menu_only
 from casiowin_zh.renderer import BASE
 from coverage_navigation import coverage_navigation
@@ -34,6 +35,7 @@ from extended_navigation import extended_navigation
 from feedback_navigation import feedback_navigation
 from portable_layout_audit import layout_report
 from portable_modern_survey_integration import ROUTES as MODERN_ROUTES
+from portable_secondary_ui_audit import mini_report, softkey_report
 from setup_integration import application_navigation, catalog_navigation
 from sh3_emu98_language_integration import MODELS, press
 
@@ -146,7 +148,9 @@ def direct_route(route: tuple[str, ...]) -> tuple[str, ...]:
 
 
 def corpus(*, include_econ: bool = True) -> dict[str, tuple[str, ...]]:
-    all_routes = {f"modern-{name}": route for name, route in MODERN_ROUTES.items()}
+    all_routes: dict[str, tuple[str, ...]] = {
+        f"modern-{name}": route for name, route in MODERN_ROUTES.items()
+    }
     for group, routes in (
         ("apps", application_navigation()),
         ("coverage", coverage_navigation()),
@@ -161,8 +165,40 @@ def corpus(*, include_econ: bool = True) -> dict[str, tuple[str, ...]]:
     all_routes.update(
         {f"stat-{name}": ("2", *route) for name, route in catalog_navigation().items()}
     )
+    # Existing stateful regressions provide additional deep paths without
+    # blind keypress enumeration or guessed application states.
+    from portable_stat_inference_integration import ROUTES as INFERENCE
+    from portable_stat_inference_integration import STATES
+    from sh3_emu98_math_integration import SCENARIOS
+    from sh3_emu98_misc_integration import MATH
+
+    path: tuple[str, ...]
+    for name, steps in SCENARIOS.items():
+        path = ()
+        for page, keys in steps:
+            path += keys[1:] if not path and keys[:1] == ("MENU",) else keys
+            all_routes[f"math-{name}-{page}"] = path
+    all_routes.update({f"misc-{name}": route for name, route in MATH.items()})
+    for name, inference_route in INFERENCE.items():
+        path = (*inference_route[1:], *("DOWN",) * 6)
+        for state, state_keys, _, _, _ in STATES:
+            path += state_keys
+            all_routes[f"inference-{name}-{state}"] = path
+    if include_econ:
+        from sh3_emu98_econ_dialog_integration import ROUTES as DIALOGS
+        from sh3_emu98_econ_form_integration import ROUTES as FORMS
+        from sh3_emu98_econ_sensor_integration import ROUTES as SENSORS
+        from sh3_emu98_econ_storage_integration import ROUTES as STORAGE
+
+        for group, paths in (
+            ("sensors", SENSORS),
+            ("forms", FORMS),
+            ("storage", STORAGE),
+            ("dialogs", DIALOGS),
+        ):
+            all_routes.update({f"econ-{group}-{name}": route for name, route in paths.items()})
     seen: set[tuple[str, ...]] = set()
-    result = {}
+    result: dict[str, tuple[str, ...]] = {}
     for name, route in all_routes.items():
         if route not in seen:
             seen.add(route)
@@ -380,6 +416,12 @@ def collect(
     built = build_mini_experiment(original).render
     abi = built.abi
     sh3 = abi.architecture == "sh3"
+    mini, _ = discover_layout(original)
+    grid_mini = (
+        discover_sh3_grid_mini(original, abi)[0]
+        if sh3
+        else discover_grid_mini(original, abi.legacy)
+    )
     require(sh3 == (model in MODELS), "Incorrect CPU model")
     require(original[OS_END:].count(built.language) == 1, "Missing native G1L")
     require(original[OS_END:].count(build_menu_only(original)[0]) == 1, "Missing native G1N")
@@ -433,7 +475,9 @@ def collect(
             commands += ["snapshot-load start.snap", *press(*route), f"frame {name}.raw", "status"]
         env = dict(os.environ)
         if tag in ("stock", "zh"):
-            env["EMU98_UI_AUDIT"] = f"{BASE + abi.grid:x} {abi.cursor:x} {abi.vram:x}"
+            env["EMU98_UI_AUDIT"] = (
+                f"{BASE + abi.grid:x} {abi.cursor:x} {abi.vram:x} {BASE + mini.entry:x} {BASE + grid_mini:x}"
+            )
         else:
             env.pop("EMU98_UI_AUDIT", None)
         result = subprocess.run(
@@ -514,6 +558,8 @@ def collect(
             for name in routes
         ),
     )
+    result["mini"] = mini_report(work, routes)
+    result["softkeys"] = softkey_report(original, work, routes)
     result.update(
         model=model,
         unknown_mmio=sorted(stock_unknown),
@@ -557,7 +603,11 @@ def main() -> None:
     )
     print(
         json.dumps(
-            {k: v for k, v in result.items() if k not in ("candidates", "layout")},
+            {
+                k: v
+                for k, v in result.items()
+                if k not in ("candidates", "layout", "mini", "softkeys")
+            },
             ensure_ascii=False,
             indent=2,
         )

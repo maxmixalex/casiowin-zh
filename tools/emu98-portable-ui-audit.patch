@@ -1,6 +1,6 @@
 --- a/core/scheduler.cpp
 +++ b/core/scheduler.cpp
-@@ -2,10 +2,39 @@
+@@ -2,10 +2,51 @@
  
  #include <algorithm>
  #include <limits>
@@ -17,7 +17,7 @@
 +// Optional host-side localization audit. Only mapped array reads are used;
 +// no guest code, RAM, timing or peripheral state is modified.
 +struct AuditConfig {
-+    u32 entry = 0, cursor = 0, vram = 0;
++    u32 entry = 0, cursor = 0, vram = 0, mini = 0, grid_mini = 0;
 +    AuditConfig() {
 +        if (const auto* raw = std::getenv("EMU98_UI_AUDIT")) {
 +            std::istringstream input(raw);
@@ -25,6 +25,12 @@
 +            if (!input || entry < 0x80010000 || entry >= 0x80250000 ||
 +                cursor < 0x88000000 || cursor > 0x8807fb00 || vram != cursor + 17)
 +                entry = 0;
++            if (input >> std::hex >> mini) {
++                if (mini < 0x80010000 || mini >= 0x80250000) mini = 0;
++            } else mini = 0;
++            if (input >> std::hex >> grid_mini) {
++                if (grid_mini < 0x80010000 || grid_mini >= 0x80250000) grid_mini = 0;
++            } else grid_mini = 0;
 +        }
 +    }
 +};
@@ -34,13 +40,19 @@
 +};
 +const AuditConfig audit_config;
 +thread_local std::vector<AuditRow> audit_pending;
++struct AuditMini {
++    u32 pr, sp, x, y, mode, source_origin;
++    std::vector<u8> text, before;
++    bool grid;
++};
++thread_local std::vector<AuditMini> audit_mini_pending;
 +void audit_hex(std::ostream& out, u32 value) {
 +    out << std::setw(2) << std::setfill('0') << value;
 +}
  } // namespace
  void Machine::set_sr(u32 value) {
      sh4_set_sr(cpu, value);
-@@ -154,6 +183,64 @@
+@@ -154,6 +195,129 @@
          if (at_breakpoint())
              return;
      }
@@ -63,6 +75,71 @@
 +                    audit_hex(out, peek(audit_config.vram + row.y * 128 + i, 1));
 +                out << ' ' << std::hex << row.source_origin;
 +                std::clog << out.str() << '\n';
++            }
++            if (audit_config.mini && !audit_mini_pending.empty() &&
++                cpu.pc == audit_mini_pending.back().pr && cpu.r[15] == audit_mini_pending.back().sp) {
++                auto row = std::move(audit_mini_pending.back());
++                audit_mini_pending.pop_back();
++                // Some native Mini callers return zero rather than the next
++                // column. For these and the cell-based graph wrapper, use
++                // only the observed changed extent (a lower bound on width).
++                const auto end_y = std::min(64u, row.y + 7u);
++                std::vector<u8> after;
++                u32 delta_end = row.x;
++                for (auto y = row.y; y < end_y; ++y) {
++                    for (unsigned col = 0; col < 16; ++col) {
++                        const auto value = u8(peek(audit_config.vram + y * 16 + col, 1));
++                        const auto changed = value ^ row.before[after.size()];
++                        after.push_back(value);
++                        for (unsigned bit = 0; bit < 8; ++bit)
++                            if ((changed & (0x80u >> bit)) && col * 8 + bit >= row.x)
++                                delta_end = std::max(delta_end, col * 8 + bit + 1);
++                    }
++                }
++                const bool returned = !row.grid && cpu.r[0] > row.x && cpu.r[0] <= 128;
++                const auto end = returned ? cpu.r[0] : delta_end;
++                if (end > row.x) {
++                    std::ostringstream out;
++                    out << "UIMINI " << std::hex << row.pr << ' ' << row.x << ' ' << row.y
++                        << ' ' << row.mode << ' ' << end << ' ' << row.source_origin << ' ';
++                    for (auto b : row.text) audit_hex(out, b);
++                    out << ' ';
++                    for (auto b : after) audit_hex(out, b);
++                    out << ' ' << (row.grid ? "grid-delta" : returned ? "return" : "delta");
++                    std::clog << out.str() << '\n';
++                }
++            }
++            const bool grid_mini = audit_config.grid_mini && cpu.pc == audit_config.grid_mini;
++            if (((audit_config.mini && cpu.pc == audit_config.mini) || grid_mini) &&
++                audit_mini_pending.size() < 16) {
++                const auto x = grid_mini ? cpu.r[4] * 4u : cpu.r[4];
++                const auto y = grid_mini ? cpu.r[5] * 8u - 6u : cpu.r[5];
++                const auto ptr = cpu.r[6];
++                if (x < 128 && y < 64 && ptr <= 0xfffffebfU &&
++                    (!grid_mini || (cpu.r[4] < 32 && cpu.r[5] >= 1 && cpu.r[5] <= 8))) {
++                    AuditMini row{cpu.pr, cpu.r[15], x, y, cpu.r[7],
++                        ptr >= cpu.r[15] && ptr - cpu.r[15] < 0x800 ? ptr - cpu.r[15] : ptr, {}, {}, grid_mini};
++                    bool terminated = false, has_word = false;
++                    unsigned letters = 0;
++                    for (unsigned i = 0; i < 128; ++i) {
++                        const auto byte = peek(ptr + i, 1);
++                        row.text.push_back(u8(byte));
++                        if (byte == 0) { terminated = true; break; }
++                        if (byte >= 0xe5 && i + 1 < 128) {
++                            const auto second = peek(ptr + ++i, 1);
++                            if (second == 0) break;
++                            row.text.push_back(u8(second)); letters = 0;
++                        } else if ((byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z')) {
++                            has_word = has_word || ++letters >= 2;
++                        } else letters = 0;
++                    }
++                    if (terminated && has_word) {
++                        for (auto line = y; line < std::min(64u, y + 7u); ++line)
++                            for (unsigned col = 0; col < 16; ++col)
++                                row.before.push_back(u8(peek(audit_config.vram + line * 16 + col, 1)));
++                        audit_mini_pending.push_back(std::move(row));
++                    }
++                }
 +            }
 +            if (cpu.pc == audit_config.entry && audit_pending.size() < 16) {
 +                const auto x = peek(audit_config.cursor, 1);

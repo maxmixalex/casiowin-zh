@@ -1,0 +1,190 @@
+{
+  "163": {
+    "source": "Row Operation        ",
+    "translation": "行变换"
+  },
+  "172": {
+    "source": "Too Many Functions   ",
+    "translation": "函数过多"
+  },
+  "302": {
+    "source": "Graph to Table",
+    "translation": "图形转数表"
+  },
+  "306": {
+    "source": "Select Formula Data  ",
+    "translation": "选择公式数据"
+  },
+  "361": {
+    "source": "Data Select          ",
+    "translation": "选择数据"
+  },
+  "368": {
+    "source": " Cancel Is Disabled  ",
+    "translation": "        无法取消"
+  },
+  "376": {
+    "source": "Overwrite Check      ",
+    "translation": "覆盖检查"
+  },
+  "378": {
+    "source": "Overwrite OK?        ",
+    "translation": "是否覆盖?"
+  },
+  "379": {
+    "source": "F1 :Yes              ",
+    "translation": "F1:是"
+  },
+  "397": {
+    "source": "Uploading...         ",
+    "translation": "上传中..."
+  },
+  "401": {
+    "source": "Downloading...       ",
+    "translation": "下载中..."
+  },
+  "402": {
+    "source": "   Retry Download    ",
+    "translation": "        重试下载"
+  },
+  "406": {
+    "source": "Duplicating...       ",
+    "translation": "复制中..."
+  },
+  "407": {
+    "source": "  Retry Duplication  ",
+    "translation": "        重试复制"
+  },
+  "417": {
+    "source": "Linear Equation      ",
+    "translation": "一次方程"
+  },
+  "418": {
+    "source": "Linear Inequality    ",
+    "translation": "一次不等式"
+  },
+  "419": {
+    "source": "Quadratic Equation   ",
+    "translation": "二次方程"
+  },
+  "421": {
+    "source": "Select Sample        ",
+    "translation": "选择示例"
+  },
+  "433": {
+    "source": "View Window :Left    ",
+    "translation": "左窗口"
+  },
+  "434": {
+    "source": "View Window :Right   ",
+    "translation": "右窗口"
+  },
+  "435": {
+    "source": "== Function Memory ==",
+    "translation": "== 函数存储 =="
+  },
+  "457": {
+    "source": "Table+Graph ",
+    "translation": "数表+图形"
+  },
+  "458": {
+    "source": "Graph+Graph ",
+    "translation": "图形+图形"
+  },
+  "492": {
+    "source": "   Confirmed:[EXE]   ",
+    "translation": "      确定:[EXE]"
+  },
+  "512": {
+    "source": " Backup Data Exists  ",
+    "translation": "       备份已存在"
+  },
+  "523": {
+    "source": "     (Not Used)      ",
+    "translation": "        (未用)"
+  },
+  "524": {
+    "source": "  (No Applications)  ",
+    "translation": "        (无应用)"
+  },
+  "533": {
+    "source": "(unknown)            ",
+    "translation": "(未知)"
+  },
+  "559": {
+    "source": "F2:eActivity         ",
+    "translation": "F2:活动"
+  },
+  "560": {
+    "source": "F3:Add-In            ",
+    "translation": "F3:应用"
+  },
+  "561": {
+    "source": "F4:SD Card           ",
+    "translation": "F4:SD卡"
+  },
+  "577": {
+    "source": "Select Add-In Type   ",
+    "translation": "选择应用类型"
+  },
+  "579": {
+    "source": "F1:Add-In App.       ",
+    "translation": "F1:应用程序"
+  },
+  "580": {
+    "source": "F2:Add-In Language   ",
+    "translation": "F2:消息语言"
+  },
+  "581": {
+    "source": "F3:Add-In Menu       ",
+    "translation": "F3:菜单语言"
+  },
+  "587": {
+    "source": "Select Trans Data    ",
+    "translation": "选择传输数据"
+  },
+  "588": {
+    "source": "Select Application   ",
+    "translation": "选择应用程序"
+  },
+  "589": {
+    "source": "Select Language      ",
+    "translation": "选择语言"
+  },
+  "590": {
+    "source": "Select Menu          ",
+    "translation": "选择菜单"
+  },
+  "594": {
+    "source": "    Yes:[EXE]        ",
+    "translation": "    是:[EXE]"
+  },
+  "628": {
+    "source": "     No Sheets       ",
+    "translation": "        无表格"
+  },
+  "642": {
+    "source": "    No Other Data    ",
+    "translation": "       无其他数据"
+  },
+  "744": {
+    "source": "Syntax Help :",
+    "translation": "语法帮助:"
+  },
+  "758": {
+    "source": "To end recording,",
+    "translation": "结束录制,请"
+  },
+  "759": {
+    "source": "press [AC]. ",
+    "translation": "按[AC]."
+  },
+  "910": {
+    "source": "Mat/Vct Result",
+    "translation": "矩阵/向量结果"
+  },
+  "911": {
+    "source": "Mat/Vct Result",
+    "translation": "矩阵/向量结果"
+  }
+}

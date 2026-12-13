@@ -13,13 +13,18 @@ from casiowin_zh.catalog import (
     load_int_list,
     load_menus,
     load_object,
+    load_portable_glyphs,
+    object_dict,
+    text_value,
     text_width,
 )
 from casiowin_zh.native import NATIVE_HEADER, unpack_resource
 from casiowin_zh.portable_messages import (
     RESET_BANNER_SOURCE,
+    check_promoted_codes,
     compile_messages,
     portable_message_text,
+    reviewed_message_entries,
 )
 from casiowin_zh.porting import (
     build_menu_only,
@@ -45,6 +50,29 @@ class PortableResourcesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "preserve its original decorations"):
             portable_message_text(334, RESET_BANNER_SOURCE, translations, {"334": "重置"})
 
+    def test_reviewed_message_source_binding(self) -> None:
+        rows = load_object(LOCALE / "messages-portable-extra.json")
+        entries: list[bytes | None] = [None] * 1050
+        for key, value in rows.items():
+            row = object_dict(value)
+            entries[int(key)] = text_value(row["source"]).encode("ascii") + b"\0"
+        ids = load_int_list(load_object(TARGET)["active_ids"])
+        selected = reviewed_message_entries(entries, ids)
+        self.assertEqual(len(selected), 47)
+        self.assertEqual(selected[163], "行变换")
+        entries[163] = b"Different source\0"
+        self.assertNotIn(163, reviewed_message_entries(entries, ids))
+        self.assertEqual(len(reviewed_message_entries(entries[:900], ids)), 44)
+        self.assertEqual(load_glyphs()["视"].scope, "context")
+        glyphs = load_portable_glyphs(LOCALE, "sh4a")
+        self.assertEqual(glyphs["行"].scope, "message")
+        self.assertEqual(glyphs["视"].scope, "context")
+        code = glyphs["行"].code
+        assert code is not None
+        entries[500] = code.to_bytes(2, "big") + b"\0"
+        with self.assertRaisesRegex(ValueError, "collides with native resource"):
+            check_promoted_codes(entries, glyphs)
+
     def test_owned_resources(self) -> None:
         path = os.environ.get("CASIOWIN_TEST_ROM")
         if not path:
@@ -52,16 +80,20 @@ class PortableResourcesTest(unittest.TestCase):
         rom = Path(path).read_bytes()
         message = compile_messages(rom)
         ids = load_int_list(load_object(TARGET)["active_ids"])
+        stock_messages = english_table(discover_tables(rom), "message")
+        message_additions = reviewed_message_entries(stock_messages.entries, ids)
+        self.assertEqual(message.translated_count, len(ids) + len(message_additions))
         self.assertEqual(
             (message.language, message.matches, message.table_length),
             build_language(
                 rom,
-                ids,
+                ids + sorted(message_additions),
                 {
                     **load_object(LOCALE / "messages.json"),
                     **load_object(LOCALE / "messages-portable.json"),
+                    **{str(i): text for i, text in message_additions.items()},
                 },
-                load_glyphs(LOCALE / "glyphs.json"),
+                load_portable_glyphs(LOCALE, "sh4a"),
                 mixed_spacing=True,
             ),
         )
@@ -94,5 +126,11 @@ class PortableResourcesTest(unittest.TestCase):
         path = os.environ.get("CASIOWIN_TEST_PORT_ROM")
         if not path:
             self.skipTest("CASIOWIN_TEST_PORT_ROM not supplied")
-        result = compile_messages(Path(path).read_bytes())
-        self.assertEqual((result.body_offset, result.translated_count), (1814, 41))
+        rom = Path(path).read_bytes()
+        result = compile_messages(rom)
+        table = english_table(discover_tables(rom), "message")
+        ids = load_int_list(load_object(TARGET)["active_ids"])
+        self.assertEqual(result.body_offset, 1814)
+        self.assertEqual(
+            result.translated_count, len(ids) + len(reviewed_message_entries(table.entries, ids))
+        )

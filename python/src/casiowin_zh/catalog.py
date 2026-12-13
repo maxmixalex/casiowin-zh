@@ -219,9 +219,22 @@ def load_glyphs(
     return glyphs
 
 
+# Extra native message labels reuse reviewed context/help bitmaps. Only these
+# existing glyphs may be promoted for portable G1L resources. The message
+# compiler independently checks every original entry for a code collision.
+PORTABLE_MESSAGE_PROMOTIONS = frozenset(
+    "上例助右左帮录其他束果查格检次法活盖知矩确示窗等结行表覆试请转载输过量阵"
+)
+
+
 def load_portable_glyphs(locale: Path, architecture: str) -> dict[str, Glyph]:
-    """Reuse existing help bitmaps for the SH3 zero-adjustment field."""
+    """Load the portable renderer banks without changing fixed-production glyphs."""
     glyphs = load_glyphs(locale / "glyphs.json", supplement=locale / "glyphs-sh3.json")
+    for char in PORTABLE_MESSAGE_PROMOTIONS:
+        glyph = glyphs.get(char)
+        if glyph is None or glyph.code is None:
+            raise ValueError(f"Missing portable message glyph {char!r}")
+        glyphs[char] = replace(glyph, scope="message")
     if architecture == "sh3":
         for char in "清零":
             glyphs[char] = replace(glyphs[char], scope="context")

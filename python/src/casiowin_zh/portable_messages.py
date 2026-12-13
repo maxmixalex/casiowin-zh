@@ -8,16 +8,20 @@ from pathlib import Path
 from casiowin_zh.catalog import (
     CONTEXT_GAP_CODE,
     LOCALE,
+    PORTABLE_MESSAGE_PROMOTIONS,
     TARGET,
+    Glyph,
     context_text_width,
     encode_text,
-    load_glyphs,
     load_int_list,
     load_object,
+    load_portable_glyphs,
+    object_dict,
     text_value,
 )
 from casiowin_zh.native import (
     NATIVE_HEADER,
+    Entries,
     pack_native,
     sha256,
     token_message_table,
@@ -67,6 +71,50 @@ def portable_message_text(
     return text
 
 
+def reviewed_message_entries(
+    entries: Entries, active_ids: list[int], locale: Path = LOCALE
+) -> dict[int, str]:
+    """Select additional complete UI messages by ID and exact original bytes.
+
+    Unknown or changed source variants remain native. These are display
+    resources, never replacements for command tokens or editable data.
+    """
+    path = locale / "messages-portable-extra.json"
+    if not path.exists():
+        return {}
+    selected: dict[int, str] = {}
+    for key, value in load_object(path).items():
+        index = int(key)
+        row = object_dict(value)
+        if (
+            str(index) != key
+            or not 0 < index < 1195
+            or index in active_ids
+            or set(row) != {"source", "translation"}
+        ):
+            raise ValueError(f"Invalid portable message entry {key}")
+        source = text_value(row["source"])
+        translation = text_value(row["translation"])
+        if not source.strip() or not all(32 <= ord(c) < 127 for c in source):
+            raise ValueError(f"Invalid portable message source {key}")
+        if not translation.strip():
+            raise ValueError(f"Empty portable message translation {key}")
+        if index < len(entries) and entries[index] == source.encode("ascii") + b"\0":
+            selected[index] = translation
+    return selected
+
+
+def check_promoted_codes(entries: Entries, glyphs: dict[str, Glyph]) -> None:
+    """A promoted glyph must not reinterpret an untouched native token."""
+    for char in PORTABLE_MESSAGE_PROMOTIONS:
+        glyph = glyphs[char]
+        if glyph.code is None:
+            raise ValueError(f"Missing portable message code {char!r}")
+        code = glyph.code.to_bytes(2, "big")
+        if any(entry is not None and code in entry for entry in entries):
+            raise ValueError(f"Portable message glyph collides with native resource: {char!r}")
+
+
 @dataclass(frozen=True)
 class MessageResource:
     language: bytes
@@ -94,7 +142,9 @@ def compile_messages(data: bytes, locale: Path = LOCALE) -> MessageResource:
         source.extend(entry)
     if sha256(bytes(source)) != expected:
         raise ValueError("Replaced message entries differ from the audited catalog")
-    glyphs = load_glyphs(locale / "glyphs.json")
+    glyphs = load_portable_glyphs(locale, "sh4a")
+    check_promoted_codes(table.entries, glyphs)
+    reviewed = reviewed_message_entries(table.entries, ids, locale)
     translations = load_object(locale / "messages.json")
     layout_file = locale / "messages-portable.json"
     layouts = load_object(layout_file) if layout_file.exists() else {}
@@ -104,17 +154,29 @@ def compile_messages(data: bytes, locale: Path = LOCALE) -> MessageResource:
     token = CONTEXT_GAP_CODE.to_bytes(2, "big")
     if any(entry is not None and token in entry for entry in entries):
         raise ValueError("Reserved localized spacing token collides with native resource")
+    ids += sorted(reviewed)
+    # The native match-count immediate is signed; fail before compiling an
+    # oversized directory rather than wrapping the count.
+    if not 0 < len(ids) < 128:
+        raise ValueError("Portable message match directory exceeds capacity")
     entries[0] = b"Chinese-Z10\0"
     widths: dict[int, int] = {}
     for index in ids:
         old = entries[index]
         if old is None or not all(32 <= c <= 126 for c in old[:-1]):
             raise ValueError(f"Unsupported message {index}")
-        text = portable_message_text(index, old, translations, layouts)
+        text = (
+            reviewed[index]
+            if index in reviewed
+            else portable_message_text(index, old, translations, layouts)
+        )
         cells = {645: 20, 810: 21}.get(index, min(len(old) - 1, 21))
         if context_text_width(text, True) > cells * 6:
             raise ValueError(f"Message {index} exceeds native field")
-        entries[index] = encode_text(text, glyphs, mixed_spacing=True)
+        encoded = encode_text(text, glyphs, mixed_spacing=True)
+        if index in reviewed and len(encoded) > len(old):
+            raise ValueError(f"Portable message {index} exceeds original byte length")
+        entries[index] = encoded
         widths[index] = cells
     compact = token_message_table("message", table.identity, count)
     native = pack_native(

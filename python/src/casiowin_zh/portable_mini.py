@@ -5,6 +5,7 @@ The stock viewer ABI, calls and source documents are independently checked.
 Unmatched resources retain the native renderer; no device writer is admitted.
 """
 
+import re
 import struct
 from dataclasses import dataclass, replace
 from itertools import pairwise
@@ -106,6 +107,36 @@ def discover_legacy_preview(rom: bytes, entry: int) -> dict[int, int]:
     )
 
 
+# The legacy advanced-setup header first draws the original Grid title and
+# then uses Mini for the fixed expert-mode marker at (87,2). Relocation
+# changes the two literal displacements, not the argument sequence.
+LEGACY_EXPERT_CALL = re.compile(
+    rb"\x41\x0b\xe5\x15\xd2.\xe7\x10\xd6.\xe5\x02\x42\x0b\xe4\x57",
+    re.S,
+)
+
+
+def discover_legacy_expert(rom: bytes, entry: int) -> int | None:
+    """Bind only the unique native Mini expert marker, not arbitrary text."""
+    candidates = []
+    for match in LEGACY_EXPERT_CALL.finditer(rom, OS_START, OS_END):
+        pos = match.start()
+        if pos % 2:
+            continue
+        try:
+            target = read_literal(rom, pos + 4)
+            source = read_literal(rom, pos + 8) - BASE
+        except ValueError:
+            continue
+        if (
+            target == BASE + entry
+            and OS_START <= source <= OS_END - len(b"for EXPERT\0")
+            and rom[source : source + len(b"for EXPERT\0")] == b"for EXPERT\0"
+        ):
+            candidates.append(BASE + match.end())
+    return candidates[0] if len(candidates) == 1 else None
+
+
 def discover_legacy_viewer(rom: bytes, entry: int) -> tuple[MiniLayout, dict[int, int]]:
     """Check only the audited legacy E-CON viewer code and its Mini targets."""
     start = locate(rom, LEGACY_VIEWER_PREFIX)
@@ -126,6 +157,9 @@ def discover_legacy_viewer(rom: bytes, entry: int) -> tuple[MiniLayout, dict[int
         # Unknown preview code remains native; the independent help ABI is valid.
         preview = {}
     callers.update(preview)
+    expert = discover_legacy_expert(rom, entry)
+    if expert is not None:
+        callers[0x801BF39E] = expert
     return (
         MiniLayout(
             entry=entry,
@@ -606,6 +640,9 @@ def select_sources(
                     )
                     record = records.get(text_value(row["offset"]))
                     candidates = [p for p in candidates if sha256(rom[p : p + 30]) == record]
+        elif legacy and caller == 0x801BF39E:
+            # The legacy expert marker uses the verified source literal.
+            candidates = [p for p in candidates if BASE + p == read_literal(rom, target - BASE - 8)]
         elif caller == 0x800CE81A:
             # NAME occurs in several applications; the preview's exact literal selects it.
             candidates = [

@@ -361,3 +361,33 @@ matrix, four pending. Three pending SH3 updater archives still reach
 OSUpdate without normal application boot; the remaining SH3 02.04 variant
 was not available in this run. No additional installer/NOR or physical
 write admission is claimed. The missing SH3 02.06 sample is still missing.
+
+### Early SH4A 02.02 full language and softkey follow-up
+
+The early 2011.0801.1921 archive now uses the shared expert-mode Mini
+label in the legacy advanced-setup screen. The native argument sequence,
+relocated Mini target and exact `for EXPERT` source are checked; missing,
+changed or ambiguous sites remain native. The selected source literal is
+used even if an identical string exists elsewhere. The existing translation
+and glyphs are reused, with no change to the fixed production catalogue.
+The G1L grows by 45 bytes (26,875 to 26,920); the 28,682-byte G1N is unchanged.
+Native USB transfer and cold readback of both new resources pass.
+
+On this clean 02.02 archive, the native F3 matrix entry matches the clean
+02.03 route, not the previously initialized full 02.02 dump. A 76-page
+four-language survey passes 304 LCD frames, 70 checkpoints with changed
+softkey pixels, 44,000 semantic pixel checks, and exact stock/English
+fallback. Matrix creation, writing 5, reopening, deletion, sampling units
+and help scrolling are checked; saved matrix storage is byte-identical
+across languages. E-CON help scrolls by exactly one eight-pixel row. No
+new unknown MMIO, CPU faults or changes to bootcode/OS occur. This is a
+partial application survey; it does not exercise actual sensor hardware,
+all help documents, or physical installation. No additional NOR admission.
+
+    PYTHONPATH=python/src:python/tests python python/tests/portable_legacy_archive_integration.py --emu98 /path/to/emu98-cli --staged /path/to/private-staged.bin --out /path/to/private-review
+
+The matrix adds partial evidence for RUN-MAT, DYNA, CONICS, eACT, SYSTEM
+and E-CON on this build, plus both resource classes, shared setup and help.
+The corpus remains 39 of 43 collected independent OS builds; application
+coverage is now 539 of 624 combinations (86.4%). This is evidence coverage,
+not a count of translated strings.

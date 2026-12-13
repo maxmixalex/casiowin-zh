@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from casiowin_zh.build import OS_END, OS_START
 from casiowin_zh.catalog import load_glyphs, object_dict
 from casiowin_zh.native import sha256
-from casiowin_zh.portable_mini import build_mini_experiment
+from casiowin_zh.portable_mini import build_mini_experiment, discover_layout
 from casiowin_zh.porting import build_menu_only
 from emu98_integration import keys, pixels, replay, require
 
@@ -340,8 +340,10 @@ def legacy_dimension_title(frame: bytes) -> bytes:
 
 def verify(emu: Path, staged: Path, work: Path, *, modern_203: bool = False) -> dict[str, object]:
     routes = MODERN_ROUTES if modern_203 else ROUTES
-    goldens = MODERN_GOLDENS if modern_203 else GOLDENS
+    goldens = dict(MODERN_GOLDENS if modern_203 else GOLDENS)
     original = staged.read_bytes()
+    if not modern_203 and 0x801BF39E in discover_layout(original)[1]:
+        goldens["econ-advanced"] = MODERN_GOLDENS["econ-advanced"]
     experiment = build_mini_experiment(original)
     result = experiment.render
     require(

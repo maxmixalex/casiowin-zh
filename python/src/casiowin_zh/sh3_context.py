@@ -483,6 +483,7 @@ class ContextGuard:
     source: int  # ROM pointer, stack offset (1 encodes SP itself), or 0 for ROM pointer list
     left: int = 0  # exact native label pointer for enumerated value fields
     value: int = 0  # exact native option pointer
+    digit_suffix: bool = False  # exactly one decimal digit after the native option prefix
 
 
 def bind_setup_context(
@@ -552,6 +553,22 @@ def bind_setup_context(
                         ContextGuard(site.caller, site.stack_offset, strings[label], strings[raw])
                     )
                     admitted.add(raw)
+            for prefix in (b"Fix", b"Sci"):
+                if b"Display" not in strings or prefix not in strings:
+                    continue
+                original = next(
+                    r for r in source if r.caller == 0x8016AB2A and r.pattern == prefix + b"\x01\0"
+                )
+                rules.append(replace(original, caller=site.caller))
+                guards.append(
+                    ContextGuard(
+                        site.caller,
+                        site.stack_offset,
+                        strings[b"Display"],
+                        strings[prefix],
+                        digit_suffix=True,
+                    )
+                )
             for raw in sorted(admitted):
                 rules.append(
                     ContextRule(site.caller, 13, 20, 13, 20, raw + b"\0", values[raw], 0, 0, "")
@@ -1523,6 +1540,8 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
             and not BASE + OS_START <= source < BASE + OS_END
         ):
             raise ValueError("Invalid context guard source")
+        if source != SETUP_RIGHT and any(row.digit_suffix for row in rows):
+            raise ValueError("Numeric suffix requires SET UP option pair")
         if source in (0, MATRIX_ROW_PARENT):
             refs = {row.value for row in rows}
             if (
@@ -1538,7 +1557,12 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
                 not BASE + OS_START <= ptr < BASE + OS_END for pair in pairs for ptr in pair
             ):
                 raise ValueError("Invalid or duplicate SET UP option pair")
-            payload = b"".join(struct.pack(">II", left, value) for left, value in sorted(pairs))
+            # Bit 30 is clear on all admitted original OS pointers. Mark
+            # the two generated display options without changing table size.
+            payload = b"".join(
+                struct.pack(">II", row.left, row.value | (0x40000000 if row.digit_suffix else 0))
+                for row in sorted(rows, key=lambda row: (row.left, row.value))
+            )
         else:
             if len(rows) != 1 or rows[0].left or rows[0].value:
                 raise ValueError("Invalid unconditional context guard")
@@ -1605,13 +1629,36 @@ def pointer_guard(base: int, table: int, context: int, fallback: int) -> bytes:
     a.op(0x2668)
     a.branch("bf", "left")
     a.op(0x6453)
+    a.op(0x6033)  # mov r3,r0; encoded bit 30 distinguishes generated options
+    a.op(0x4000)  # shll r0
+    a.op(0x4011)  # cmp/pz r0
+    a.branch("bt", "value")
+    a.lit(6, 0xBFFFFFFF)
+    a.op(0x2369)  # and r6,r3: recover the original prefix pointer
     a.label("value")
     a.op(0x6634)  # mov.b @r3+,r6
     a.op(0x6744)
+    a.op(0x2668)
+    a.branch("bf", "compare_value")
+    a.op(0x4011)
+    a.branch("bt", "compare_value")
+    # Exact generated form: original prefix + one digit + NUL. Never
+    # translate an arbitrary filename or a non-decimal/multi-digit suffix.
+    a.op(0x77D0)  # add #-48,r7
+    a.op(0xE609)  # mov #9,r6
+    a.op(0x3766)  # cmp/hi r6,r7
+    a.branch("bt", "pair")
+    a.op(0x6740)  # mov.b @r4,r7
+    a.op(0x2778)
+    a.branch("bf", "pair")
+    a.branch("bra", "pair_match")
+    a.op(9)
+    a.label("compare_value")
     a.op(0x3670)
     a.branch("bf", "pair")
     a.op(0x2668)
     a.branch("bf", "value")
+    a.label("pair_match")
     a.lit(0, BASE + context)
     a.branch("bra", "restore")
     a.op(9)

@@ -398,7 +398,7 @@ def build_context_experiment(
         pool += pixel_pool
     if len(pool) > CONTEXT_POOL_LIMIT:
         raise ValueError("Portable context text exceeds audited pool bounds")
-    directory_at = 0xA20 if pixel_rules else 0x700 if fixed else 0x600
+    directory_at = 0xA20 if pixel_rules else 0x740 if fixed else 0x600
     sources_at = aligned(directory_at + len(directory))
     records_at = aligned(sources_at + len(fixed_table))
     text_at = aligned(records_at + len(records))
@@ -441,7 +441,7 @@ def build_context_experiment(
     }
     if fixed:
         guard = pointer_guard(base + 0x600, base + sources_at, base, layout.wrapper)
-        if len(guard) > 0x100:
+        if len(guard) > 0x140:
             raise ValueError("Fixed context guard exceeds reservation")
         patches[layout.grid] = grid_jump(result.abi, base + 0x600)
         patches[base + 0x600] = guard

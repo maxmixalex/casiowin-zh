@@ -285,6 +285,18 @@ LIST_NUMBER_TITLE = b"\xf9\xc9\xf9\xc9Select List No.  \0"
 LIST_NUMBER_RANGE = b"  List[1~26]:   \0"
 
 
+# The native numeric input dialog has the same frame on all reviewed SH3
+# builds. Reuse the existing exact Fix/Sci strings; other numeric input
+# prompts are unaffected by these localized rules.
+NUMBER_DIALOG = bytes.fromhex(
+    "2fe62fd62fc62fb64f227fb8d3391f441f511f621f73430be4056cf3dd36db2fde3650f488038d047c1488048912a02f0009"
+    "d333430be403e5034e0be40165c34b0b54f14d0b6403e5044e0be40165c3a01854f2d22a420be404e5024e0be40165c34b0b54f14d0b6403"
+    "e5034e0be40165c34b0b54f24d0b6403e5044e0be40154f365c34b0b00094d0b6403a003ec05e2ffa03b2f2265c34e0be403e05c4d0b04fe"
+)
+NUMBER_TITLE = b"\xf9\xc9\xf9\xc9Select Number    \0"
+NUMBER_RANGES = (b"    Fix[0~9]:    \0", b"    Sci[0~9]:    \0")
+
+
 def bind_math_context(
     rom: bytes, abi: NativeABI, locale: Path = LOCALE
 ) -> tuple[list[ContextRule], list[ContextGuard]]:
@@ -345,6 +357,26 @@ def bind_math_context(
                 raise ValueError("Unverified SH3 list-number format literal")
         use(base + 0x38, 0x10, 0x80169BE0, LIST_NUMBER_TITLE)
         use(base + 0x84, 0x10, 0x80169C3A, b"  List[1~26]:    \0", original=LIST_NUMBER_RANGE)
+
+    if rom.count(NUMBER_DIALOG, OS_START, OS_END) == 1:
+        base = locate(rom, NUMBER_DIALOG)
+        targets(
+            base,
+            (
+                (0xC, BASE + abi.grid + 0x4E8),
+                (0x1C, BASE + abi.grid + 0xD2),
+                (0x1E, getter),
+                (0x20, locate_grid),
+            ),
+        )
+        if messages[437] != NUMBER_TITLE:
+            raise ValueError("Unverified SH3 numeric selector message")
+        # Both title branches call the same native getter; the third call
+        # receives the complete caller-owned range buffer at SP+0x78.
+        use(base + 0x48, 0x14, 0x80169BE0, NUMBER_TITLE)
+        use(base + 0x6A, 0x14, 0x80169BE0, NUMBER_TITLE)
+        for pattern in NUMBER_RANGES:
+            use(base + 0xA2, 0x78, 0x80169C3A, pattern)
 
     # Complete five-row equation selection frame, including original menu
     # F-key markers. Only the message-getter buffers are bound.

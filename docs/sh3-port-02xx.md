@@ -1099,3 +1099,24 @@ Twelve independent builds (8 SH3, 4 SH4A) compose and reverse exactly,
 with unchanged G1L/G1N bytes. No new physical admission.
 
     PYTHONPATH=python/src:python/tests python python/tests/portable_stat_anova_integration.py --emu98 /path/to/emu98-cli --staged /path/to/usb-staged.bin
+
+### Native numeric selection and display precision
+
+The SH3 numeric selector now reuses the existing Chinese Fix/Sci prompts,
+with native dialog-frame, caller, message and exact-range checks. Display
+settings recognize only the verified native Display field and an exact
+Fix/Sci prefix followed by one decimal digit and NUL. Other setting values
+and arbitrary strings remain native.
+
+Eight SH3 archives pass the selector regression (32 positive, 88 negative
+cases; 272 CPU runs). The SET UP harness on 02.04 additionally passes 272
+positive and 290 negative cases, including all ten digits in both modes
+and both display directions. The whole-machine regression on SH3 02.04 and
+SH4A 02.05 checks 72 LCD frames in four language states, cancellation,
+precision 3, actual 1/3 calculation, English fallback and unchanged flash.
+SH3 uses strict MMIO; SH4A introduces no unknown MMIO beyond stock.
+All twelve sampled OS builds reverse exactly; G1L/G1N and the SH4A patched
+images are unchanged. The coverage matrix retains its previous partial/full
+categories: these are additional tests within existing SET UP coverage.
+
+    PYTHONPATH=python/src:python/tests python python/tests/portable_setup_number_integration.py --emu98 /path/to/emu98-cli --staged /path/to/usb-staged.bin

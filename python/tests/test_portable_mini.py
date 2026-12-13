@@ -102,6 +102,9 @@ from casiowin_zh.sh3_math import (
     MATRIX_LIST_EARLY,
     MATRIX_LIST_LATE,
     MATRIX_ROW_HELPER,
+    NUMBER_DIALOG,
+    NUMBER_RANGES,
+    NUMBER_TITLE,
     RECUR_SETTINGS,
     ROW_OP_EARLY,
     ROW_OP_LABELS,
@@ -275,7 +278,7 @@ class PortableMiniTest(unittest.TestCase):
         self.assertTrue(combined["integral_bounds"])
         self.assertEqual(combined["integral_bound_sites"], 6)
         self.assertEqual(combined["setup_context_sites"], 4)
-        self.assertEqual(combined["setup_context_rules"], 174)
+        self.assertEqual(combined["setup_context_rules"], 178)
         self.assertEqual(combined["econ_context_sites"], 4)
         self.assertEqual(combined["econ_context_rules"], 54)
         errors = discover_error_rows(rom, result.render.abi)
@@ -297,20 +300,26 @@ class PortableMiniTest(unittest.TestCase):
         transfer_rules = 38 if rom.count(SHEET_TRANSFER_LATE) == 1 else 32
         vector_rules = 8 if transfer_rules == 38 else 0
         popup_rules = 2 if rom.count(LIST_NUMBER_DIALOG) == 1 else 0
-        self.assertEqual(combined["math_context_sites"], (57 if vector_rules else 54) + popup_rules)
+        number_sites = 3 if rom.count(NUMBER_DIALOG) == 1 else 0
+        number_rules = 4 if number_sites else 0
         self.assertEqual(
-            combined["math_context_rules"], 78 + transfer_rules + vector_rules + popup_rules
+            combined["math_context_sites"],
+            (57 if vector_rules else 54) + popup_rules + number_sites,
+        )
+        self.assertEqual(
+            combined["math_context_rules"],
+            78 + transfer_rules + vector_rules + popup_rules + number_rules,
         )
         self.assertEqual(
             combined["bound_context_rules"],
-            911 + len(errors) + transfer_rules + vector_rules + popup_rules,
+            915 + len(errors) + transfer_rules + vector_rules + popup_rules + number_rules,
         )
         math_rules, math_guards = bind_math_context(rom, result.render.abi)
         self.assertEqual(
             (len(math_rules), len(math_guards)),
             (
-                78 + transfer_rules + vector_rules + popup_rules,
-                (75 if vector_rules else 69) + popup_rules,
+                78 + transfer_rules + vector_rules + popup_rules + number_rules,
+                (75 if vector_rules else 69) + popup_rules + number_sites,
             ),
         )
         if popup_rules:
@@ -321,6 +330,19 @@ class PortableMiniTest(unittest.TestCase):
                 )
                 self.assertTrue(
                     any(g.caller == popup + delta and g.source == 0x10 for g in math_guards)
+                )
+        if number_sites:
+            number = BASE + locate(rom, NUMBER_DIALOG)
+            for delta, buffer, patterns in (
+                (0x48, 0x14, [NUMBER_TITLE]),
+                (0x6A, 0x14, [NUMBER_TITLE]),
+                (0xA2, 0x78, list(NUMBER_RANGES)),
+            ):
+                self.assertEqual(
+                    [r.pattern for r in math_rules if r.caller == number + delta], patterns
+                )
+                self.assertTrue(
+                    any(g.caller == number + delta and g.source == buffer for g in math_guards)
                 )
         abi = result.render.abi
         dimension_rules = [r for r in math_rules if b"Dimension m" in r.pattern]
@@ -596,8 +618,9 @@ class PortableMiniTest(unittest.TestCase):
         self.assertNotIn("继续", {rule.translation for rule in retained})
         sites = discover_setup_sites(rom, result.render.abi)
         rules, guards = bind_setup_context(rom, result.render.abi)
-        self.assertEqual(len(rules), 174)
-        self.assertEqual(len(guards), 154)
+        self.assertEqual(len(rules), 178)
+        self.assertEqual(len(guards), 158)
+        self.assertEqual(sum(g.digit_suffix for g in guards), 4)
         self.assertEqual({site.stack_offset for site in sites}, {0x208, 0x1D4})
         damaged = bytearray(rom)
         damaged[sites[0].copy - 0x80000000 + 4] ^= 1

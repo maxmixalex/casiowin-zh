@@ -43,7 +43,7 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
     sites = {site.caller: site for site in discover_setup_sites(rom, abi)}
     strings = setup_table(rom)
     by_pointer = {ptr: raw for raw, ptr in strings.items()}
-    index = {(rule.caller, rule.pattern[:-1]): rule for rule in rules}
+    rule_index = {(rule.caller, rule.pattern[:-1]): rule for rule in rules}
     glyphs = load_glyphs()
     stock_table = english_table(discover_tables(rom), "message")
     resource = result.language[HEADER_SIZE:]
@@ -63,10 +63,19 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
     ):
         raise ValueError("SET UP composition failed exact inverse or checksum")
 
+    # The original option is dynamically formatted into the native buffer.
+    # Seed exact candidates only in disposable storage, not the source OS.
+    suffixes = (*[bytes([i]) for i in range(48, 58)], b"X", b"10", b"")
+    generated = sorted({prefix + suffix for prefix in (b"Fix", b"Sci") for suffix in suffixes})
+    fixtures = {raw: 0x80350000 + i * 64 for i, raw in enumerate(generated)}
     with TemporaryDirectory(prefix="csw-sh3-setup-") as folder:
         work = Path(folder)
         for name, image in (("stock", rom), ("en", result.image), ("zh", localized)):
-            (work / f"{name}.bin").write_bytes(image)
+            copy = bytearray(image)
+            for raw, address in fixtures.items():
+                pos = address - 0x80000000
+                copy[pos:pos + len(raw) + 1] = raw + b"\0"
+            (work / f"{name}.bin").write_bytes(copy)
 
         runs = 0
         copy_runs = 0
@@ -112,8 +121,15 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
 
         cases = [(rule, strings[rule.pattern[:-1]], 0) for rule in rules if rule.bound == 12]
         cases.extend(
-            (index[g.caller, by_pointer[g.value]], g.value, g.left) for g in guards if g.value
+            (rule_index[g.caller, by_pointer[g.value]], g.value, g.left)
+            for g in guards
+            if g.value and not g.digit_suffix
         )
+        for g in guards:
+            if g.digit_suffix:
+                prefix = by_pointer[g.value]
+                rule = rule_index[g.caller, prefix + b"\x01"]
+                cases.extend((rule, fixtures[prefix + bytes([i])], g.left) for i in range(48, 58))
         glyph_pixels = outside_pixels = 0
         for rule, source, label in cases:
             stock, english, chinese = (
@@ -150,6 +166,22 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
         # attached to the native background-name setting.
         negatives = 0
         for rule in rules:
+            if rule.pattern.endswith(b"\x01\0"):
+                prefix = rule.pattern[:-2]
+                for suffix in (b"0", b"9", b"X", b"10", b""):
+                    source = fixtures[prefix + suffix]
+                    if suffix in (b"0", b"9"):
+                        if run(rule, "zh", source, strings[b"Display"], wrong_buffer=True) != run(
+                            rule, "en", source, strings[b"Display"], wrong_buffer=True
+                        ):
+                            raise ValueError("Generated mode from wrong buffer translated")
+                        label = strings[b"Background"]
+                    else:
+                        label = strings[b"Display"]
+                    if run(rule, "zh", source, label) != run(rule, "en", source, label):
+                        raise ValueError("Invalid generated mode translated")
+                    negatives += 1
+                continue
             source = strings[rule.pattern[:-1]]
             label = next(
                 (g.left for g in guards if g.caller == rule.caller and g.value == source), 0
@@ -168,7 +200,7 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
         for caller, site in sites.items():
             if site.stack_offset != SETUP_RIGHT:
                 continue
-            rule = index[caller, b"On"]
+            rule = rule_index[caller, b"On"]
             if run(rule, "zh", strings[b"On"], strings[b"Angle"]) != run(
                 rule, "en", strings[b"On"], strings[b"Angle"]
             ):

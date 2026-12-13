@@ -29,7 +29,7 @@ from casiowin_zh.sh3_finance import bind_finance_context
 from casiowin_zh.sh3_link import bind_link_context, bind_memory_context
 from casiowin_zh.sh3_math import (
     SHEET_DELETE, SHEET_GOTO, SHEET_GOTO_LATE, SHEET_TRANSFER, SHEET_TRANSFER_LATE, bind_math_context,
-    SHEET_CLEAR_ALL, SHEET_CLEAR_ALL_LATE, LIST_NUMBER_DIALOG,
+    SHEET_CLEAR_ALL, SHEET_CLEAR_ALL_LATE, LIST_NUMBER_DIALOG, NUMBER_DIALOG,
 )
 from casiowin_zh.sh3_program import bind_program_context
 
@@ -42,6 +42,7 @@ def verify(
     path: Path, harness: Path, math_only: bool = False, transfer_only: bool = False,
     navigation_only: bool = False, clear_only: bool = False, matrix_rows_only: bool = False,
     mixed_spacing_only: bool = False, list_number_only: bool = False,
+    number_dialog_only: bool = False,
 ) -> dict[str, object]:
     raw = path.read_bytes()
     rom = raw.ljust(ROM_SIZE, b"\xff")
@@ -102,6 +103,13 @@ def verify(
         selected_guards = [g for g in math_guards if g.caller in callers]
         if len(rules) != 2:
             raise ValueError("Missing list-number dialog rules")
+    if number_dialog_only:
+        base = BASE + locate(rom, NUMBER_DIALOG)
+        callers = {base + 0x48, base + 0x6A, base + 0xA2}
+        rules = [r for r in math if r.caller in callers]
+        selected_guards = [g for g in math_guards if g.caller in callers]
+        if len(rules) != 4:
+            raise ValueError("Missing numeric selector rules")
     if mixed_spacing_only:
         rules = [r for r in rules if r.mixed_spacing]
         callers = {r.caller for r in rules}
@@ -399,6 +407,7 @@ if __name__ == "__main__":
     parser.add_argument("--matrix-rows-only", action="store_true")
     parser.add_argument("--mixed-spacing-only", action="store_true")
     parser.add_argument("--list-number-only", action="store_true")
+    parser.add_argument("--number-dialog-only", action="store_true")
     parser.add_argument("rom", type=Path, nargs="+")
     args = parser.parse_args()
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -406,13 +415,18 @@ if __name__ == "__main__":
             lambda p: verify(
                 p,
                 args.harness.resolve(),
-                args.math_only or args.sheet_transfer_only or args.sheet_navigation_only or args.sheet_clear_only or args.matrix_rows_only or args.mixed_spacing_only or args.list_number_only,
+                (
+                    args.math_only or args.sheet_transfer_only or args.sheet_navigation_only
+                    or args.sheet_clear_only or args.matrix_rows_only or args.mixed_spacing_only
+                    or args.list_number_only or args.number_dialog_only
+                ),
                 args.sheet_transfer_only,
                 args.sheet_navigation_only,
                 args.sheet_clear_only,
                 args.matrix_rows_only,
                 args.mixed_spacing_only,
                 args.list_number_only,
+                args.number_dialog_only,
             ),
             args.rom,
         ):

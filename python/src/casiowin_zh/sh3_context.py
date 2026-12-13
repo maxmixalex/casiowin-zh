@@ -597,6 +597,108 @@ ECON_INDENT = {
 }
 
 
+# The original sensor menu's row formatter is used only by the native
+# group/subtype selectors. The 48-byte table is immutable, but relocated
+# between builds. Validate its 74 names, type tags and sensor IDs rather
+# than relying on a whole-OS digest or a list of firmware offsets.
+SENSOR_ROW = bytes.fromhex(
+    "2fe6e3202fd62fc62fb66c432fa64f227fdc6df32f527d101f6165d31f72e6105bff75012d30d33a430b54f2"
+    "966be5006ef37e0c60b388018d0464e388ff8904a00800099060a00224602460905d80e1605380e2da2f65c24a0be40352f163f233208b0cd32c430b64d32bb8"
+    "891265c24a0be413d328430b64e3a00b0009d327430b64d32bb8890565c24a0be413d323430b64e362c272012c227f244f266af66bf66cf66df6000b6ef6"
+)
+SENSOR_RECORD_IDENTITY = "ab72b63a49a839efb835004e28b73cdd4cad64796808d1bbd49678576568aa14"
+SENSOR_ROW_PARENTS = (
+    (0x1F0, bytes.fromhex("760337ec63734700373c4708470837bc64f3bf0874047f047e01e3053e33")),
+    (0x462, bytes.fromhex("078e659363734700373c4708470837bc64f3bdcf74047f047e01e3053e33")),
+)
+
+
+def discover_econ_sensor_table(
+    rom: bytes, abi: NativeABI
+) -> tuple[int, tuple[tuple[int, bytes], ...]] | None:
+    """Check the complete native row formatter and its two original call sites."""
+    if abi.architecture != "sh3" or rom.count(SENSOR_ROW, OS_START, OS_END) != 1:
+        return None
+    start = locate(rom, SENSOR_ROW)
+    try:
+        for offset, relative in (
+            (0x54, -0x34),
+            (0x64, 0xDE),
+            (0x74, 0xDE),
+            (0x7E, 0xD2),
+            (0x8E, 0xD2),
+        ):
+            if read_literal(rom, start + offset) != BASE + abi.grid + relative:
+                return None
+        formatter = read_literal(rom, start + 0x26) - BASE
+        if formatter - abi.grid not in (-0xCD6, -0xCBA) or rom[
+            formatter : formatter + 48
+        ] != bytes.fromhex(
+            "2fe62fd66e632fc6ed002fb66c532fa66a432f962f864f227fd8d8426bf32cd0a03d7b0462a022288b0d480b64c364c3"
+        ):
+            return None
+        if any(
+            rom[start + delta - 22 : start + delta + 8] != pattern
+            for delta, pattern in SENSOR_ROW_PARENTS
+        ):
+            return None
+        # The following subtype selector loads the one-past-end pointer.
+        if rom[start + 0xAA : start + 0xAC] != b"\x63\x43" or rom[start + 0xAC] != 0xD7:
+            return None
+        end = read_literal(rom, start + 0xAC) - BASE
+    except ValueError:
+        return None
+    base = end - 74 * 48
+    if not OS_START <= base < end <= OS_END:
+        return None
+    records = tuple(base + i * 48 for i in range(74))
+    if sha256(b"".join(rom[pos : pos + 30] for pos in records)) != SENSOR_RECORD_IDENTITY:
+        return None
+    # Reject any new direct or indirect caller of this dedicated formatter.
+    if (BASE + start).to_bytes(4, "big") in rom[OS_START:OS_END]:
+        return None
+    actual = set()
+    for pos in range(max(OS_START, start - 4096), min(OS_END, start + 4096), 2):
+        op = int.from_bytes(rom[pos : pos + 2], "big")
+        if op >> 12 != 0xB:
+            continue
+        delta = op & 0xFFF
+        if delta >= 0x800:
+            delta -= 0x1000
+        if pos + 4 + 2 * delta == start:
+            actual.add(pos + 4 - start)
+    if actual != {delta for delta, _ in SENSOR_ROW_PARENTS}:
+        return None
+    return start, tuple((BASE + pos, rom[pos : pos + 26].split(b"\0", 1)[0]) for pos in records)
+
+
+def bind_econ_sensor_context(
+    rom: bytes, abi: NativeABI, locale: Path = LOCALE
+) -> tuple[list[ContextRule], list[ContextGuard]]:
+    """Reuse the shared sensor catalogue at the original stack-formatted rows."""
+    found = discover_econ_sensor_table(rom, abi)
+    if found is None:
+        return [], []
+    start, records = found
+    names = {name for _, name in records}
+    shared = [r for r in load_context(locale / "context.tsv") if r.caller == 0x801B36AE]
+    # Native row formatter prepends one space and pads to 16 characters.
+    rules = [r for r in shared if r.pattern[1:-1].rstrip(b" ") in names]
+    for name, translation in (
+        (b"Sample Data", "采样数据"),
+        (b"Sound wave", "声波"),
+        (b"Sound wave & FFT", "声波与 FFT"),
+    ):
+        if name in names:
+            rules.append(
+                ContextRule(0, 2, 0, 3, 18, b" " + name.ljust(16) + b"\0", translation, 0, 0, "")
+            )
+    callers = [BASE + start + delta for delta in (0x6A, 0x84)]
+    return [replace(rule, caller=caller) for caller in callers for rule in rules], [
+        ContextGuard(caller, 0x10) for caller in callers
+    ]
+
+
 @dataclass(frozen=True)
 class EconSite:
     entry: int
@@ -669,6 +771,8 @@ def bind_econ_context(
         for (ptr,) in struct.iter_unpack(">I", rom[OS_START:OS_END])
         if BASE + OS_START <= ptr < BASE + OS_END
     }
+    sensor_table = discover_econ_sensor_table(rom, abi)
+    sensor_refs = {ptr for ptr, _ in sensor_table[1]} if sensor_table is not None else set()
     glyphs = load_glyphs(locale / "glyphs.json")
     rules: list[ContextRule] = []
     guards: list[ContextGuard] = []
@@ -694,7 +798,11 @@ def bind_econ_context(
             refs = [
                 BASE + m.start()
                 for m in re.finditer(re.escape(pattern), rom, re.S)
-                if BASE + m.start() in pointers and m.end() <= OS_END
+                if (
+                    BASE + m.start() in pointers
+                    or (site.x == 2 and BASE + m.start() in sensor_refs)
+                )
+                and m.end() <= OS_END
             ]
             if not refs:
                 continue

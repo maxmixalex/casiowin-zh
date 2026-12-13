@@ -49,6 +49,7 @@ from casiowin_zh.sh3_context import (
     ERROR_BUFFER,
     ContextGuard,
     bind_econ_context,
+    bind_econ_sensor_context,
     bind_fixed_context,
     bind_setup_context,
     bind_stat_context,
@@ -273,6 +274,9 @@ def build_context_experiment(
         guards = [ContextGuard(caller, site.source) for caller, site in sorted(bindings.items())]
         guards.extend(setup_guards)
         econ_rules, econ_guards = bind_econ_context(rom, result.abi, locale)
+        sensor_rules, sensor_guards = bind_econ_sensor_context(rom, result.abi, locale)
+        econ_rules.extend(sensor_rules)
+        econ_guards.extend(sensor_guards)
         econ_count = len({rule.caller for rule in econ_rules})
         econ_rule_count = len(econ_rules)
         if set(callers) & {rule.caller for rule in econ_rules}:

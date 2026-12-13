@@ -1149,3 +1149,34 @@ assert exhaustive text coverage, and physical installation admission
 remains unchanged.
 
     PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_misc_integration.py --emu98 /path/to/emu98-cli --rom /path/to/archive.bin --model fx-sh3-gii-experimental
+
+### E-CON sensor selection menus
+
+SH3 formats sensor names into a native stack buffer rather than passing
+an immutable ROM string to the shared row renderer. The new sensor binder
+checks the complete row formatter, both original parent call sequences,
+relocated native rendering/formatting calls, and the 74-record sensor
+catalogue (names, tags and IDs). Only matching stack rows are localized.
+The subtype title binder also recognizes the verified original table
+pointers. There are 41 distinct sensor/subtype labels and 82 normal/reverse
+rules, plus 20 additional title rules. The full E-CON context stage now
+has 156 rules at six native rendering sites. Native units and selection
+logic remain unchanged. Unknown formats and unrecognized callers stay native.
+
+Eight archived SH3 builds pass the sensor-row and original E-CON header
+harnesses: 1,280 positive, 2,608 negative, 9,056 CPU executions. The
+combined 210,560 glyph and spacing pixels and 9,597,184 outside-field
+pixels pass. Fifteen whole-machine checkpoints per sample exercise
+CASIO/Vernier group lists, normal/reverse rows, scrolling, subtype selection,
+cancellation, the setup wizard, and the selected sensor/range. All eight
+pass in stock English, patched English, Chinese and restored English
+(480 LCD frames), using strict MMIO. Flash is unchanged. All twelve
+sampled OS builds compose and reverse exactly; G1L/G1N and all four SH4A
+patched images are unchanged. No physical installation admission changes.
+
+The matrix records additional E-CON evidence on its eight existing
+partial entries. Channel setup, sampling and trigger bodies still have
+untranslated dynamic text; actual sensor hardware is untested. These are
+not full application qualification.
+
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_econ_sensor_integration.py --emu98 /path/to/emu98-cli --staged /path/to/staged.bin --model fx-sh3-gii-experimental --out /path/to/private-review

@@ -56,8 +56,10 @@ from casiowin_zh.sh3_context import (
     STAT_FRAMES,
     bind_dialog_rows,
     bind_econ_context,
+    bind_econ_sensor_context,
     bind_setup_context,
     bind_stat_context,
+    discover_econ_sensor_table,
     discover_econ_sites,
     discover_error_rows,
     discover_fixed_sites,
@@ -318,8 +320,8 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["integral_bound_sites"], 6)
         self.assertEqual(combined["setup_context_sites"], 4)
         self.assertEqual(combined["setup_context_rules"], 178)
-        self.assertEqual(combined["econ_context_sites"], 4)
-        self.assertEqual(combined["econ_context_rules"], 54)
+        self.assertEqual(combined["econ_context_sites"], 6)
+        self.assertEqual(combined["econ_context_rules"], 156)
         errors = discover_error_rows(rom, result.render.abi)
         self.assertIn(len(errors), (56, 59))
         self.assertIn(len({row.rule.caller for row in errors}), (7, 8))
@@ -351,7 +353,7 @@ class PortableMiniTest(unittest.TestCase):
         )
         self.assertEqual(
             combined["bound_context_rules"],
-            924 + len(errors) + transfer_rules + vector_rules + popup_rules + number_rules,
+            1026 + len(errors) + transfer_rules + vector_rules + popup_rules + number_rules,
         )
         math_rules, math_guards = bind_math_context(rom, result.render.abi)
         self.assertEqual(
@@ -645,9 +647,20 @@ class PortableMiniTest(unittest.TestCase):
             discover_error_rows(bytes(damaged), result.render.abi)
         econ = discover_econ_sites(rom, result.render.abi)
         econ_rules, econ_guards = bind_econ_context(rom, result.render.abi)
-        self.assertEqual(len(econ_rules), 54)
-        self.assertEqual(len(econ_guards), 54)
+        self.assertEqual(len(econ_rules), 74)
+        self.assertEqual(len(econ_guards), 78)
         self.assertEqual({site.mode for site in econ}, {0, 1, 10, 11})
+        sensor_rules, sensor_guards = bind_econ_sensor_context(rom, result.render.abi)
+        self.assertEqual((len(sensor_rules), len(sensor_guards)), (82, 2))
+        self.assertEqual({g.source for g in sensor_guards}, {0x10})
+        table = discover_econ_sensor_table(rom, result.render.abi)
+        assert table is not None
+        self.assertEqual(len(table[1]), 74)
+        for corrupt in (table[0] + 0x20, table[1][0][0] - BASE, table[0] + 0x1F0 - 5):
+            bad = bytearray(rom)
+            bad[corrupt] ^= 1
+            self.assertEqual(bind_econ_sensor_context(bytes(bad), result.render.abi), ([], []))
+
         damaged = bytearray(rom)
         address = literal_address(rom, econ[0].entry - 0x80000000 + 0x20)
         damaged[address + 3] ^= 2

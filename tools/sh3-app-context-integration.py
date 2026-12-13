@@ -25,6 +25,7 @@ from casiowin_zh.sh3_context import (
     SHEET_STAT_PREFIXES,
     STAT_STACK_BASE,
     bind_stat_context,
+    bind_econ_sensor_context,
 )
 from casiowin_zh.sh3_finance import bind_finance_context
 from casiowin_zh.sh3_link import bind_link_context, bind_memory_context
@@ -43,7 +44,7 @@ def verify(
     path: Path, harness: Path, math_only: bool = False, transfer_only: bool = False,
     navigation_only: bool = False, clear_only: bool = False, matrix_rows_only: bool = False,
     mixed_spacing_only: bool = False, list_number_only: bool = False,
-    number_dialog_only: bool = False, misc_only: bool = False,
+    number_dialog_only: bool = False, misc_only: bool = False, econ_sensor_only: bool = False,
 ) -> dict[str, object]:
     raw = path.read_bytes()
     rom = raw.ljust(ROM_SIZE, b"\xff")
@@ -124,6 +125,10 @@ def verify(
         selected_guards = [g for g in math_guards + mg if g.caller in callers]
         if len(rules) != 15:
             raise ValueError(f"Missing shared misc rules: {len(rules)}")
+    if econ_sensor_only:
+        rules, selected_guards = bind_econ_sensor_context(rom, abi)
+        if len(rules) != 82 or len(selected_guards) != 2:
+            raise ValueError("Missing E-CON sensor list rows")
     if mixed_spacing_only:
         rules = [r for r in rules if r.mixed_spacing]
         callers = {r.caller for r in rules}
@@ -273,7 +278,7 @@ def verify(
             return (work / "frame.bin").read_bytes()
 
         negative = glyph_pixels = preserved_pixels = 0
-        positive = [(rule, s, False) for rule, s in cases]
+        positive = [(rule, s, econ_sensor_only and rule.caller == min(guards)) for rule, s in cases]
         positive.extend((rule, s, True) for rule, s in date_cases)
         if math_only:
             positive.extend(
@@ -433,6 +438,7 @@ if __name__ == "__main__":
     parser.add_argument("--list-number-only", action="store_true")
     parser.add_argument("--number-dialog-only", action="store_true")
     parser.add_argument("--misc-only", action="store_true")
+    parser.add_argument("--econ-sensor-only", action="store_true")
     parser.add_argument("rom", type=Path, nargs="+")
     args = parser.parse_args()
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -453,6 +459,7 @@ if __name__ == "__main__":
                 args.list_number_only,
                 args.number_dialog_only,
                 args.misc_only,
+                args.econ_sensor_only,
             ),
             args.rom,
         ):

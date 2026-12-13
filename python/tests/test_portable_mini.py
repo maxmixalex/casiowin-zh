@@ -91,6 +91,9 @@ from casiowin_zh.sh3_link import (
 from casiowin_zh.sh3_math import (
     EQUA_MENU,
     EQUA_MENU_GII,
+    LIST_NUMBER_DIALOG,
+    LIST_NUMBER_RANGE,
+    LIST_NUMBER_TITLE,
     MATRIX_CLEAR,
     MATRIX_CLEAR_LATE,
     MATRIX_DELETE,
@@ -293,16 +296,32 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["program_context_rules"], 10)
         transfer_rules = 38 if rom.count(SHEET_TRANSFER_LATE) == 1 else 32
         vector_rules = 8 if transfer_rules == 38 else 0
-        self.assertEqual(combined["math_context_sites"], 57 if vector_rules else 54)
-        self.assertEqual(combined["math_context_rules"], 78 + transfer_rules + vector_rules)
+        popup_rules = 2 if rom.count(LIST_NUMBER_DIALOG) == 1 else 0
+        self.assertEqual(combined["math_context_sites"], (57 if vector_rules else 54) + popup_rules)
         self.assertEqual(
-            combined["bound_context_rules"], 911 + len(errors) + transfer_rules + vector_rules
+            combined["math_context_rules"], 78 + transfer_rules + vector_rules + popup_rules
+        )
+        self.assertEqual(
+            combined["bound_context_rules"],
+            911 + len(errors) + transfer_rules + vector_rules + popup_rules,
         )
         math_rules, math_guards = bind_math_context(rom, result.render.abi)
         self.assertEqual(
             (len(math_rules), len(math_guards)),
-            (78 + transfer_rules + vector_rules, 75 if vector_rules else 69),
+            (
+                78 + transfer_rules + vector_rules + popup_rules,
+                (75 if vector_rules else 69) + popup_rules,
+            ),
         )
+        if popup_rules:
+            popup = BASE + locate(rom, LIST_NUMBER_DIALOG)
+            for delta, pattern in ((0x38, LIST_NUMBER_TITLE), (0x84, LIST_NUMBER_RANGE)):
+                self.assertEqual(
+                    [r.pattern for r in math_rules if r.caller == popup + delta], [pattern]
+                )
+                self.assertTrue(
+                    any(g.caller == popup + delta and g.source == 0x10 for g in math_guards)
+                )
         abi = result.render.abi
         dimension_rules = [r for r in math_rules if b"Dimension m" in r.pattern]
         self.assertEqual([r.translation for r in dimension_rules], ["维数"])

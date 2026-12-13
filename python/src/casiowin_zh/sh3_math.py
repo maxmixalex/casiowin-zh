@@ -273,6 +273,18 @@ ROW_OP_LABELS = (
 )
 
 
+# The list-number selector is shared by STAT and other applications. The
+# SH3 implementation assembles a variable upper limit in the stack buffer;
+# only the reviewed 1..26 list range may use the existing SH4A label.
+LIST_NUMBER_DIALOG = bytes.fromhex(
+    "2fe62fd62fc66d53d32a2fb62fa64f227fbc2f42430be405d227420be403e503dc264c0be4016ef394407e10"
+    "d325db24430b65e34b0b6403e5044c0be4019436d220420b65e34b0b6403d51fd31f430b64e3e60ad21e65f3"
+    "7504420b64d365f3da1c75044a0b64e3e30a3d338902d51a4a0b64e3d5194a0b64e3e5054c0be4034b0b64e3"
+)
+LIST_NUMBER_TITLE = b"\xf9\xc9\xf9\xc9Select List No.  \0"
+LIST_NUMBER_RANGE = b"  List[1~26]:   \0"
+
+
 def bind_math_context(
     rom: bytes, abi: NativeABI, locale: Path = LOCALE
 ) -> tuple[list[ContextRule], list[ContextGuard]]:
@@ -307,6 +319,32 @@ def bind_math_context(
         if original is None:
             raise ValueError("Missing SH3 math message")
         use(base + call, buffer, shared, original)
+
+    # Check the complete original dialog and its message/format literals.
+    # Unknown firmware layouts retain native text; a numeric range other
+    # than 26 is deliberately not rewritten to the canonical list range.
+    if rom.count(LIST_NUMBER_DIALOG, OS_START, OS_END) == 1:
+        base = locate(rom, LIST_NUMBER_DIALOG)
+        targets(
+            base,
+            ((0x20, locate_grid), (0x2C, getter), (0x2E, BASE + abi.grid + 0xD2), (0x40, getter)),
+        )
+        check_word(rom, base + 0x28, 439)
+        check_word(rom, base + 0x3E, 440)
+        if (
+            messages[439] != LIST_NUMBER_TITLE
+            or messages[440] != b"\xf9\xc9\xf9\xc9                 \0"
+        ):
+            raise ValueError("Unverified SH3 list-number dialog messages")
+        for offset, expected in ((0x4A, b"  List[1~\0"), (0x6E, b" \0"), (0x74, b"]:   \0")):
+            pos = read_literal(rom, base + offset) - BASE
+            if (
+                not OS_START <= pos <= OS_END - len(expected)
+                or rom[pos : pos + len(expected)] != expected
+            ):
+                raise ValueError("Unverified SH3 list-number format literal")
+        use(base + 0x38, 0x10, 0x80169BE0, LIST_NUMBER_TITLE)
+        use(base + 0x84, 0x10, 0x80169C3A, b"  List[1~26]:    \0", original=LIST_NUMBER_RANGE)
 
     # Complete five-row equation selection frame, including original menu
     # F-key markers. Only the message-getter buffers are bound.

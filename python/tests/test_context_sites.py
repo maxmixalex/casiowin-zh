@@ -48,8 +48,8 @@ class ContextSiteTests(unittest.TestCase):
 
     def test_packaged_anchors(self) -> None:
         anchors = load_anchors()
-        self.assertEqual(len(anchors), 374)
-        self.assertEqual(len({a.caller for a in anchors}), 374)
+        self.assertEqual(len(anchors), 377)
+        self.assertEqual(len({a.caller for a in anchors}), 377)
 
     def test_legacy_catalog(self) -> None:
         rules = load_context(LOCALE / "context-legacy.tsv")
@@ -65,7 +65,7 @@ class ContextSiteTests(unittest.TestCase):
         source = load_context()
         extra = load_context(LOCALE / "context-portable.tsv")
         anchors = {a.caller for a in load_anchors()}
-        self.assertEqual(len(extra), 31)
+        self.assertEqual(len(extra), 34)
         self.assertTrue({r.caller for r in extra} <= anchors)
         math = [r for r in extra if r.caller in (0x8016C5D8, 0x8016C5E4)]
         self.assertEqual({r.translation for r in math}, {"最小", "最大", "步长"})
@@ -80,6 +80,15 @@ class ContextSiteTests(unittest.TestCase):
             [(r.pattern, r.secondary_translation) for r in stat if r.pattern.startswith(b"Pooled")],
             [(b"Pooled  :On\0", "开"), (b"Pooled  :Off\0", "关"), (b"Pooled  :\x02", "")],
         )
+        # New portable call sites reuse the audited wording/field allocations.
+        for caller, old, pattern in (
+            (0x80070FEA, 0x8006EECA, b"ANOVA                \0"),
+            (0x80071962, 0x80169BE0, b"\xf9\xc9\xf9\xc9Select List No.  \0"),
+            (0x800719B0, 0x80169C3A, b"  List[1~26]:    \0"),
+        ):
+            base = next(r for r in source if r.caller == old and r.pattern == pattern)
+            rule = next(r for r in extra if r.caller == caller)
+            self.assertEqual(rule, replace(base, caller=caller, pattern=rule.pattern))
         keys = [(r.caller, r.x, r.bound, r.pattern) for r in (*source, *extra)]
         self.assertEqual(len(keys), len(set(keys)))
 

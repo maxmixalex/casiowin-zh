@@ -1074,3 +1074,28 @@ SH4A) compose and reverse exactly with unchanged G1L/G1N bytes.
     PYTHONPATH=python/src:python/tests python python/tests/portable_stat_inference_integration.py --emu98 /path/to/emu98-cli --staged /path/to/usb-staged.bin
 
 No installer or hardware admission change.
+
+### Native list-number selector and ANOVA results
+
+The shared list selector now uses the reviewed Chinese title and exact
+1–26 list range on SH3. Its complete dialog frame, native message IDs,
+format literals and SP+0x10 buffer are checked; other ranges and callers
+retain their native text. Three additional normalized SH4A call sites
+bind the same selector strings and the ANOVA result heading, uniquely
+located in 02.03, 02.04, 02.05 and 02.07. Statistical symbols and numbers
+remain native. The fixed catalogue and installer are unchanged.
+
+Eight SH3 archives pass 16 positive and 48 rejection cases (144 native
+CPU executions). GII 02.04 SH3 and Graph 75 02.05 SH4A each replay 13
+checkpoints in stock, patched English, Chinese and restored English (104
+frames total), including entering 27, rejecting it, retrying, cancelling,
+selecting List 3 and calculating and navigating a balanced two-factor
+ANOVA. For the test data, SS=(98,32,2,8), df=(1,1,1,4), MS=(98,32,2,2)
+and F=(49,16,1); the native result table matches the reviewed pixel
+golden on both builds. English fallback and final storage are identical;
+5,376 Chinese glyph pixels and 75,376 preserved pixels pass. SH3 uses
+strict MMIO; SH4A uses the experimental model, not strict qualification.
+Twelve independent builds (8 SH3, 4 SH4A) compose and reverse exactly,
+with unchanged G1L/G1N bytes. No new physical admission.
+
+    PYTHONPATH=python/src:python/tests python python/tests/portable_stat_anova_integration.py --emu98 /path/to/emu98-cli --staged /path/to/usb-staged.bin

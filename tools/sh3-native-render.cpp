@@ -119,6 +119,7 @@ int main(int argc, char** argv) {
         const bool stat_first = kind == "context-stat-result-first" || stat_tail;
         const bool stat_direct = kind == "context-stat-direct" ||
                                  kind == "context-stat-direct-wrong-buffer" ||
+                                 kind == "context-stat-direct-wrong-parent" ||
                                  kind == "context-stat-wrong-caller";
         const bool stat = kind == "context-stat" || kind == "context-stat-wrong-buffer" || stat_direct;
         const bool stat_site = stat && !stat_direct;
@@ -210,9 +211,15 @@ int main(int argc, char** argv) {
                 cpu.r[12] = n(14);
             }
         } else if (stat) {
-            if (argc != 14 || (n(13) != 0 && n(13) != 4 && n(13) != 0x10 && n(13) != 0x68 && n(13) != 0x50 && n(13) != 0x98 && n(13) != 0x18 && n(13) != 0x44 && n(13) != 0x64 && n(13) != 0x3c &&
+            const bool matrix = stat_direct && argc == 15;
+            if ((!matrix && argc != 14) || (n(13) != 0 && n(13) != 4 && n(13) != 0x10 && n(13) != 0x68 && n(13) != 0x50 && n(13) != 0x98 && n(13) != 0x18 && n(13) != 0x44 && n(13) != 0x64 && n(13) != 0x3c &&
                                 !(stat_direct && n(13) <= 0x24c && (n(13) & 3) == 0)))
                 throw Fault("invalid STAT fixture buffer offset");
+            if (matrix) {
+                if (n(13) != 0x80 || n(14) < 0x80010000 || n(14) >= 0x80250000)
+                    throw Fault("invalid native matrix parent fixture");
+                bus.write(stack + 4, 4, n(14) + (kind == "context-stat-direct-wrong-parent" ? 2 : 0));
+            }
             interval_buffer = stack + n(13) + ((kind == "context-stat-wrong-buffer" || kind == "context-stat-direct-wrong-buffer") ? 4 : 0);
             unsigned len = 0;
             while (len < stat_before.size() && bus.read(source + len, 1)) {

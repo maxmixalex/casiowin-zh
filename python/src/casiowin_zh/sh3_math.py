@@ -13,7 +13,12 @@ from casiowin_zh.catalog import LOCALE, ContextRule, load_context, load_menus
 from casiowin_zh.portable_renderer import NativeABI, locate, read_literal
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
-from casiowin_zh.sh3_context import SHEET_ROW_SOURCE, ContextGuard, discover_error_rows
+from casiowin_zh.sh3_context import (
+    MATRIX_ROW_PARENT,
+    SHEET_ROW_SOURCE,
+    ContextGuard,
+    discover_error_rows,
+)
 from casiowin_zh.sh3_finance import check_word
 from casiowin_zh.sh3_link import LINK_APPEND, validate_rows
 
@@ -229,6 +234,22 @@ MATRIX_CLEAR_TAIL = bytes.fromhex(
 )
 
 
+# The row helper saves its caller's PR at SP+4. The normal/inverse Grid
+# calls receive only entries of its native row pointer array. Restrict
+# matching to the reviewed list/title parents, never other helper callers.
+MATRIX_ROW_HELPER = bytes.fromhex(
+    "2fe66e632fd62fc62fb66c432fa66b732f967b01da323eb22f864f22d82e7ffcd92e2f528d14ed0065e3480b64f2"
+    "53f93e30890560d340084a0b04cea004000960d34008490b04ce7e013eb28fec7d017f044f2668f669f66af66bf66cf66df6000b6ef6"
+)
+MATRIX_LIST_EARLY = bytes.fromhex(
+    "e200905ae701d33166732f266573430b04fe9050e70703fee602905002fe904e323872022f2604fe4408904903fe343cd327430be501"
+)
+MATRIX_LIST_LATE = bytes.fromhex(
+    "2fd6e701906a6673d3386573430b04fe9061e70703fee602906102fe905f323872022f2604fe4408905a03fe343cd32f430be501"
+)
+MATRIX_DIMENSION = bytes.fromhex("e204d312e7032f26e602e501430b64d3e204d30ee7052f266623e503430b")
+
+
 def bind_math_context(
     rom: bytes, abi: NativeABI, locale: Path = LOCALE
 ) -> tuple[list[ContextRule], list[ContextGuard]]:
@@ -241,6 +262,7 @@ def bind_math_context(
     locate_grid = BASE + abi.grid - 0x34
     rules: list[ContextRule] = []
     guards: dict[int, ContextGuard] = {}
+    row_parent_guards: list[ContextGuard] = []
 
     def targets(base: int, entries: tuple[tuple[int, int], ...]) -> None:
         if any(read_literal(rom, base + offset) != target for offset, target in entries):
@@ -642,6 +664,72 @@ def bind_math_context(
             raise ValueError("Missing SH3 clear-all-cells message")
         use(base + call, buffer, shared, original)
 
+    # Matrix list and dimension title: verify the complete native helper,
+    # both callers of the list and the independent dimension-title frame.
+    helper = locate(rom, MATRIX_ROW_HELPER)
+    targets(
+        helper,
+        ((0x14, BASE + abi.grid + 0xD2), (0x1C, locate_grid), (0x20, BASE + abi.grid + 0xDE)),
+    )
+    late_list = rom.count(MATRIX_LIST_LATE) == 1
+    list_frame = MATRIX_LIST_LATE if late_list else MATRIX_LIST_EARLY
+    listing = locate(rom, list_frame)
+    first_load, second_load = (8, 0x2E) if late_list else (6, 0x30)
+    targets(listing, ((first_load, BASE + helper), (second_load, BASE + helper)))
+    first_parent = listing + (0x10 if late_list else 0x12)
+    body_parent = listing + len(list_frame)
+    dimension = locate(rom, MATRIX_DIMENSION)
+    targets(dimension, ((2, BASE + helper), (0x12, BASE + helper)))
+    if rom[dimension + len(MATRIX_DIMENSION) : dimension + len(MATRIX_DIMENSION) + 2] != (
+        b"\x54\xf3" if late_list else b"\x54\xf6"
+    ):
+        raise ValueError("Unverified SH3 dimension row frame")
+    # The dimension title is rendered by the first call; the remaining rows
+    # contain live numerical values and must remain native.
+    # Selection changes, scroll and deletion use five further calls in the
+    # same original list controller. Verify both the call setup and the
+    # PC-relative loads of the preserved helper registers before admitting
+    # these return addresses.
+    loads: tuple[int, ...]
+    if late_list:
+        refresh = (
+            (0x47A, "53e254414408490b343c"),
+            (0x4AC, "544153e24408490b343c"),
+            (0x6E8, "770266c376024a0be501"),
+            (0x6FE, "2f16e70766134a0be501"),
+            (0x724, "1f4253f144084a0b343c"),
+        )
+        loads = (0x2D8, 0x6C0)
+    else:
+        refresh = (
+            (0x396, "669353e24408420b343c"),
+            (0x3C8, "52e254414408410b342c"),
+            (0x588, "3c9866c376024a0be501"),
+            (0x59E, "e7072f1666134a0be501"),
+            (0x5C4, "1f42440853f14a0b343c"),
+        )
+        loads = (0x37A, 0x3AA, 0x556)
+    targets(listing, tuple((offset, BASE + helper) for offset in loads))
+    for offset, setup in refresh:
+        code = bytes.fromhex(setup)
+        if rom[listing + offset - len(code) : listing + offset] != code:
+            raise ValueError("Unverified SH3 matrix refresh call")
+    body_parents = (body_parent, *(listing + offset for offset, _ in refresh))
+    parents = (first_parent, *body_parents, dimension + 0x10)
+    shared_rows = [r for r in catalog if r.caller in (0x8014FD9A, 0x8014FDA4)]
+    for call, shared, permitted in ((0x3C, 0x8014FD9A, parents), (0x48, 0x8014FDA4, body_parents)):
+        caller = BASE + helper + call
+        for rule in shared_rows:
+            if rule.caller != shared:
+                continue
+            if rule.pattern.startswith((b"Matrix", b"Mat ", b"\xf9\xc9\xf9\xc9Dimension")):
+                rules.append(replace(rule, caller=caller))
+        # This helper can be reached from other applications; its parent's
+        # saved PR must match one of the exact verified callers at runtime.
+        row_parent_guards.extend(
+            ContextGuard(caller, MATRIX_ROW_PARENT, value=BASE + parent) for parent in permitted
+        )
+
     # Single/all matrix deletion; use the original message IDs and the
     # ordinary unbounded Grid wrapper, not a global string replacement.
     matrix_grid = BASE + abi.grid + 0xD2
@@ -684,4 +772,4 @@ def bind_math_context(
         use(base + call, 4, shared, original)
 
     validate_rows(rules, locale)
-    return rules, list(guards.values())
+    return rules, [*guards.values(), *row_parent_guards]

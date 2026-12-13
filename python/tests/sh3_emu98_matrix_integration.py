@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Native SH3 matrix deletion dialogs and cancel/confirm data regression."""
+"""Native SH3 matrix list, dimension and delete/cancel data regression."""
 
 import argparse
 import json
@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 from casiowin_zh.build import OS_END
 from casiowin_zh.native import sha256
-from emu98_integration import replay, require
+from emu98_integration import pixels, replay, require
 from sh3_emu98_language_integration import MODELS, press
 from sh3_emu98_language_integration import verify as verify_language
 from sh3_emu98_math_integration import pixel
@@ -44,6 +44,11 @@ def verify_matrix(emu: Path, model: str, work: Path) -> dict[str, object]:
         entry += ("F1",)
     routes = (
         ("list", entry),
+        ("move", ("DOWN",)),
+        ("move-back", ("UP",)),
+        ("scroll", ("DOWN",) * 6),
+        ("ans", ("DOWN",) * 20),
+        ("wrap", ("DOWN",)),
         ("dimension", ("F3",)),
         ("editor", ("2", "EXE", "2", "EXE", "EXE")),
         ("value", ("5", "EXE")),
@@ -78,13 +83,34 @@ def verify_matrix(emu: Path, model: str, work: Path) -> dict[str, object]:
         require(original[:OS_END] == final[:OS_END], "Matrix replay changed boot/OS")
         storage.append(final[OS_END:])
     require(all(s == storage[0] for s in storage), "Matrix replay storage differs")
+    return validate_matrix_frames(work, [name for name, _ in routes])
+
+
+def validate_matrix_frames(work: Path, names: list[str]) -> dict[str, object]:
     fields = {
         "single": ((2, 19, 1), (2, 19, 3), (2, 19, 4)),
         "all": ((2, 19, 1), (3, 19, 2), (3, 19, 4), (3, 19, 5)),
     }
+    # On a list page the name, colon, selection background and any actual
+    # dimensions must stay native. Only the six-character title and the
+    # four-character None field may change. Dialogs obscure the middle rows.
+    empty_list = {
+        "list",
+        "move",
+        "move-back",
+        "scroll",
+        "ans",
+        "wrap",
+        "confirm-single",
+        "confirm-all",
+    }
+    populated_list = {"cancel", "cancel-all"}
+    dialogs = {"dimension", "single", "all"}
+    expected_undefined: dict[bool, tuple[int, ...]] = {}
+    expected_title: tuple[int, ...] | None = None
     digests: dict[str, str] = {}
     outside = 0
-    for name, _ in routes:
+    for name in names:
         stock, en, zh, back = (
             (work / f"mat-{tag}-{name}.raw").read_bytes() for tag in ("stock", "en", "zh", "back")
         )
@@ -92,10 +118,44 @@ def verify_matrix(emu: Path, model: str, work: Path) -> dict[str, object]:
         require(stock == en == back, f"English fallback differs: {name}")
         if name in RESULTS:
             require(
-                sha256(stock[:896]) == sha256(zh[:896]) == RESULTS[name],
+                sha256(stock[:896]) == RESULTS[name]
+                and (name in empty_list or sha256(zh[:896]) == RESULTS[name]),
                 f"Unexpected native matrix data: {name}",
             )
-        for lo, hi, row in fields.get(name, ()):
+        if name in empty_list | populated_list | dialogs:
+            title = pixels(zh, 0, 0, 36, 8)
+            if name == "list":
+                require(title != pixels(stock, 0, 0, 36, 8), "Missing matrix title")
+                expected_title = title
+                expected_undefined = {
+                    True: pixels(zh, 78, 8, 24, 8),
+                    False: pixels(zh, 78, 16, 24, 8),
+                }
+                require(
+                    all(
+                        expected_undefined[rev] != pixels(stock, 78, y, 24, 8)
+                        for rev, y in ((True, 8), (False, 16))
+                    ),
+                    "Missing normal/inverse undefined status",
+                )
+            if name not in dialogs:
+                require(title == expected_title, f"Matrix title changed on refresh: {name}")
+                for row in range(1, 7):
+                    if name in populated_list and row == 1:
+                        require(
+                            pixels(zh, 78, row * 8, 48, 8) == pixels(stock, 78, row * 8, 48, 8),
+                            "Defined matrix dimensions changed",
+                        )
+                        continue
+                    reverse = pixel(stock, 120, row * 8)
+                    require(
+                        pixels(zh, 78, row * 8, 24, 8) == expected_undefined[reverse],
+                        f"Missing/incorrect undefined status on refresh: {name}/{row}",
+                    )
+        dialog_fields = fields.get(name, ())
+        if name == "dimension":
+            dialog_fields = ((2, 12, 1),)
+        for lo, hi, row in dialog_fields:
             require(
                 any(
                     pixel(stock, x, y) != pixel(zh, x, y)
@@ -108,8 +168,19 @@ def verify_matrix(emu: Path, model: str, work: Path) -> dict[str, object]:
             for x in range(128):
                 if any(
                     lo * 6 <= x < hi * 6 and row * 8 <= y < row * 8 + 8
-                    for lo, hi, row in fields.get(name, ())
+                    for lo, hi, row in dialog_fields
                 ):
+                    continue
+                if name in empty_list | populated_list | dialogs and y < 8 and x < 36:
+                    continue
+                if (
+                    name in empty_list | populated_list
+                    and 78 <= x < 102
+                    and 8 <= y < 56
+                    and (name in empty_list or y >= 16)
+                ):
+                    continue
+                if name in dialogs and 78 <= x < 102 and (y >= (53 if name == "all" else 45)):
                     continue
                 require(
                     pixel(stock, x, y) == pixel(zh, x, y),
@@ -118,7 +189,7 @@ def verify_matrix(emu: Path, model: str, work: Path) -> dict[str, object]:
                 outside += 1
         digests[name] = sha256(zh)
     return {
-        "pages": len(routes),
+        "pages": len(names),
         "chinese_frame_sha256": digests,
         "outside_field_pixels": outside,
         "english_fallback": True,

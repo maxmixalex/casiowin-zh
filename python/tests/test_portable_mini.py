@@ -93,6 +93,10 @@ from casiowin_zh.sh3_math import (
     MATRIX_CLEAR_LATE,
     MATRIX_DELETE,
     MATRIX_DELETE_LATE,
+    MATRIX_DIMENSION,
+    MATRIX_LIST_EARLY,
+    MATRIX_LIST_LATE,
+    MATRIX_ROW_HELPER,
     RECUR_SETTINGS,
     SHEET_CLEAR_ALL,
     SHEET_CLEAR_ALL_LATE,
@@ -283,11 +287,11 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["program_context_sites"], 10)
         self.assertEqual(combined["program_context_rules"], 10)
         transfer_rules = 38 if rom.count(SHEET_TRANSFER_LATE) == 1 else 32
-        self.assertEqual(combined["math_context_sites"], 50)
-        self.assertEqual(combined["math_context_rules"], 67 + transfer_rules)
-        self.assertEqual(combined["bound_context_rules"], 896 + len(errors) + transfer_rules)
+        self.assertEqual(combined["math_context_sites"], 52)
+        self.assertEqual(combined["math_context_rules"], 73 + transfer_rules)
+        self.assertEqual(combined["bound_context_rules"], 902 + len(errors) + transfer_rules)
         math_rules, math_guards = bind_math_context(rom, result.render.abi)
-        self.assertEqual((len(math_rules), len(math_guards)), (67 + transfer_rules, 50))
+        self.assertEqual((len(math_rules), len(math_guards)), (73 + transfer_rules, 64))
         abi = result.render.abi
         finance_rules, finance_guards = bind_finance_context(rom, abi)
         self.assertEqual((len(finance_rules), len(finance_guards)), (94, 34))
@@ -321,6 +325,13 @@ class PortableMiniTest(unittest.TestCase):
             (bind_memory_context, MEMORY_FOLDER, 0xC),
             (bind_program_context, PROGRAM_LIST, 0x30),
             (bind_program_context, PROGRAM_DELETE, 0x24),
+            (bind_math_context, MATRIX_ROW_HELPER, 0x14),
+            (bind_math_context, MATRIX_DIMENSION, 2),
+            (
+                bind_math_context,
+                MATRIX_LIST_LATE if rom.count(MATRIX_LIST_LATE) == 1 else MATRIX_LIST_EARLY,
+                8 if rom.count(MATRIX_LIST_LATE) == 1 else 6,
+            ),
             (bind_math_context, EQUA_MENU if rom.count(EQUA_MENU) == 1 else EQUA_MENU_GII, 0x28),
             (bind_math_context, TABLE_TITLE, 0xE),
             (bind_math_context, VIEW_TITLE, 0xE),

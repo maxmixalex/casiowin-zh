@@ -16,6 +16,7 @@ from casiowin_zh.portable_renderer import locate
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
 from casiowin_zh.sh3_context import (
+    MATRIX_ROW_PARENT,
     MEMORY_HEADER_OFFSETS,
     MEMORY_HEADER_SOURCE,
     SHEET_ROW_OFFSETS,
@@ -39,7 +40,7 @@ def pixel(frame: bytes, x: int, y: int) -> bool:
 
 def verify(
     path: Path, harness: Path, math_only: bool = False, transfer_only: bool = False,
-    navigation_only: bool = False, clear_only: bool = False,
+    navigation_only: bool = False, clear_only: bool = False, matrix_rows_only: bool = False,
 ) -> dict[str, object]:
     raw = path.read_bytes()
     rom = raw.ljust(ROM_SIZE, b"\xff")
@@ -87,6 +88,13 @@ def verify(
         if len(rules) != 3:
             raise ValueError("Missing clear-all-cells rules")
         selected_guards = [g for g in selected_guards if g.caller in callers]
+    if matrix_rows_only:
+        callers = {g.caller for g in math_guards if g.source == MATRIX_ROW_PARENT}
+        rules = [r for r in math if r.caller in callers]
+        selected_guards = [g for g in math_guards if g.caller in callers]
+        if len(rules) != 6 or len(callers) != 2:
+            raise ValueError("Missing SH3 matrix rows")
+    matrix_parents = {g.caller: g.value for g in selected_guards if g.source == MATRIX_ROW_PARENT}
     columns = {r.caller: r.x for r in rules}
     guards = {g.caller: 0 if g.source == STAT_STACK_BASE else g.source for g in selected_guards}
     table = english_table(discover_tables(rom), "message")
@@ -125,6 +133,8 @@ def verify(
                 suffixes = (b"Unknown\0",)
             elif b" Func " in r.pattern:
                 suffixes = (b"Y=\0", b"r=\0", b"Param\0")
+            elif r.pattern.startswith(b"Mat ") and b":None" in r.pattern:
+                suffixes = (b"    \0",)
             elif r.pattern.startswith(b"Table Setting"):
                 suffixes = (b"n\0", b"n+1\0", b"n+2\0")
             elif b"Cell:" in r.pattern or r.pattern.startswith(
@@ -137,7 +147,7 @@ def verify(
                 suffixes = (b"X\0", b"X+2\0", b"A\0")
             else:
                 suffixes = (b"1         \0", b"\x872.5      \0", b"0.125     \0")
-            cases.extend((r, r.pattern[:-1] + suffix) for suffix in suffixes)
+            cases.extend((r, r.pattern[:-1].replace(b"\x03", b"A") + suffix) for suffix in suffixes)
     invalid_dates = [(r, s[:4] + b"X" + s[5:]) for r, s in date_cases[::2]]
     unknown = b"Unrelated label\0"
     texts = sorted({s for _, s in cases + invalid_dates} | {unknown})
@@ -170,6 +180,9 @@ def verify(
                 buffer = MEMORY_HEADER_OFFSETS[int(s.startswith(b"Storage Mem["))]
             if buffer == SHEET_ROW_SOURCE:
                 buffer = SHEET_ROW_OFFSETS[int(s.startswith((b"1st Cell  :", b"Cell Range:")))]
+            parent = matrix_parents.get(caller)
+            if parent is not None:
+                buffer = 0x80
             cmd = [
                 str(harness),
                 kind,
@@ -190,6 +203,7 @@ def verify(
                 ),
                 str(work / "frame.bin"),
                 hex(buffer),
+                *([hex(parent)] if parent is not None else []),
             ]
             p = subprocess.run(cmd, capture_output=True, timeout=20)
             if p.returncode:
@@ -206,6 +220,7 @@ def verify(
                 for rule, s in cases
                 if rule.pattern.startswith(
                     (
+                        b"Mat ",
                         b" Start:",
                         b" End  :",
                         b" Step :",
@@ -298,7 +313,9 @@ def verify(
                     if pixel(en, x, y) != pixel(zh, x, y):
                         raise ValueError((path.name, rule, s, "Outside field", x, y))
                     preserved_pixels += 1
-            for kind in ("context-stat-direct-wrong-buffer", "context-stat-wrong-caller"):
+            invalid_source = ("context-stat-direct-wrong-parent" if rule.caller in matrix_parents
+                              else "context-stat-direct-wrong-buffer")
+            for kind in (invalid_source, "context-stat-wrong-caller"):
                 if run("en", rule.caller, rule.bound, s, kind, reverse) != run(
                     "zh", rule.caller, rule.bound, s, kind, reverse
                 ):
@@ -338,6 +355,7 @@ if __name__ == "__main__":
     parser.add_argument("--sheet-transfer-only", action="store_true")
     parser.add_argument("--sheet-navigation-only", action="store_true")
     parser.add_argument("--sheet-clear-only", action="store_true")
+    parser.add_argument("--matrix-rows-only", action="store_true")
     parser.add_argument("rom", type=Path, nargs="+")
     args = parser.parse_args()
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -345,10 +363,11 @@ if __name__ == "__main__":
             lambda p: verify(
                 p,
                 args.harness.resolve(),
-                args.math_only or args.sheet_transfer_only or args.sheet_navigation_only or args.sheet_clear_only,
+                args.math_only or args.sheet_transfer_only or args.sheet_navigation_only or args.sheet_clear_only or args.matrix_rows_only,
                 args.sheet_transfer_only,
                 args.sheet_navigation_only,
                 args.sheet_clear_only,
+                args.matrix_rows_only,
             ),
             args.rom,
         ):

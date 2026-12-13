@@ -1446,6 +1446,7 @@ def bind_stat_context(
 
 MEMORY_HEADER_SOURCE = 2  # the shared native header function has two audited stack layouts
 MEMORY_HEADER_OFFSETS = (0x48, 0x64)
+MATRIX_ROW_PARENT = 0x7E  # audited row helper saved caller at SP+4
 SHEET_ROW_SOURCE = 0x7F  # shared SSHT normal row: two audited buffer origins
 SHEET_ROW_OFFSETS = (0x1B0, 0x1E4)
 APP_BUFFERS = (8, 0xC, 0x20, 0x24, 0x74, 0x8C, 0xB8, 0xDC)
@@ -1511,6 +1512,7 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
                 0x10,
                 MEMORY_HEADER_SOURCE,
                 SHEET_ROW_SOURCE,
+                MATRIX_ROW_PARENT,
                 *STAT_BUFFERS,
                 *FINANCE_BUFFERS,
                 *APP_BUFFERS,
@@ -1519,14 +1521,14 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
             and not BASE + OS_START <= source < BASE + OS_END
         ):
             raise ValueError("Invalid context guard source")
-        if source == 0:
+        if source in (0, MATRIX_ROW_PARENT):
             refs = {row.value for row in rows}
             if (
                 len(refs) != len(rows)
                 or any(row.left for row in rows)
                 or any(not BASE + OS_START <= ptr < BASE + OS_END for ptr in refs)
             ):
-                raise ValueError("Invalid or duplicate shared ROM source")
+                raise ValueError("Invalid or duplicate shared ROM source/parent")
             payload = b"".join(struct.pack(">I", ptr) for ptr in sorted(refs))
         elif source == SETUP_RIGHT:
             pairs = {(row.left, row.value) for row in rows}
@@ -1562,6 +1564,8 @@ def pointer_guard(base: int, table: int, context: int, fallback: int) -> bytes:
     a.branch("bt", "rom_sources")
     a.op(0x8800 | MEMORY_HEADER_SOURCE)
     a.branch("bt", "memory_header")
+    a.op(0x8800 | MATRIX_ROW_PARENT)
+    a.branch("bt", "matrix_parent")
     a.op(0x8800 | SHEET_ROW_SOURCE)
     a.branch("bt", "sheet_row")
     # The aligned SP+0 buffer needs a nonzero representation: zero otherwise
@@ -1616,13 +1620,21 @@ def pointer_guard(base: int, table: int, context: int, fallback: int) -> bytes:
         a.op(0x60F6 | r << 8)
     a.op(0x402B)
     a.op(9)
+    a.label("matrix_parent")
+    # Exact original row-helper frame stores its parent's PR at SP+4.
+    # The helper loads the row pointer from its native row pointer array.
+    a.op(0x51F1)  # mov.l @(4,r15),r1
+    a.branch("bra", "pointer_list")
+    a.op(9)
     a.label("rom_sources")
+    a.op(0x6153)  # mov r5,r1
+    a.label("pointer_list")
     a.op(0x332C)  # r3 = exclusive pointer list end
     a.label("rom_source")
     a.op(0x3232)  # cmp/hs r3,r2
     a.branch("bt", "fallback")
     a.op(0x6026)
-    a.op(0x3050)  # exact native source pointer
+    a.op(0x3010)  # exact native source pointer or parent return address
     a.branch("bt", "match")
     a.branch("bra", "rom_source")
     a.op(9)

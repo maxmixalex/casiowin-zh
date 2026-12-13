@@ -936,3 +936,31 @@ shares the Yes/No calls but its titles have not been qualified. Physical
 admission remains unchanged.
 
     PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_matrix_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental
+
+
+## RUN-MAT matrix list and dimension (2026-12-13)
+
+Port the six existing SH4A matrix row rules to two verified SH3 Grid call
+sites. The saved parent return address in the audited row-helper stack
+frame must match a verified list, dimension or refresh call; arbitrary
+matching user text elsewhere is not translated. Both compiler layouts
+check the original helper instructions, indirect call targets and five
+selection/scroll/delete refresh sequences. Preserve Mat A–Z and Mat Ans,
+actual numerical dimensions, selection highlighting and m/n fields.
+Chinese labels are 矩阵, 未定义 and 矩阵维数. No changes to language
+resources, installer or physical admission.
+
+All eight archived SH3 builds pass the isolated native CPU matrix-row
+suite: 80 positive cases, 176 negative cases, 592 executions, 13,440 glyph
+pixels and 618,880 outside-field pixel comparisons. The wrong-parent,
+wrong-caller and unrelated-text cases remain native. The original fx-9860G
+02.00 and SH3 GII 02.08 also pass 18 original key-driven checkpoints in each
+of four language states (144 frames), including selection, scrolling to
+Mat Ans, wraparound, editing, cancellation and both deletion refreshes.
+The 214,992 outside-field comparisons, English fallback, unchanged OS and
+final storage equivalence pass. Other six builds have not repeated the
+expanded whole-machine sequence in this follow-up. The vector-specific
+interface still needs original entry-path and title qualification.
+
+    PYTHONPATH=python/src python tools/sh3-app-context-integration.py --matrix-rows-only --harness /tmp/sh3-render local.bin
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_matrix_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental

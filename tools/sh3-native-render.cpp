@@ -117,7 +117,9 @@ int main(int argc, char** argv) {
         const bool stat_title = kind == "context-stat-title" || result_title;
         const bool stat_tail = kind == "context-stat-result-tail";
         const bool stat_first = kind == "context-stat-result-first" || stat_tail;
-        const bool stat_direct = kind == "context-stat-direct" ||
+        const bool econ_form = kind == "context-econ-form" || kind == "context-econ-form-wrong-parent" ||
+                               kind == "context-econ-form-wrong-buffer";
+        const bool stat_direct = econ_form || kind == "context-stat-direct" ||
                                  kind == "context-stat-direct-wrong-buffer" ||
                                  kind == "context-stat-direct-wrong-parent" ||
                                  kind == "context-stat-wrong-caller";
@@ -132,7 +134,7 @@ int main(int argc, char** argv) {
         const bool interval_format = kind == "interval-format";
         const bool integral_site = kind == "mini-integral-site";
         const bool integral = integral_site || kind == "mini-integral" || kind == "mini-integral-ram";
-        const bool extended_app_buffer = stat_direct && argc == 14 && n(13) > 0xc0;
+        const bool extended_app_buffer = stat_direct && argc >= 14 && n(13) > 0xc0;
         const u32 stack = ram_end - (setup ? 0x800 : (integral || extended_app_buffer) ? 0x400 : 0x100);
         std::array<u8, 24> interval_before{};
         std::array<u8, 52> stat_before{};
@@ -211,16 +213,21 @@ int main(int argc, char** argv) {
                 cpu.r[12] = n(14);
             }
         } else if (stat) {
-            const bool matrix = stat_direct && argc == 15;
-            if ((!matrix && argc != 14) || (n(13) != 0 && n(13) != 4 && n(13) != 0x10 && n(13) != 0x68 && n(13) != 0x50 && n(13) != 0x98 && n(13) != 0x18 && n(13) != 0x44 && n(13) != 0x64 && n(13) != 0x3c &&
-                                !(stat_direct && n(13) <= 0x264 && (n(13) & 3) == 0)))
+            const bool matrix = stat_direct && argc == 15 && !econ_form;
+            if ((!matrix && !econ_form && argc != 14) || (n(13) != 0 && n(13) != 4 && n(13) != 0x10 && n(13) != 0x68 && n(13) != 0x50 && n(13) != 0x98 && n(13) != 0x18 && n(13) != 0x44 && n(13) != 0x64 && n(13) != 0x3c &&
+                                !(stat_direct && n(13) <= 0x2f4 && (n(13) & 3) == 0)))
                 throw Fault("invalid STAT fixture buffer offset");
             if (matrix) {
                 if (n(13) != 0x80 || n(14) < 0x80010000 || n(14) >= 0x80250000)
                     throw Fault("invalid native matrix parent fixture");
                 bus.write(stack + 4, 4, n(14) + (kind == "context-stat-direct-wrong-parent" ? 2 : 0));
             }
-            interval_buffer = stack + n(13) + ((kind == "context-stat-wrong-buffer" || kind == "context-stat-direct-wrong-buffer") ? 4 : 0);
+            if (econ_form) {
+                if (argc != 15 || n(14) < 0x80010000 || n(14) >= 0x80250000)
+                    throw Fault("invalid E-CON parent fixture");
+                bus.write(stack + 16, 4, n(14) + (kind == "context-econ-form-wrong-parent" ? 2 : 0));
+            }
+            interval_buffer = stack + n(13) + ((kind == "context-stat-wrong-buffer" || kind == "context-stat-direct-wrong-buffer" || kind == "context-econ-form-wrong-buffer") ? 4 : 0);
             unsigned len = 0;
             while (len < stat_before.size() && bus.read(source + len, 1)) {
                 bus.write(interval_buffer + len, 1, bus.read(source + len, 1));

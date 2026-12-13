@@ -48,11 +48,11 @@ from casiowin_zh.renderer import BASE, context_code, date_code, pixel_label_code
 from casiowin_zh.sh3_context import (
     ERROR_BUFFER,
     ContextGuard,
-    bind_econ_context,
     bind_econ_sensor_context,
     bind_fixed_context,
     bind_setup_context,
     bind_stat_context,
+    combine_econ_context,
     compile_context_guards,
     discover_error_rows,
     pointer_guard,
@@ -273,7 +273,7 @@ def build_context_experiment(
         callers.update({rule.caller: rule.caller for rule in setup_rules})
         guards = [ContextGuard(caller, site.source) for caller, site in sorted(bindings.items())]
         guards.extend(setup_guards)
-        econ_rules, econ_guards = bind_econ_context(rom, result.abi, locale)
+        econ_rules, econ_guards = combine_econ_context(rom, result.abi, locale)
         sensor_rules, sensor_guards = bind_econ_sensor_context(rom, result.abi, locale)
         econ_rules.extend(sensor_rules)
         econ_guards.extend(sensor_guards)
@@ -402,7 +402,7 @@ def build_context_experiment(
         pool += pixel_pool
     if len(pool) > CONTEXT_POOL_LIMIT:
         raise ValueError("Portable context text exceeds audited pool bounds")
-    directory_at = 0xA20 if pixel_rules else 0x740 if fixed else 0x600
+    directory_at = 0xA20 if pixel_rules else 0x780 if fixed else 0x600
     sources_at = aligned(directory_at + len(directory))
     records_at = aligned(sources_at + len(fixed_table))
     text_at = aligned(records_at + len(records))
@@ -445,7 +445,7 @@ def build_context_experiment(
     }
     if fixed:
         guard = pointer_guard(base + 0x600, base + sources_at, base, layout.wrapper)
-        if len(guard) > 0x140:
+        if len(guard) > 0x180:
             raise ValueError("Fixed context guard exceeds reservation")
         patches[layout.grid] = grid_jump(result.abi, base + 0x600)
         patches[base + 0x600] = guard

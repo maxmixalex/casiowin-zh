@@ -30,7 +30,9 @@ ROUTES = {
 }
 
 
-def verify(emu: Path, staged: Path, model: str, work: Path) -> dict[str, object]:
+def capture(
+    emu: Path, staged: Path, model: str, work: Path, routes: dict[str, tuple[str, ...]]
+) -> None:
     original = staged.read_bytes()
     result = build_mini_experiment(original).render
     require(result.abi.architecture == "sh3", "Expected SH3")
@@ -55,7 +57,7 @@ def verify(emu: Path, staged: Path, model: str, work: Path) -> dict[str, object]
         folder = work / tag
         folder.mkdir()
         commands = ["wait 25000000", *setup, *press("MENU"), "snapshot-save start.snap"]
-        for name, route in ROUTES.items():
+        for name, route in routes.items():
             commands += ["snapshot-load start.snap", *press(*route), f"frame {name}.raw", "status"]
         commands += ["flash-save final.bin", "status"]
         statuses = replay(emu, image, folder, commands, ["--strict-mmio", "--model", model])
@@ -64,6 +66,11 @@ def verify(emu: Path, staged: Path, model: str, work: Path) -> dict[str, object]
             "Native E-CON fault",
         )
         require((folder / "final.bin").read_bytes() == image.read_bytes(), "Menu changed flash")
+    require(staged.read_bytes() == original, "Staged input modified")
+
+
+def verify(emu: Path, staged: Path, model: str, work: Path) -> dict[str, object]:
+    capture(emu, staged, model, work, ROUTES)
     glyphs = load_glyphs()
     # The original dialog's first and second rows are at y=16 and y=24;
     # the title is at y=8. Compare exact localized glyphs, not just inequality.
@@ -93,7 +100,22 @@ def verify(emu: Path, staged: Path, model: str, work: Path) -> dict[str, object]
                 x += 8
                 checked += 56
         if name.endswith("-select"):
-            require(stock[:896] == zh[:896], "Selected sensor or range changed")
+            # Channel-form labels now localize as well; preserve the native
+            # range digits and units, and verify the actual selected name.
+            require(
+                pixels(stock, 36, 48, 90, 8) == pixels(zh, 36, 48, 90, 8), "Sensor range changed"
+            )
+            text = "温度" if name == "temperature-select" else "加速度计"
+            for i, ch in enumerate(text):
+                expected = tuple(
+                    int(not bool(row & (128 >> bit)))
+                    for row in glyphs[ch].rows[:7]
+                    for bit in range(8)
+                )
+                require(
+                    pixels(zh, 48 + 8 * i, 8, 8, 7) == expected, "Selected sensor label differs"
+                )
+                checked += 56
         if name == "cancel":
             for tag in ("stock", "en", "zh", "back"):
                 require(
@@ -113,7 +135,6 @@ def verify(emu: Path, staged: Path, model: str, work: Path) -> dict[str, object]
         != (work / "stock" / "accelerometer-select.raw").read_bytes()[:896],
         "Native sensor selection did not change the channel/range",
     )
-    require(staged.read_bytes() == original, "Staged input modified")
     return {
         "model": model,
         "pages": len(ROUTES),

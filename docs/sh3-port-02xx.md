@@ -1180,3 +1180,32 @@ untranslated dynamic text; actual sensor hardware is untested. These are
 not full application qualification.
 
     PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_econ_sensor_integration.py --emu98 /path/to/emu98-cli --staged /path/to/staged.bin --model fx-sh3-gii-experimental --out /path/to/private-review
+
+### E-CON dynamic setup forms
+
+The SH3 form binder reuses the shared SH4A field catalogue for channel,
+sample, trigger, graph setup and graph analysis. It verifies 22 native
+parent call sites and the original stack source offsets for normal/reverse
+rows, preserves the older ROM-pointer guards, and binds the two additional
+fixed titles. The E-CON context stage now has 554 rules at eight rendering
+sites, including sensor menus and repeated state/field rules; this is not a
+count of independent translations. Native numeric fields, range, formatting,
+selection and timing calculations remain unchanged. The existing mixed-script
+spacing, unit-suffix and duration rules are reused.
+
+All eight archived SH3 builds pass 70 positive and 184 negative form cases
+per build (4,624 native CPU executions). The existing header harness passes
+another 4,432 executions. Each build passes twenty key-driven checkpoints
+in stock English, patched English, Chinese and restored English (640 LCD
+frames total), including four sampling modes, interval/count/warm-up edits,
+countdown/timer/channel trigger and graph toggles. All runs use strict MMIO;
+Flash and English fallback are unchanged. The checks cover 113,792 glyph
+pixels and 125,696 numeric/other pixels. The 02.04 sensor-menu regression
+also passes 60 frames. All twelve reference builds compose and reverse
+exactly, with unchanged G1L/G1N and unchanged SH4A patched images.
+
+Setup-memory, custom probe and converter screens still require localization.
+No physical sensor acquisition or installer admission is claimed. The matrix
+adds evidence to the existing eight partial E-CON entries, not new cells.
+
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_econ_form_integration.py --help

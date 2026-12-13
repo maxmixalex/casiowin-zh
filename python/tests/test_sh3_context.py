@@ -9,6 +9,7 @@ from casiowin_zh.build import ROM_SIZE
 from casiowin_zh.portable_renderer import NativeABI
 from casiowin_zh.renderer import BASE
 from casiowin_zh.sh3_context import (
+    ECON_FORM_SOURCE,
     ERROR_BUFFER,
     GRAPH_HEADING_OFFSETS,
     GRAPH_HEADING_SOURCE,
@@ -216,3 +217,22 @@ class Sh3ContextTest(unittest.TestCase):
             ):
                 with self.assertRaisesRegex(ValueError, "Invalid graph heading stack origins"):
                     compile_context_guards(invalid)
+
+    def test_econ_form_source_pairs(self) -> None:
+        caller, source, parent = BASE + 0x11000, BASE + 0x12000, BASE + 0x13000
+        rows = [
+            ContextGuard(caller, ECON_FORM_SOURCE, value=source),
+            ContextGuard(caller, ECON_FORM_SOURCE, left=parent, value=0x1C4),
+        ]
+        self.assertEqual(
+            compile_context_guards(rows),
+            struct.pack(">7I", caller, ECON_FORM_SOURCE, 16, 0x1C4, parent, source, 0) + bytes(12),
+        )
+        for invalid in (
+            [*rows, rows[0]],
+            [ContextGuard(caller, ECON_FORM_SOURCE, value=0x1C4)],
+            [ContextGuard(caller, ECON_FORM_SOURCE, left=parent, value=0x1C8)],
+            [ContextGuard(caller, ECON_FORM_SOURCE, left=parent, value=source)],
+        ):
+            with self.assertRaisesRegex(ValueError, "Invalid or duplicate E-CON form source"):
+                compile_context_guards(invalid)

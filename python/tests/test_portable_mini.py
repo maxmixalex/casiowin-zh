@@ -56,9 +56,12 @@ from casiowin_zh.sh3_context import (
     STAT_FRAMES,
     bind_dialog_rows,
     bind_econ_context,
+    bind_econ_form_context,
     bind_econ_sensor_context,
     bind_setup_context,
     bind_stat_context,
+    combine_econ_context,
+    discover_econ_form_parents,
     discover_econ_sensor_table,
     discover_econ_sites,
     discover_error_rows,
@@ -320,8 +323,8 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["integral_bound_sites"], 6)
         self.assertEqual(combined["setup_context_sites"], 4)
         self.assertEqual(combined["setup_context_rules"], 178)
-        self.assertEqual(combined["econ_context_sites"], 6)
-        self.assertEqual(combined["econ_context_rules"], 156)
+        self.assertEqual(combined["econ_context_sites"], 8)
+        self.assertEqual(combined["econ_context_rules"], 554)
         errors = discover_error_rows(rom, result.render.abi)
         self.assertIn(len(errors), (56, 59))
         self.assertIn(len({row.rule.caller for row in errors}), (7, 8))
@@ -353,7 +356,7 @@ class PortableMiniTest(unittest.TestCase):
         )
         self.assertEqual(
             combined["bound_context_rules"],
-            1026 + len(errors) + transfer_rules + vector_rules + popup_rules + number_rules,
+            1424 + len(errors) + transfer_rules + vector_rules + popup_rules + number_rules,
         )
         math_rules, math_guards = bind_math_context(rom, result.render.abi)
         self.assertEqual(
@@ -650,6 +653,16 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(len(econ_rules), 74)
         self.assertEqual(len(econ_guards), 78)
         self.assertEqual({site.mode for site in econ}, {0, 1, 10, 11})
+        econ_parents = discover_econ_form_parents(rom, result.render.abi)
+        self.assertEqual(len(econ_parents), 22)
+        form_rules, form_guards = bind_econ_form_context(rom, result.render.abi)
+        self.assertEqual((len(form_rules), len(form_guards)), (402, 46))
+        self.assertEqual(len(combine_econ_context(rom, result.render.abi)[0]), 472)
+        damaged = bytearray(rom)
+        damaged[econ_parents[0][0] - BASE - 4] ^= 1
+        self.assertNotIn(
+            econ_parents[0], discover_econ_form_parents(bytes(damaged), result.render.abi)
+        )
         sensor_rules, sensor_guards = bind_econ_sensor_context(rom, result.render.abi)
         self.assertEqual((len(sensor_rules), len(sensor_guards)), (82, 2))
         self.assertEqual({g.source for g in sensor_guards}, {0x10})

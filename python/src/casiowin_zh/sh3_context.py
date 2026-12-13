@@ -813,6 +813,145 @@ def bind_econ_context(
     return rules, guards
 
 
+# Original E-CON forms build rows in their own stack frame and pass them
+# through the shared two-branch row helper. Each signature ends just after
+# the native return address (four trailing bytes); offsets describe the
+# original buffer at the Grid entry, not an emulator-specific address.
+ECON_FORM_SOURCE = 0x7C
+ECON_FORM_OFFSETS = (0x15C, 0x19C, 0x1C4, 0x1E4, 0x2F4)
+ECON_FORM_PARENTS = (
+    # channel configuration
+    (0x1C4, 22, -10, "d51d3efc4c0b64e365d264f3d31b67e3e664430b740468b3d919"),
+    (0x1C4, 22, -10, "8b02d523490b64e365d264f3d22167e36683420b74047801e304"),
+    (0x1C4, 22, -8, "952b35fc490b64e367e365d264f3d213e60a420b7404d312e507"),
+    # sample configuration, including computed duration and FFT
+    (0x1E4, 22, -8, "0009d51b4b0b64e367e365c264f3d219e602420b7408d5184a0b"),
+    (0x1E4, 22, -10, "d32c05fe430b64e365c264f3d22a67e3e603420b740864f37464"),
+    (0x1E4, 22, -8, "04fe65034b0b64e367e365c264f3d20ee604420b7408900e04fe"),
+    (0x1E4, 22, -10, "8bf665934b0b64e365c264f3d32667e3e605430b7408903800fe"),
+    (0x1E4, 22, -8, "64e3d5324b0b64e367e365c264f3d230e606420b7408905403fe"),
+    (0x1E4, 22, -8, "0009d51f4b0b000967e365c264f3d319e606430b7408a04e0009"),
+    # trigger source, sensor, threshold, unit, edge and countdown
+    (0x19C, 16, -6, "4c0b64e367e365d2e602d32d430b64f3905100fe"),
+    (0x19C, 22, -8, "a5010f36d5164c0b64e365d267e3d310e600430b64f36093881e"),
+    (0x19C, 22, -6, "942a65e3d21c420b34fc67e365d2e603d314430b64f3d5194a0b"),
+    (0x19C, 22, -6, "d218e6016593420b64e367e365d2e600d30d430b64f3901200fe"),
+    (0x19C, 22, -6, "a0010009d5164c0b000967e365d2e604d215420b64f3a052ec04"),
+    (0x19C, 22, -8, "420b34fcd5354c0b64e365d267e3d333e606430b64f3a001ec06"),
+    # graph configuration: R8 holds the original helper for all five rows
+    (0x15C, 22, -12, "9e1bd5193efc490b64e3d81867e365d2e664480b64f3d516490b"),
+    # graph-analysis headings
+    (0x2F4, 22, -14, "64d3d51d4b0b64d3d31e67d3e60a65a364f3430b74049001a1a0"),
+    (0x2F4, 22, -10, "952e35fc4b0b64d366f265a3d31f67d364f3430b7404d51ed21e"),
+)
+ECON_GRAPH_ROWS = (
+    (0x78, 16, "d52d4a0b64e367e365d2e60c480b64f3d52a490b"),
+    (0xA4, 22, "d526a0010009d5224a0b64e367e365d2e60d480b64f3d521490b"),
+    (0xD0, 22, "d51ba0010009d5174a0b64e367e365d2e60e480b64f3d517490b"),
+    (0xFC, 22, "d510a0010009d50c4a0b64e367e365d2e60f480b64f3d30de507"),
+)
+ECON_FORM_TITLES = (
+    (0x1D0, 0x801C0162, b"Sample Setup\0", "3efc4a0b64e3d32ae501430b6453d229e515420b64e3d5284a0b"),
+    (0x188, 0x801C0F98, b"Trigger Setup\0", "3efc4a0b64e3d21ce501420b6453d31be515430b64e3d51a4a0b"),
+)
+
+
+def discover_econ_form_parents(rom: bytes, abi: NativeABI) -> list[tuple[int, int]]:
+    """Return original (parent PR, stack offset) pairs for verified form rows."""
+    helper = discover_econ_sites(rom, abi)[0].entry
+    result = []
+    for offset, before, load, signature in ECON_FORM_PARENTS:
+        try:
+            parent = locate(rom, bytes.fromhex(signature)) + before
+            if read_literal(rom, parent + load) != helper:
+                continue
+        except ValueError:
+            continue
+        result.append((BASE + parent, offset))
+        if offset == 0x15C:
+            for delta, before, row in ECON_GRAPH_ROWS:
+                pos = parent + delta
+                if rom[pos - before : pos + 4] == bytes.fromhex(row):
+                    result.append((BASE + pos, offset))
+    return result
+
+
+def bind_econ_form_context(
+    rom: bytes, abi: NativeABI, locale: Path = LOCALE
+) -> tuple[list[ContextRule], list[ContextGuard]]:
+    """Port the shared translated labels to verified native generated rows."""
+    parents = discover_econ_form_parents(rom, abi)
+    source = load_context(locale / "context.tsv")
+    prefixes = (
+        b" CH ",
+        b" SONIC :",
+        b" Mic   :",
+        b"Range:",
+        b" Mode      :",
+        b" Interval  :",
+        b" Number    :",
+        b" Warm-up",
+        b" FFT Graph :",
+        b" Source   :",
+        b" Timer    :",
+        b" Threshold:",
+        b"  Unit    :",
+        b" Edge     :",
+        b"Graph Func  :",
+        b"Coord       :",
+        b"Econ Axes   :",
+        b"Real Scroll :",
+        b" Gph",
+        b"      [Voltage]",
+    )
+    titles = (b"Channel Setup\0", b"Graph Setup\0", b"Mode:Graph Analysis\0")
+    catalog = [
+        r
+        for r in source
+        if r.caller == 0x800CEEBC
+        and r.x == 0
+        and r.bound == 21
+        and (r.pattern in titles or r.pattern.startswith(prefixes) or r.duration_layout)
+    ]
+    # Exact values and numeric-unit/duration layouts must precede the
+    # prefix-only fallback. The numeric fields remain native pixels.
+    catalog.sort(key=lambda r: r.pattern.endswith(b"\x02"))
+    rules: list[ContextRule] = []
+    guards: list[ContextGuard] = []
+    for site in discover_econ_sites(rom, abi)[:2]:
+        if parents:
+            rules.extend(replace(r, caller=site.caller, econ_origin=0x800CEEBC) for r in catalog)
+            guards.extend(
+                ContextGuard(site.caller, ECON_FORM_SOURCE, left=parent, value=offset)
+                for parent, offset in parents
+            )
+    for offset, original, pattern, signature in ECON_FORM_TITLES:
+        try:
+            parent = locate(rom, bytes.fromhex(signature)) + 22
+            if read_literal(rom, parent - 8) != BASE + abi.grid + 0x12E:
+                continue
+        except ValueError:
+            continue
+        rule = next(r for r in source if r.caller == original and r.pattern == pattern)
+        rules.append(replace(rule, caller=BASE + parent))
+        guards.append(ContextGuard(BASE + parent, offset))
+    return rules, guards
+
+
+def combine_econ_context(
+    rom: bytes, abi: NativeABI, locale: Path = LOCALE
+) -> tuple[list[ContextRule], list[ContextGuard]]:
+    rules, guards = bind_econ_context(rom, abi, locale)
+    forms, form_guards = bind_econ_form_context(rom, abi, locale)
+    dynamic = {g.caller for g in form_guards if g.source == ECON_FORM_SOURCE}
+    guards = [replace(g, source=ECON_FORM_SOURCE) if g.caller in dynamic else g for g in guards]
+    # Existing ROM-pointer rows share the same dispatch entry. Preserve
+    # their exact behavior; avoid duplicate patterns when forms overlap.
+    keys = {(r.caller, r.pattern, r.x, r.bound) for r in forms}
+    rules = forms + [r for r in rules if (r.caller, r.pattern, r.x, r.bound) not in keys]
+    return rules, guards + form_guards
+
+
 # The original exception dispatcher uses a 50/52-row table of error numbers
 # and three native message IDs, followed by the standard EXIT prompt. Only
 # the exact English resource rows below may be repainted; the resource table,
@@ -1643,6 +1782,9 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
                 MEMORY_HEADER_SOURCE,
                 SHEET_ROW_SOURCE,
                 GRAPH_HEADING_SOURCE,
+                ECON_FORM_SOURCE,
+                0x1D0,
+                0x188,
                 MATRIX_ROW_PARENT,
                 *STAT_BUFFERS,
                 *FINANCE_BUFFERS,
@@ -1663,6 +1805,17 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
             ):
                 raise ValueError("Invalid or duplicate shared ROM source/parent")
             payload = b"".join(struct.pack(">I", ptr) for ptr in sorted(refs))
+        elif source == ECON_FORM_SOURCE:
+            pairs = {(row.value, row.left) for row in rows}
+            if len(pairs) != len(rows) or any(
+                not (
+                    (parent == 0 and BASE + OS_START <= value < BASE + OS_END)
+                    or (value in ECON_FORM_OFFSETS and BASE + OS_START <= parent < BASE + OS_END)
+                )
+                for value, parent in pairs
+            ):
+                raise ValueError("Invalid or duplicate E-CON form source")
+            payload = b"".join(struct.pack(">II", value, parent) for value, parent in sorted(pairs))
         elif source == GRAPH_HEADING_SOURCE:
             refs = {row.value for row in rows}
             if (
@@ -1702,7 +1855,10 @@ def pointer_guard(base: int, table: int, context: int, fallback: int) -> bytes:
     a.label("group")
     a.op(0x6026)  # mov.l @r2+,r0: caller
     a.op(0x2008)
-    a.branch("bt", "fallback")
+    a.branch("bf", "group_found")
+    a.branch("bra", "fallback")
+    a.op(9)
+    a.label("group_found")
     a.op(0x3010)  # cmp/eq r1,r0
     a.op(0x6026)  # source specification
     a.op(0x6326)  # length of the optional pair list
@@ -1713,6 +1869,8 @@ def pointer_guard(base: int, table: int, context: int, fallback: int) -> bytes:
     a.branch("bt", "memory_header")
     a.op(0x8800 | GRAPH_HEADING_SOURCE)
     a.branch("bt", "graph_sources")
+    a.op(0x8800 | ECON_FORM_SOURCE)
+    a.branch("bt", "econ_form")
     a.op(0x8800 | MATRIX_ROW_PARENT)
     a.branch("bt", "matrix_parent")
     a.op(0x8800 | SHEET_ROW_SOURCE)
@@ -1791,6 +1949,28 @@ def pointer_guard(base: int, table: int, context: int, fallback: int) -> bytes:
     for r in reversed(range(4, 8)):
         a.op(0x60F6 | r << 8)
     a.op(0x402B)
+    a.op(9)
+    a.label("econ_form")
+    # First word is either a native ROM pointer or the frame-relative
+    # buffer; the second is zero for ROM or the saved native parent PR.
+    a.op(0x332C)
+    a.label("econ_entry")
+    a.op(0x3232)
+    a.branch("bt", "fallback")
+    a.op(0x6026)
+    a.op(0x6126)
+    a.op(0x4011)
+    a.branch("bf", "econ_source")
+    a.op(0x30FC)
+    a.label("econ_source")
+    a.op(0x3050)
+    a.branch("bf", "econ_entry")
+    a.op(0x2118)
+    a.branch("bt", "match")
+    a.op(0x50F4)
+    a.op(0x3010)
+    a.branch("bt", "match")
+    a.branch("bra", "econ_entry")
     a.op(9)
     a.label("matrix_parent")
     # Exact original row-helper frame stores its parent's PR at SP+4.

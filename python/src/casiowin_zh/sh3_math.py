@@ -607,7 +607,27 @@ def bind_math_context(
     # The Sequence entry form uses the original six labels and a dedicated
     # 0x140-byte frame-relative source. Never repaint the editable expression,
     # variable, start/end/increment value or target cell.
-    locate(rom, b"".join(label.ljust(12, b"\0") for label in SHEET_SEQUENCE_PREFIXES))
+    sequence_table = locate(
+        rom, b"".join(label.ljust(12, b"\0") for label in SHEET_SEQUENCE_PREFIXES)
+    )
+    # The five inline editors use the same native immutable label table.
+    # Match the two observed compiler layouts and original Grid destination;
+    # preserve the source label, numeric input and edit behavior.
+    editor_frames = (
+        bytes.fromhex("65b3d341430be4019078d340430b04fe6ef32fa260a31fa17e202ea0"),
+        bytes.fromhex("65b3d341430be4019078d340430b04fe6ef32fa260a31fa17e282ea0"),
+    )
+    editor_sites = [locate(rom, frame) + 16 for frame in editor_frames if rom.count(frame) == 1]
+    if len(editor_sites) == 1:
+        editor = editor_sites[0]
+        targets(editor, ((-6, BASE + abi.grid + 0xD2),))
+        for index, label in enumerate(SHEET_SEQUENCE_PREFIXES[:5]):
+            rule = next(r for r in catalog if r.caller == 0x801B71FC and r.pattern == label + b"\0")
+            rules.append(replace(rule, caller=BASE + editor))
+            shared_source_guards.append(
+                ContextGuard(BASE + editor, 0, value=BASE + sequence_table + index * 12)
+            )
+
     late = rom.count(SHEET_SEQUENCE) != 1
     base = locate(rom, SHEET_SEQUENCE_LATE if late else SHEET_SEQUENCE)
     targets(

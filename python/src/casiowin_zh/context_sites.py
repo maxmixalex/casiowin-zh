@@ -17,7 +17,19 @@ from casiowin_zh.build import OS_END, OS_START
 from casiowin_zh.catalog import DATA, ContextRule
 from casiowin_zh.renderer import BASE
 
-WINDOWS = ((32, 16), (24, 12), (16, 16), (16, 8), (12, 12), (8, 16), (12, 8), (8, 8))
+# The longer window distinguishes the two native E-CON diagnostic copies.
+# Existing anchor IDs and the unique-match policy are unchanged.
+WINDOWS = (
+    (32, 16),
+    (24, 12),
+    (16, 16),
+    (16, 8),
+    (12, 12),
+    (8, 16),
+    (12, 8),
+    (8, 8),
+    (64, 32),
+)
 CALL = re.compile(rb"(?=([\x40-\x4f]\x0b|[\xb0-\xbf].))", re.S)
 ANCHORS = DATA / "targets" / "context-sites.tsv"
 

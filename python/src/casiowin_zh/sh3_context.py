@@ -906,6 +906,9 @@ def bind_econ_context(
     """
     sites = discover_econ_sites(rom, abi)
     source = load_context(locale / "context.tsv")
+    sensor_table = discover_econ_sensor_table(rom, abi)
+    sensor_refs = {ptr for ptr, _ in sensor_table[1]} if sensor_table is not None else set()
+    sensor_names = {name + b"\0" for _, name in sensor_table[1]} if sensor_table else set()
     candidates: dict[int, dict[bytes, set[ContextRule]]] = {
         0: defaultdict(set),
         2: defaultdict(set),
@@ -917,7 +920,10 @@ def bind_econ_context(
             rule.x not in candidates
             or rule.bound != (21 if rule.x == 0 else 0)
             or not rule.pattern.endswith(b"\0")
-            or not all(32 <= b <= 126 for b in rule.pattern[:-1])
+            or (
+                not all(32 <= b <= 126 for b in rule.pattern[:-1])
+                and not (rule.x == 2 and rule.pattern in sensor_names)
+            )
             or rule.date_layout
             or rule.duration_layout
             or rule.numeric_unit_gap
@@ -935,8 +941,6 @@ def bind_econ_context(
         for (ptr,) in struct.iter_unpack(">I", rom[OS_START:OS_END])
         if BASE + OS_START <= ptr < BASE + OS_END
     }
-    sensor_table = discover_econ_sensor_table(rom, abi)
-    sensor_refs = {ptr for ptr, _ in sensor_table[1]} if sensor_table is not None else set()
     glyphs = load_glyphs(locale / "glyphs.json")
     rules: list[ContextRule] = []
     guards: list[ContextGuard] = []
@@ -963,7 +967,7 @@ def bind_econ_context(
                 BASE + m.start()
                 for m in re.finditer(re.escape(pattern), rom, re.S)
                 if (
-                    BASE + m.start() in pointers
+                    (all(32 <= b <= 126 for b in pattern[:-1]) and BASE + m.start() in pointers)
                     or (site.x == 2 and BASE + m.start() in sensor_refs)
                 )
                 and m.end() <= OS_END
@@ -1072,7 +1076,12 @@ def bind_econ_form_context(
         b" Unit Name:",
         b" Warm-up  :",
     )
-    titles = (b"Channel Setup\0", b"Graph Setup\0", b"Mode:Graph Analysis\0")
+    titles = (
+        b"Channel Setup\0",
+        b"Graph Setup\0",
+        b"Mode:Graph Analysis\0",
+        b"100~999Lum Int\0",
+    )
     catalog = [
         r
         for r in source
@@ -1418,6 +1427,26 @@ def bind_econ_extra_context(
         ):
             notice(channel + len(ECON_NOTICE_CHANNEL), load, label, x, text, multiple=True)
         notice(channel + 0xE, notification + 0x12, b"Econ Setup ERROR\0", 3, "   采集设置错误")
+        fixed(
+            channel + len(ECON_NOTICE_CHANNEL),
+            notification + 0x114,
+            0x801AE922,
+            b"Complete!\0",
+            multiple=True,
+        )
+
+    # Sample interval limits share one original draw call. Only the four
+    # independently checked immutable labels are localized; values are native.
+    range_frame = bytes.fromhex("e5054d0be408d43b4e0b0009d53ad33b430b64a32fa6e606")
+    if rom.count(range_frame, OS_START, OS_END) == 1:
+        caller = locate(rom, range_frame) + 12
+        for load, original, label in (
+            (-70, 0x801AE1E0, b"0.2-299 sec\0"),
+            (-122, 0x801AE190, b"20-500 \xe6Ksec\0"),
+            (-110, 0x801AE1A0, b"20-27 \xe6Ksec\0"),
+            (-6, 0x801AE1F0, b"5-240 min\0"),
+        ):
+            fixed(caller, caller + load, original, label, multiple=True)
 
     number = econ_local_site(rom, ECON_MEMORY_NUMBER)
     if (

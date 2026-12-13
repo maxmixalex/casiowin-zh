@@ -187,8 +187,12 @@ def coverage_navigation() -> dict[str, tuple[str, ...]]:
         "sheet-seq-end": (*sequence, "DOWN", "DOWN", "DOWN"),
         "sheet-seq-first": (*sequence, "DOWN", "DOWN", "DOWN", "DOWN", "DOWN"),
         "sheet-seq-data": (*sequence, "XTT", "EXE", "DOWN", "1", "EXE", "DOWN", "4", "EXE"),
+        "sheet-seq-expr-entry": (*sequence, "XTT"),
         "sheet-seq-var-entry": (*sequence, "DOWN", "XTT"),
         "sheet-seq-start-entry": (*sequence, "DOWN", "DOWN", "1"),
+        "sheet-seq-end-entry": (*sequence, "DOWN", "DOWN", "DOWN", "3"),
+        "sheet-seq-increment-entry": (*sequence, "DOWN", "DOWN", "DOWN", "DOWN", "1"),
+        "sheet-seq-first-entry": (*sequence, "DOWN", "DOWN", "DOWN", "DOWN", "DOWN", "ALPHA"),
         "sheet-seq-calc": (
             *sequence,
             "XTT",

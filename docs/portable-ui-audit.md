@@ -231,3 +231,22 @@ patched English and restored English. All twelve reference builds reverse
 exactly and retain their G1L/G1N bytes. No fixed-production catalogue or
 physical installer admission changes. The full baseline report remains
 separate from the focused post-fix report.
+
+## Remaining Grid and sequence-editor batch
+
+A scoped replay of 48 representative stock/Chinese routes and an additional
+six sequence-editor routes on each architecture identified the missing SH3
+sampling limits, converter completion, sensor hints and native sequence
+editor labels. Five editor labels share the reviewed original immutable
+table and two compiler layouts. The SH4A converter diagnostic requires a
+longer unique local window; no ambiguous anchors are accepted.
+
+The SH3 E-CON replay covers 24 paths in four language states; SH4A covers
+21 paths and the final SH3 sequence-editor replay covers six paths. The six
+sequence routes have zero remaining Grid candidates. On the same 21 SH4A
+routes, word-route hits fall from 15 to 7. The residual review queue includes
+scientific unit abbreviations, brands, editable names and a remaining
+photogate hint. The native program syntax and editable names are preserved.
+All eight SH3 archives and four SH4A reference builds compose and reverse
+exactly. Physical-device admission and fixed-production catalogue are not
+changed.

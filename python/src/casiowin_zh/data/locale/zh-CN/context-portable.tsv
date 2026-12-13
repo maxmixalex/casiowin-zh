@@ -36,3 +36,5 @@ caller	x	bound	start	end	pattern_hex	translation	secondary_start	secondary_end	s
 801AE8A6	3	0	3	19	496e70757400	     请输入	0	0	
 801AE8B4	4	0	4	19	53657475702d4d454d204e616d6500	    配置名称	0	0	
 801AE5C0	3	0	3	19	5374617274207468697300	    运行此配置?	0	0	
+801AEC08	3	0	3	19	45636f6e205365747570204552524f5200	   采集设置错误	0	0	
+801AEC16	3	0	3	19	5b4368616e6e656c2d53656e736f725d00	   [通道-传感器]	0	0	

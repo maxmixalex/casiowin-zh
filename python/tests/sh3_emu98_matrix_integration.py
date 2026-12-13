@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Native SH3 matrix deletion dialogs and cancel/confirm data regression."""
+
+import argparse
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from casiowin_zh.build import OS_END
+from casiowin_zh.native import sha256
+from emu98_integration import replay, require
+from sh3_emu98_language_integration import MODELS, press
+from sh3_emu98_language_integration import verify as verify_language
+from sh3_emu98_math_integration import pixel
+
+# Reviewed stock body: empty list, A(1,1)=5, and reopened 2x2 matrix.
+# Exclude only the native softkeys from these data/result goldens.
+RESULTS = {
+    "list": "9653df228c232b471a7cd9527aeed555cf73aef26b2ddad804adda52c82c9cde",
+    "value": "4fc43ea8cbd3d445f6c19205e6956f91992273ea633df318acfe6296a92b6e2a",
+    "reopen": "deae5bb86050908ff6d97744a8e48d49f15f850bf3d3930c95f1f2c91aea2398",
+}
+RESULTS.update(
+    {
+        "confirm-single": RESULTS["list"],
+        "confirm-all": RESULTS["list"],
+        "recreate": RESULTS["value"],
+        "reopen-all": RESULTS["reopen"],
+    }
+)
+
+
+# The classic and Slim enter Matrix through the RUN-MAT submenu; GII enters
+# the matrix list directly. Populate A before testing either deletion path.
+def verify_matrix(emu: Path, model: str, work: Path) -> dict[str, object]:
+    choose = press(
+        "MENU", "G", "F3", *(["DOWN"] * 5), "F1", "EXIT", "F6", "DOWN", "F1", "EXIT", "EXIT"
+    )
+    restore = press(
+        "MENU", "G", "F3", "F6", "UP", "F1", "EXIT", "F6", *(["UP"] * 5), "F1", "EXIT", "EXIT"
+    )
+    entry: tuple[str, ...] = ("MENU", "1", "F3")
+    if model != "fx-sh3-gii-experimental":
+        entry += ("F1",)
+    routes = (
+        ("list", entry),
+        ("dimension", ("F3",)),
+        ("editor", ("2", "EXE", "2", "EXE", "EXE")),
+        ("value", ("5", "EXE")),
+        ("single", ("EXIT", "F1")),
+        ("cancel", ("F6",)),
+        ("reopen", ("EXE",)),
+        ("all", ("EXIT", "F2")),
+        ("cancel-all", ("F6",)),
+        ("reopen-all", ("EXE",)),
+        ("confirm-single", ("EXIT", "F1", "F1")),
+        ("recreate", ("F3", "2", "EXE", "2", "EXE", "EXE", "5", "EXE")),
+        ("confirm-all", ("EXIT", "F2", "F1")),
+    )
+    storage = []
+    for tag, image, setup in (
+        ("stock", "staged.bin", []),
+        ("en", "localized.bin", []),
+        ("zh", "localized.bin", choose),
+        ("back", "localized.bin", choose + restore),
+    ):
+        commands = ["wait 25000000", *setup]
+        for name, keys in routes:
+            commands.extend([*press(*keys), f"frame mat-{tag}-{name}.raw", "status"])
+        commands.append(f"flash-save mat-{tag}-final.bin")
+        statuses = replay(emu, work / image, work, commands, ["--strict-mmio", "--model", model])
+        for status in statuses:
+            require(
+                status["exceptions"] == 0 and status["unknown_mmio"] == {}, "Native matrix fault"
+            )
+        original = (work / image).read_bytes()
+        final = (work / f"mat-{tag}-final.bin").read_bytes()
+        require(original[:OS_END] == final[:OS_END], "Matrix replay changed boot/OS")
+        storage.append(final[OS_END:])
+    require(all(s == storage[0] for s in storage), "Matrix replay storage differs")
+    fields = {
+        "single": ((2, 19, 1), (2, 19, 3), (2, 19, 4)),
+        "all": ((2, 19, 1), (3, 19, 2), (3, 19, 4), (3, 19, 5)),
+    }
+    digests: dict[str, str] = {}
+    outside = 0
+    for name, _ in routes:
+        stock, en, zh, back = (
+            (work / f"mat-{tag}-{name}.raw").read_bytes() for tag in ("stock", "en", "zh", "back")
+        )
+        require(all(len(f) == 1024 for f in (stock, en, zh, back)), "Invalid LCD")
+        require(stock == en == back, f"English fallback differs: {name}")
+        if name in RESULTS:
+            require(
+                sha256(stock[:896]) == sha256(zh[:896]) == RESULTS[name],
+                f"Unexpected native matrix data: {name}",
+            )
+        for lo, hi, row in fields.get(name, ()):
+            require(
+                any(
+                    pixel(stock, x, y) != pixel(zh, x, y)
+                    for x in range(lo * 6, hi * 6)
+                    for y in range(row * 8, row * 8 + 8)
+                ),
+                f"Missing Chinese matrix label: {name}/{row}",
+            )
+        for y in range(56):
+            for x in range(128):
+                if any(
+                    lo * 6 <= x < hi * 6 and row * 8 <= y < row * 8 + 8
+                    for lo, hi, row in fields.get(name, ())
+                ):
+                    continue
+                require(
+                    pixel(stock, x, y) == pixel(zh, x, y),
+                    f"Matrix nontranslation pixel changed: {name}/{x}/{y}",
+                )
+                outside += 1
+        digests[name] = sha256(zh)
+    return {
+        "pages": len(routes),
+        "chinese_frame_sha256": digests,
+        "outside_field_pixels": outside,
+        "english_fallback": True,
+        "boot_os_unchanged": True,
+        "storage_byte_identical": True,
+        "hardware_tested": False,
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--emu98", type=Path, required=True)
+    parser.add_argument("--rom", type=Path, required=True)
+    parser.add_argument("--model", choices=MODELS, required=True)
+    parser.add_argument("--work", type=Path)
+    args = parser.parse_args()
+    with TemporaryDirectory(prefix="csw-sh3-matrix-") as folder:
+        work = (args.work or Path(folder)).resolve()
+        work.mkdir(parents=True, exist_ok=True)
+        result = verify_language(args.emu98.resolve(), args.rom.resolve(), args.model, work)
+        result["matrix"] = verify_matrix(args.emu98.resolve(), args.model, work)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

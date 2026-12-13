@@ -204,6 +204,31 @@ SHEET_CLEAR_ALL_LATE = bytes.fromhex(
 )
 
 
+# The native matrix editor has a dedicated deletion frame. Later SH3 builds
+# share the Yes/No rows between matrix and vector deletion. Only the matrix
+# titles and shared responses are bound here, with the original SP+4 source.
+MATRIX_DELETE = bytes.fromhex(
+    "2fe62fd62fc62fb64f227fc8d34a430be405d24a420be404dd496ef394867e044d0b65e3dc47e5024c0be401db464b0b64e3"
+    "947c4d0b65e3e5034c0be4014b0b64e365e34d0be402e5044c0be4014b0b64e365e34d0be403e5054c0be4014b0b64e3"
+)
+MATRIX_DELETE_LATE = bytes.fromhex(
+    "2fe62fd62fc62fb64f227fc8d33c2f42430be405d23b420be4046ef360f2db3adc3a8801dd3a8f0b7e0494624d0b65e3e5024b0be4014c0b64e3"
+    "945ba00a65e394594d0b65e3e5024b0be4014c0b64e3945265e34d0b0009e5034b0be4014c0b64e365e34d0be402e5044b0be4014c0b64e365e34d0be403e5054b0be4014c0b64e3"
+)
+MATRIX_CLEAR = bytes.fromhex(
+    "2fe62fd62fc62fb64f22d32b7fc8430be405d22a420be4056ef3944a7e04dd284d0b65e3e502dc274c0be401db274b0b64e3"
+    "943f4d0b65e3e5034c0be4014b0b64e394384d0b65e3e5044c0be4014b0b64e365e34d0be402e5054c0be4014b0b64e365e34d0be403e5064c0be4014b0b64e3"
+)
+MATRIX_CLEAR_LATE = bytes.fromhex(
+    "2fe62fd62fc62fb64f22d3147fc82f42430be405d213420be405db126ef360f2dc12dd1288018f267e0494154d0b65e3e5024b0be4014c0b64e3"
+    "940e4d0b65e3e5034b0be4014c0b64e39407a02565e3"
+)
+MATRIX_CLEAR_TAIL = bytes.fromhex(
+    "949c4d0b65e3e5024b0be4014c0b64e394954d0b65e3e5034b0be4014c0b64e3948e65e34d0b0009e5044b0be4014c0b64e3"
+    "65e34d0be402e5054b0be4014c0b64e365e34d0be403e5064b0be4014c0b64e3"
+)
+
+
 def bind_math_context(
     rom: bytes, abi: NativeABI, locale: Path = LOCALE
 ) -> tuple[list[ContextRule], list[ContextGuard]]:
@@ -616,6 +641,47 @@ def bind_math_context(
         if original is None:
             raise ValueError("Missing SH3 clear-all-cells message")
         use(base + call, buffer, shared, original)
+
+    # Single/all matrix deletion; use the original message IDs and the
+    # ordinary unbounded Grid wrapper, not a global string replacement.
+    matrix_grid = BASE + abi.grid + 0xD2
+    late_matrix = rom.count(MATRIX_DELETE_LATE) == 1
+    base = locate(rom, MATRIX_DELETE_LATE if late_matrix else MATRIX_DELETE)
+    if late_matrix:
+        targets(base, ((0x24, getter), (0x1E, locate_grid), (0x20, matrix_grid)))
+        for offset, mid in ((0x3A, 0xA5), (0x40, 0x391), (0x50, 0x392)):
+            check_word(rom, base + offset, mid)
+        title_call, literal, yes, no = 0x3A, 0x2A, 0x72, 0x82
+    else:
+        targets(base, ((0x18, getter), (0x24, locate_grid), (0x2C, matrix_grid)))
+        check_word(rom, base + 0x32, 0xA5)
+        title_call, literal, yes, no = 0x32, 0x1C, 0x52, 0x62
+    message(base, title_call, 4, literal, 0xA4, 0x80150DB6)
+    for call, mid, shared in ((yes, 2, 0x80150DF8), (no, 3, 0x80150E08)):
+        original = messages[mid]
+        if original is None:
+            raise ValueError("Missing SH3 matrix confirmation message")
+        use(base + call, 4, shared, original)
+
+    base = locate(rom, MATRIX_CLEAR_LATE if late_matrix else MATRIX_CLEAR)
+    if late_matrix:
+        targets(base, ((0x22, getter), (0x1A, locate_grid), (0x20, matrix_grid)))
+        if rom[base + 0x76 : base + 0x76 + len(MATRIX_CLEAR_TAIL)] != MATRIX_CLEAR_TAIL:
+            raise ValueError("Unverified SH3 matrix/vector clear tail")
+        for offset, mid in ((0x4A, 0xA8), (0x76, 0x393), (0x86, 0x394), (0x96, 0x395)):
+            check_word(rom, base + offset, mid)
+        first_call, second_call, literal, yes, no = 0x3A, 0x4A, 0x2A, 0xB8, 0xC8
+    else:
+        targets(base, ((0x1E, getter), (0x26, locate_grid), (0x2C, matrix_grid)))
+        check_word(rom, base + 0x42, 0xA8)
+        first_call, second_call, literal, yes, no = 0x32, 0x42, 0x1A, 0x62, 0x72
+    message(base, first_call, 4, literal, 0xA6, 0x80150E5E)
+    message(base, second_call, 4, first_call, 0xA7, 0x80150E72)
+    for call, mid, shared in ((yes, 2, 0x80150F14), (no, 3, 0x80150F24)):
+        original = messages[mid]
+        if original is None:
+            raise ValueError("Missing SH3 matrix confirmation message")
+        use(base + call, 4, shared, original)
 
     validate_rows(rules, locale)
     return rules, list(guards.values())

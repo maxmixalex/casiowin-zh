@@ -89,6 +89,10 @@ from casiowin_zh.sh3_link import (
 from casiowin_zh.sh3_math import (
     EQUA_MENU,
     EQUA_MENU_GII,
+    MATRIX_CLEAR,
+    MATRIX_CLEAR_LATE,
+    MATRIX_DELETE,
+    MATRIX_DELETE_LATE,
     RECUR_SETTINGS,
     SHEET_CLEAR_ALL,
     SHEET_CLEAR_ALL_LATE,
@@ -279,11 +283,11 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["program_context_sites"], 10)
         self.assertEqual(combined["program_context_rules"], 10)
         transfer_rules = 38 if rom.count(SHEET_TRANSFER_LATE) == 1 else 32
-        self.assertEqual(combined["math_context_sites"], 43)
-        self.assertEqual(combined["math_context_rules"], 60 + transfer_rules)
-        self.assertEqual(combined["bound_context_rules"], 889 + len(errors) + transfer_rules)
+        self.assertEqual(combined["math_context_sites"], 50)
+        self.assertEqual(combined["math_context_rules"], 67 + transfer_rules)
+        self.assertEqual(combined["bound_context_rules"], 896 + len(errors) + transfer_rules)
         math_rules, math_guards = bind_math_context(rom, result.render.abi)
-        self.assertEqual((len(math_rules), len(math_guards)), (60 + transfer_rules, 43))
+        self.assertEqual((len(math_rules), len(math_guards)), (67 + transfer_rules, 50))
         abi = result.render.abi
         finance_rules, finance_guards = bind_finance_context(rom, abi)
         self.assertEqual((len(finance_rules), len(finance_guards)), (94, 34))
@@ -325,6 +329,16 @@ class PortableMiniTest(unittest.TestCase):
             (bind_math_context, SHEET_NAME, 0xC),
             (bind_math_context, SHEET_LIST, 0xC),
             (bind_math_context, SHEET_DELETE, 0x1A),
+            (
+                bind_math_context,
+                MATRIX_DELETE if rom.count(MATRIX_DELETE) == 1 else MATRIX_DELETE_LATE,
+                0x18 if rom.count(MATRIX_DELETE) == 1 else 0x24,
+            ),
+            (
+                bind_math_context,
+                MATRIX_CLEAR if rom.count(MATRIX_CLEAR) == 1 else MATRIX_CLEAR_LATE,
+                0x1E if rom.count(MATRIX_CLEAR) == 1 else 0x22,
+            ),
             (
                 bind_math_context,
                 SHEET_CLEAR_ALL if rom.count(SHEET_CLEAR_ALL) == 1 else SHEET_CLEAR_ALL_LATE,

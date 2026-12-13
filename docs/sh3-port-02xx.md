@@ -915,3 +915,24 @@ analysis paths are not claimed as newly translated.
     PYTHONPATH=python/src python tools/sh3-stat-integration.py --sheet-chart-only --harness /tmp/sh3-render local.bin
     PYTHONPATH=python/src python tools/sh3-app-context-integration.py --sheet-clear-only --harness /tmp/sh3-render local.bin
     PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_chart_solver_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental
+
+## RUN-MAT matrix deletion dialogs (2026-12-13)
+
+Bind seven native Grid calls in the original single-matrix and all-matrices
+confirmation frames (two compiler layouts), checking original message IDs,
+getter/Locate/Grid targets and the SP+4 buffer. Reuse the reviewed SH4A
+matrix/Yes/No terminology. SH3 math bindings now total 99 or 105 rules at 50
+sites. No language catalog, SH4A implementation or installer changes.
+
+All eight available SH3 archive prefixes pass the original RUN-MAT route
+in stock, patched English, Chinese and restored English: create a 2x2
+matrix, enter 5, cancel single and all deletion, reopen and read 5, confirm
+each deletion and verify the empty list. 104 checkpoints in each language
+state and 700,928 outside-field pixel comparisons; bootcode/OS and final
+storage equivalence, native resource readback and exact inverse pass.
+Matrix data/result body goldens match in all four states. Matrix list
+heading, None and dimension title remain open; the late vector branch
+shares the Yes/No calls but its titles have not been qualified. Physical
+admission remains unchanged.
+
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_matrix_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental

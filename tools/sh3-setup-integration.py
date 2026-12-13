@@ -43,6 +43,7 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
     sites = {site.caller: site for site in discover_setup_sites(rom, abi)}
     strings = setup_table(rom)
     by_pointer = {ptr: raw for raw, ptr in strings.items()}
+    by_pointer[strings[b"List File"] + len(b"List ")] = b"File"
     rule_index = {(rule.caller, rule.pattern[:-1]): rule for rule in rules}
     glyphs = load_glyphs()
     stock_table = english_table(discover_tables(rom), "message")
@@ -66,7 +67,7 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
     # The original option is dynamically formatted into the native buffer.
     # Seed exact candidates only in disposable storage, not the source OS.
     suffixes = (*[bytes([i]) for i in range(48, 58)], b"X", b"10", b"")
-    generated = sorted({prefix + suffix for prefix in (b"Fix", b"Sci") for suffix in suffixes})
+    generated = sorted({prefix + suffix for prefix in (b"Fix", b"Sci", b"File") for suffix in suffixes})
     fixtures = {raw: 0x80350000 + i * 64 for i, raw in enumerate(generated)}
     with TemporaryDirectory(prefix="csw-sh3-setup-") as folder:
         work = Path(folder)
@@ -128,8 +129,14 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
         for g in guards:
             if g.digit_suffix:
                 prefix = by_pointer[g.value]
-                rule = rule_index[g.caller, prefix + b"\x01"]
-                cases.extend((rule, fixtures[prefix + bytes([i])], g.left) for i in range(48, 58))
+                if prefix == b"File":
+                    cases.extend(
+                        (rule_index[g.caller, prefix + bytes([i])], fixtures[prefix + bytes([i])], g.left)
+                        for i in range(49, 55)
+                    )
+                else:
+                    rule = rule_index[g.caller, prefix + b"\x01"]
+                    cases.extend((rule, fixtures[prefix + bytes([i])], g.left) for i in range(48, 58))
         glyph_pixels = outside_pixels = 0
         for rule, source, label in cases:
             stock, english, chinese = (
@@ -182,6 +189,20 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
                         raise ValueError("Invalid generated mode translated")
                     negatives += 1
                 continue
+            if rule.pattern.startswith(b"File") and rule.pattern[:-1] in fixtures:
+                source = fixtures[rule.pattern[:-1]]
+                label = strings[b"List File"]
+                if run(rule, "zh", source, label, wrong_buffer=True) != run(rule, "en", source, label, wrong_buffer=True):
+                    raise ValueError("Generated file from wrong buffer translated")
+                if run(rule, "zh", source, strings[b"Background"]) != run(rule, "en", source, strings[b"Background"]):
+                    raise ValueError("Generated file on wrong setting translated")
+                negatives += 2
+                for raw in (b"File0", b"File7", b"File9", b"File10", b"FileX"):
+                    source = fixtures[raw]
+                    if run(rule, "zh", source, label) != run(rule, "en", source, label):
+                        raise ValueError("Invalid generated file translated")
+                    negatives += 1
+                continue
             source = strings[rule.pattern[:-1]]
             label = next(
                 (g.left for g in guards if g.caller == rule.caller and g.value == source), 0
@@ -192,7 +213,7 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
                 raise ValueError((path.name, rule, "wrong buffer translated"))
             negatives += 1
             if rule.bound == 20:
-                wrong_label = strings[b"Background"]
+                wrong_label = strings[b"Angle"] if rule.pattern == b"None\0" else strings[b"Background"]
                 if run(rule, "zh", source, wrong_label) != run(rule, "en", source, wrong_label):
                     raise ValueError((path.name, rule, "wrong label translated"))
                 negatives += 1

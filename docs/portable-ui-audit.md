@@ -128,3 +128,51 @@ selector labels and known sentence fragments are now excluded from isolated
 centering. Eight affected reset routes (32 frames) were replayed after
 this refinement; all 28 paired fields pass and the list alignment is
 preserved. Counts in the preceding table describe the preceding scan stages.
+
+## Follow-up: grouped headings, short choices and high-priority Grid coverage
+
+Storage/recall headings for graph, V-Window and picture memory are a reviewed
+multiline group: both complete heading rows use the same dialog center, while
+native number entry is unchanged. The eight verified SH3 reset-confirmation
+frames now include the adjacent native `No :[F6]` message, not just `Yes`.
+The host observer retains two-letter candidates and an optional native source
+origin; the parser still accepts older trace records. Unknown short tokens are
+reviewed separately instead of treated as independent translation defects.
+
+The reviewed scan manifest, `data/targets/sh3-audit-extra.tsv`, adds 72 exact
+catalogue bindings at 66 local drawing sites (70/64 on Slim). Each local frame
+must match uniquely, retain the native call instruction, and pass its original
+stack-source or exact immutable literal guard. This reuses the existing
+catalogue rather than rewriting all matching strings. The additional guarded
+SET UP rows include `None` and generated File1 through File6, and the math
+binder covers native list/file/picture-number prompts, T-window limits and
+recurrence initial-term fields. On GII 02.04 the total increases by 108
+caller/state rules (1,656 to 1,764); this is not a count of new translations.
+
+The same 118 selected SH3 routes were scanned after the first layout/reset
+fix, then replayed after the additional binding batch. SH4A replay covers 50
+selected routes and its final image is identical to the replayed image.
+
+| Evidence | SH3 02.04 | SH4A 02.05 |
+|---|---:|---:|
+| Selected paths | 118 | 50 |
+| Final four-language frames | 472 | 200 |
+| Existing-catalog source/caller candidates before binding batch | 107 | 0 |
+| Remaining existing-catalog source/caller candidates | 12 | 0 |
+| Final paired translated fields passing raster checks | 614 | 168 |
+| Final field pixels checked | 280,518 | 93,744 |
+| Final border pixels checked | 704 | 640 |
+| Final static/layout candidates | 0 | 0 |
+
+English fallback and original staged images are byte-identical. The SH3 replay
+reports no unknown MMIO; the SH4A replay introduces no new unknown accesses.
+All 12 reference builds compose and reverse exactly; G1L/G1N are unchanged.
+On GII 02.04, the native SET UP harness passes 288 positive and 378 negative
+cases (4,508 CPU runs, including copy checks), and the numeric selector
+harness passes 10 positive and 23 negative cases (76 CPU runs). The 173-test
+Python suite with the private SH3 fixture reports 153 passes and 20 skips;
+Ruff and Mypy pass. Other historical opt-in full-screen goldens have not all
+been requalified. This incremental scan does not assert that every route from
+the prior 1,030-route corpus is free of defects, nor does it cover Mini and
+softkey text exhaustively. Physical installer admission and the application
+coverage matrix are unchanged.

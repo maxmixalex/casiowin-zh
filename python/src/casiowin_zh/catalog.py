@@ -394,6 +394,18 @@ def portable_context_label(rule: ContextRule) -> ContextRule:
     """Normalize reviewed portable labels without changing the fixed catalogue."""
     if rule.pattern == b"\xf9\xc9\xf9\xc9Dimension m\xa9n    \0" and rule.translation == "矩阵维数":
         return replace(rule, translation="维数")
+    # A two-line storage heading is one visual group in Chinese. Center
+    # both rows instead of reproducing the English diagonal indentation.
+    if (
+        native_dialog_margins(rule.pattern, rule.x, rule.bound) is not None
+        and rule.pattern[4:-1].strip()
+        in (b"Store In", b"Recall From", b"Graph Memory", b"V-Win Memory", b"Picture Memory")
+        and 2 <= rule.start < rule.end == 19
+        and not rule.secondary_translation
+    ):
+        return replace(
+            rule, start=2, translation=rule.translation.strip(), centered=True, right_aligned=False
+        )
     # Preserve source alignment, not a hand-tuned English-cell offset.
     # A full single field is necessary: split labels/values and selectors
     # with retained native suffixes must keep their original allocation.

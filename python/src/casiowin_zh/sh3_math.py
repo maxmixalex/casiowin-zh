@@ -295,7 +295,18 @@ NUMBER_DIALOG = bytes.fromhex(
     "e5034e0be40165c34b0b54f24d0b6403e5044e0be40154f365c34b0b00094d0b6403a003ec05e2ffa03b2f2265c34e0be403e05c4d0b04fe"
 )
 NUMBER_TITLE = b"\xf9\xc9\xf9\xc9Select Number    \0"
-NUMBER_RANGES = (b"    Fix[0~9]:    \0", b"    Sci[0~9]:    \0")
+NUMBER_RANGES = (
+    b"    Fix[0~9]:    \0",
+    b"    Sci[0~9]:    \0",
+    b"  List[1~26]:    \0",
+    b"   File[1~6]:    \0",
+    b"  Pict[1~20]:    \0",
+)
+NUMBER_TITLES = (
+    NUMBER_TITLE,
+    b"\xf9\xc9\xf9\xc9Select List No.  \0",
+    b"\xf9\xc9\xf9\xc9Select File No.  \0",
+)
 
 
 # Shared eActivity and CONICS drawing frames. The relocated message getter
@@ -313,7 +324,11 @@ def bind_math_context(
     if abi.architecture != "sh3":
         raise ValueError("Expected SH3 math application ABI")
     messages = english_table(discover_tables(rom), "message").entries
-    catalog = load_context(locale / "context.tsv")
+    catalog = load_context(locale / "context.tsv") + [
+        r
+        for r in load_context(locale / "context-portable.tsv")
+        if r.caller in (0x8016C5D8, 0x8016C5E4)
+    ]
     getter = discover_error_rows(rom, abi)[0].getter
     grid = BASE + abi.grid + 0x12E
     locate_grid = BASE + abi.grid - 0x34
@@ -383,8 +398,10 @@ def bind_math_context(
             raise ValueError("Unverified SH3 numeric selector message")
         # Both title branches call the same native getter; the third call
         # receives the complete caller-owned range buffer at SP+0x78.
-        use(base + 0x48, 0x14, 0x80169BE0, NUMBER_TITLE)
+        for pattern in NUMBER_TITLES:
+            use(base + 0x48, 0x14, 0x80169BE0, pattern)
         use(base + 0x6A, 0x14, 0x80169BE0, NUMBER_TITLE)
+        use(base + 0x6A, 0x14, 0x80169C08, b"\xf9\xc9\xf9\xc9Select           \0")
         for pattern in NUMBER_RANGES:
             use(base + 0xA2, 0x78, 0x80169C3A, pattern)
 
@@ -513,7 +530,7 @@ def bind_math_context(
         raise ValueError("Unverified SH3 math native append")
     formatter = read_literal(rom, base)
     for call, shared in ((0x24, 0x8016C5D8), (0x30, 0x8016C5E4)):
-        for pattern in dict.fromkeys(VIEW_PREFIXES[:7]):
+        for pattern in dict.fromkeys(VIEW_PREFIXES):
             use(base + call, 0x30, shared, pattern + b"\x02")
 
     # Recurrence setup preserves the original n/n+1/n+2 suffix, variable
@@ -548,6 +565,7 @@ def bind_math_context(
     for call, shared in ((0x22, 0x8014175C), (0x3C, 0x80141768)):
         for pattern in (b" Start:\x02", b" End  :\x02"):
             use(row + call, 0xB4, shared, pattern)
+        use(row + call, 0xB4, 0x80170170, b" a\xe5\xdeStr:\x02")
 
     # Original firmware spells "Spread Sheet" on earlier revisions. The
     # exact message IDs, padded alternatives and native buffer are verified;

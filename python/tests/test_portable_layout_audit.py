@@ -65,6 +65,32 @@ class PortableLayoutAuditTests(unittest.TestCase):
             issues, _ = field_raster(frame, 8, Field(18, 24, "中", 0), glyphs, inverse=inverse)
             self.assertGreater(issues["clipping"], 0)
 
+    def test_storage_heading_group_is_centered(self) -> None:
+        for original, text in (
+            (b"Store In", "保存到"),
+            (b"Recall From", "读取自"),
+            (b"     Graph Memory", "图形存储"),
+            (b"     V-Win Memory", "视窗存储"),
+            (b"   Picture Memory", "图片存储区"),
+        ):
+            rule = ContextRule(
+                0x80010000,
+                0,
+                0,
+                2,
+                19,
+                b"\xf9\xc9\xf9\xc9" + original.ljust(17) + b"\0",
+                text,
+                0,
+                0,
+                "",
+            )
+            normalized = portable_context_label(rule)
+            self.assertTrue(normalized.centered)
+            self.assertFalse(normalized.right_aligned)
+            self.assertEqual(normalized, portable_context_label(normalized))
+            self.assertEqual(geometry_issues(normalized), ())
+
     def test_right_alignment_preserves_native_margin_and_field_start(self) -> None:
         rule = ContextRule(
             0x80010000,

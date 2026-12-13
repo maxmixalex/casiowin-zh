@@ -511,6 +511,8 @@ SETUP_OPTIONS = {
     b"Axes": (b"On", b"Off"),
     b"Label": (b"On", b"Off"),
     b"Stat Wind": (b"Auto", b"Manual"),
+    b"Resid List": (b"None",),
+    b"Background": (b"None",),
     b"Graph Func": (b"On", b"Off"),
     b"Dual Screen": (b"Off", b"G+G", b"G to T", b"T+G"),
     b"Simul Graph": (b"On", b"Off"),
@@ -712,6 +714,25 @@ def bind_setup_context(
                         digit_suffix=True,
                     )
                 )
+            # List File generates File1..File6 from the native fixed label.
+            # The immutable suffix of "List File" provides the File prefix;
+            # the original option guard also checks the exact List File row.
+            # Exact catalogue entries exclude other digits and user filenames.
+            if b"List File" in strings:
+                guards.append(
+                    ContextGuard(
+                        site.caller,
+                        site.stack_offset,
+                        strings[b"List File"],
+                        strings[b"List File"] + len(b"List "),
+                        digit_suffix=True,
+                    )
+                )
+                for index in range(1, 7):
+                    raw = f"File{index}".encode("ascii")
+                    rules.append(
+                        ContextRule(site.caller, 13, 20, 13, 20, raw + b"\0", values[raw], 0, 0, "")
+                    )
             for raw in sorted(admitted):
                 rules.append(
                     ContextRule(site.caller, 13, 20, 13, 20, raw + b"\0", values[raw], 0, 0, "")
@@ -2282,6 +2303,10 @@ def compile_context_guards(guards: list[ContextGuard]) -> bytes:
                 *MATH_BUFFERS,
                 1,  # verified original SP buffer
                 0x2C,  # native MEMORY notification frame
+                0x41,  # native power-setting row
+                0x88,  # native file-name dialog
+                0x184,  # native search title
+                0x2F8,  # native list-sort dialog
             )
             and not BASE + OS_START <= source < BASE + OS_END
         ):

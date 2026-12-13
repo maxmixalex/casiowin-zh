@@ -36,7 +36,7 @@ from casiowin_zh.portable_mini import (
 )
 from casiowin_zh.portable_renderer import literal_address, locate, read_literal
 from casiowin_zh.renderer import BASE
-from casiowin_zh.sh3_audit_rows import CATEGORY_FRAMES, bind_audit_rows
+from casiowin_zh.sh3_audit_rows import CATEGORY_FRAMES, bind_audit_rows, bind_scan_rows
 from casiowin_zh.sh3_context import (
     ERROR_PREFIX,
     GRAPH_HEADING_OFFSETS,
@@ -120,6 +120,7 @@ from casiowin_zh.sh3_math import (
     NUMBER_DIALOG,
     NUMBER_RANGES,
     NUMBER_TITLE,
+    NUMBER_TITLES,
     RECUR_SETTINGS,
     ROW_OP_EARLY,
     ROW_OP_LABELS,
@@ -325,7 +326,7 @@ class PortableMiniTest(unittest.TestCase):
         self.assertTrue(combined["integral_bounds"])
         self.assertEqual(combined["integral_bound_sites"], 6)
         self.assertEqual(combined["setup_context_sites"], 4)
-        self.assertEqual(combined["setup_context_rules"], 178)
+        self.assertEqual(combined["setup_context_rules"], 192)
         self.assertEqual(combined["econ_context_sites"], 32)
         self.assertEqual(combined["econ_context_rules"], 599)
         errors = discover_error_rows(rom, result.render.abi)
@@ -348,24 +349,31 @@ class PortableMiniTest(unittest.TestCase):
         vector_rules = 8 if transfer_rules == 38 else 0
         popup_rules = 2 if rom.count(LIST_NUMBER_DIALOG) == 1 else 0
         number_sites = 3 if rom.count(NUMBER_DIALOG) == 1 else 0
-        number_rules = 4 if number_sites else 0
+        number_rules = 10 if number_sites else 0
         self.assertEqual(
             combined["math_context_sites"],
             (57 if vector_rules else 54) + popup_rules + number_sites + 2,
         )
         self.assertEqual(
             combined["math_context_rules"],
-            84 + transfer_rules + vector_rules + popup_rules + number_rules,
+            92 + transfer_rules + vector_rules + popup_rules + number_rules,
         )
         self.assertEqual(
             combined["bound_context_rules"],
-            1545 + len(errors) + transfer_rules + vector_rules + popup_rules + number_rules,
+            1567
+            + len(bind_audit_rows(rom, result.render.abi)[0])
+            - 71
+            + len(errors)
+            + transfer_rules
+            + vector_rules
+            + popup_rules
+            + number_rules,
         )
         math_rules, math_guards = bind_math_context(rom, result.render.abi)
         self.assertEqual(
             (len(math_rules), len(math_guards)),
             (
-                84 + transfer_rules + vector_rules + popup_rules + number_rules,
+                92 + transfer_rules + vector_rules + popup_rules + number_rules,
                 (75 if vector_rules else 69) + popup_rules + number_sites + 3,
             ),
         )
@@ -381,8 +389,8 @@ class PortableMiniTest(unittest.TestCase):
         if number_sites:
             number = BASE + locate(rom, NUMBER_DIALOG)
             for delta, buffer, patterns in (
-                (0x48, 0x14, [NUMBER_TITLE]),
-                (0x6A, 0x14, [NUMBER_TITLE]),
+                (0x48, 0x14, list(NUMBER_TITLES)),
+                (0x6A, 0x14, [NUMBER_TITLE, b"\xf9\xc9\xf9\xc9Select           \0"]),
                 (0xA2, 0x78, list(NUMBER_RANGES)),
             ):
                 self.assertEqual(
@@ -634,9 +642,21 @@ class PortableMiniTest(unittest.TestCase):
         damaged[locate(rom, RESULT_ONE_FRAME) + 0x1B0 + 7] ^= 1
         with self.assertRaisesRegex(ValueError, "Unverified SH3 STAT result row call"):
             discover_stat_sites(bytes(damaged), result.render.abi)
-        self.assertEqual(combined["fixed_context_coordinate_rules"], 177)
+        scan_rules, scan_guards = bind_scan_rows(rom)
+        self.assertIn((len(scan_rules), len(scan_guards)), ((72, 66), (70, 64)))
+        self.assertEqual(combined["fixed_context_coordinate_rules"], 185 + len(scan_rules))
         audit_rows, audit_guards = bind_audit_rows(rom, result.render.abi)
-        self.assertEqual((len(audit_rows), len(audit_guards)), (71, 40))
+        self.assertEqual(
+            (len(audit_rows), len(audit_guards)), (79 + len(scan_rules), 48 + len(scan_guards))
+        )
+        self.assertEqual(
+            sum(
+                r.pattern[4:-1].strip() == b"No :[F6]"
+                for r in audit_rows
+                if r.caller not in {s.caller for s in scan_rules}
+            ),
+            8,
+        )
         self.assertEqual(sum(r.translation == "选择类别" for r in audit_rows), 1)
         # Changing the original category message table invalidates only that
         # reviewed group, not the unrelated memory and reset dialogs.
@@ -645,7 +665,7 @@ class PortableMiniTest(unittest.TestCase):
         damaged = bytearray(rom)
         damaged[category_table + 3] ^= 1
         retained, _ = bind_audit_rows(bytes(damaged), result.render.abi)
-        self.assertEqual(len(retained), 44)
+        self.assertEqual(len(retained), 52 + len(scan_rules))
         self.assertEqual(combined["grid_mini"], 19)
         self.assertEqual(combined["raw_menu"], 34)
         self.assertEqual(next(r.rule.translation for r in errors if r.message_id == 82), "数学错误")
@@ -734,9 +754,9 @@ class PortableMiniTest(unittest.TestCase):
         self.assertNotIn("继续", {rule.translation for rule in retained})
         sites = discover_setup_sites(rom, result.render.abi)
         rules, guards = bind_setup_context(rom, result.render.abi)
-        self.assertEqual(len(rules), 178)
-        self.assertEqual(len(guards), 158)
-        self.assertEqual(sum(g.digit_suffix for g in guards), 4)
+        self.assertEqual(len(rules), 192)
+        self.assertEqual(len(guards), 164)
+        self.assertEqual(sum(g.digit_suffix for g in guards), 6)
         self.assertEqual({site.stack_offset for site in sites}, {0x208, 0x1D4})
         damaged = bytearray(rom)
         damaged[sites[0].copy - 0x80000000 + 4] ^= 1

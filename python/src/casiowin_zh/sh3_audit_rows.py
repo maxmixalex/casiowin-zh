@@ -10,7 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from casiowin_zh.build import OS_END, OS_START
-from casiowin_zh.catalog import LOCALE, ContextRule, load_context
+from casiowin_zh.catalog import DATA, LOCALE, ContextRule, load_context
 from casiowin_zh.portable_renderer import NativeABI, read_literal
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
@@ -38,6 +38,7 @@ FRAMES = (
         bytes.fromhex(
             "4f227fc8d32a430be405d22a420be405dd22e5024d0be401dc226bf3de207b0494364e0b65b34c0b"
             "6403e5034d0be401942f4e0b65b34c0b6403e5054d0be40165b34e0be4024c0b6403"
+            "e5064d0be40165b34e0be4034c0b6403"
         ),
         0x4,
         ((0x10, "locate"), (0x18, "grid0"), (0x1C, "getter")),
@@ -45,6 +46,7 @@ FRAMES = (
             (0x2A, 0x20, 527, 0x801929BC),
             (0x3A, 0x30, 340, 0x801929CE),
             (0x4A, 0x44, 2, 0x801929DE),
+            (0x5A, 0x54, 3, 0x801929EE),
         ),
     ),
     # reset-main
@@ -52,6 +54,7 @@ FRAMES = (
         bytes.fromhex(
             "430be405d227420be405e502dd274d0be4016bf3dc267b04de2694344e0b65b34c0b6403e5034d0b"
             "e401942d4e0b65b34c0b6403e5054d0be40165b34e0be4024c0b6403"
+            "e5064d0be40165b34e0be4034c0b6403"
         ),
         0x4,
         ((0xC, "locate"), (0x14, "grid0"), (0x18, "getter")),
@@ -59,6 +62,7 @@ FRAMES = (
             (0x24, 0x1A, 527, 0x80192AD8),
             (0x34, 0x2A, 341, 0x80192AE8),
             (0x44, 0x3E, 2, 0x80192AF8),
+            (0x54, 0x4E, 3, 0x80192B08),
         ),
     ),
     # reset-addin
@@ -66,6 +70,7 @@ FRAMES = (
         bytes.fromhex(
             "430be405d227420be405e502dc274c0be4016df3de277d049435db254b0b65d34e0b6403e5034c0b"
             "e401942d4b0b65d34e0b6403e5054c0be40165d34b0be4024e0b6403"
+            "e5064c0be40165d34b0be4034e0b6403"
         ),
         0x4,
         ((0xC, "locate"), (0x14, "grid0"), (0x1A, "getter")),
@@ -73,6 +78,7 @@ FRAMES = (
             (0x24, 0x18, 527, 0x80192BF0),
             (0x34, 0x2A, 343, 0x80192C00),
             (0x44, 0x3E, 2, 0x80192C10),
+            (0x54, 0x4E, 3, 0x80192C20),
         ),
     ),
     # reset-storage
@@ -80,6 +86,7 @@ FRAMES = (
         bytes.fromhex(
             "4f22d3447fc8430be405d243420be405e502dd424d0be4016bf3dc417b04de4194724e0b65b34c0b"
             "6403e5034d0be401946b4e0b65b34c0b6403e5054d0be40165b34e0be4024c0b6403"
+            "e5064d0be40165b34e0be4034c0b6403"
         ),
         0x4,
         ((0x12, "locate"), (0x1A, "grid0"), (0x1E, "getter")),
@@ -87,6 +94,7 @@ FRAMES = (
             (0x2A, 0x20, 527, 0x80192D4C),
             (0x3A, 0x30, 344, 0x80192D5E),
             (0x4A, 0x44, 2, 0x80192D6E),
+            (0x5A, 0x54, 3, 0x80192D7E),
         ),
     ),
     # reset-addin-storage
@@ -95,6 +103,7 @@ FRAMES = (
             "4f22d3287fc8430be405d227420be405e502dc264c0be4016df3de267d04943bdb244b0b65d34e0b"
             "6403e5034c0be40194334b0b65d34e0b6403e5044c0be401942c4b0b65d34e0b6403e5054c0be401"
             "65d34b0be4024e0b6403"
+            "e5064c0be40165d34b0be4034e0b6403"
         ),
         0x4,
         ((0x12, "locate"), (0x1A, "grid0"), (0x20, "getter")),
@@ -103,6 +112,7 @@ FRAMES = (
             (0x3A, 0x30, 343, 0x80192EB8),
             (0x4A, 0x40, 344, 0x80192ECA),
             (0x5A, 0x54, 2, 0x80192EDA),
+            (0x6A, 0x64, 3, 0x80192EEA),
         ),
     ),
     # reset-main-storage
@@ -111,6 +121,7 @@ FRAMES = (
             "4f22d3287fc8430be406d227420be405e502dd264d0be4016bf3dc257b04de25943a4e0b65b34c0b"
             "6403e5034d0be40194334e0b65b34c0b6403e5044d0be401942c4e0b65b34c0b6403e5054d0be401"
             "65b34e0be4024c0b6403"
+            "e5064d0be40165b34e0be4034c0b6403"
         ),
         0x4,
         ((0x12, "locate"), (0x1A, "grid0"), (0x1E, "getter")),
@@ -119,6 +130,7 @@ FRAMES = (
             (0x3A, 0x30, 341, 0x8019300E),
             (0x4A, 0x40, 344, 0x80193020),
             (0x5A, 0x54, 2, 0x80193030),
+            (0x6A, 0x64, 3, 0x80193040),
         ),
     ),
     # reset-all
@@ -126,6 +138,7 @@ FRAMES = (
         bytes.fromhex(
             "4f22d3247fc8430be405d223420be405e502dc224c0be4016df3de227d049433db204b0b65d34e0b"
             "6403e5034c0be401942b4b0b65d34e0b6403e5054c0be40165d34b0be4024e0b6403"
+            "e5064c0be40165d34b0be4034e0b6403"
         ),
         0x4,
         ((0x12, "locate"), (0x1A, "grid0"), (0x20, "getter")),
@@ -133,6 +146,7 @@ FRAMES = (
             (0x2A, 0x1E, 527, 0x80193176),
             (0x3A, 0x30, 345, 0x80193186),
             (0x4A, 0x44, 2, 0x80193196),
+            (0x5A, 0x54, 3, 0x801931A6),
         ),
     ),
     # reset-sd
@@ -140,6 +154,7 @@ FRAMES = (
         bytes.fromhex(
             "4f22d3447fc8430be405d243420be405e502dc424c0be4016bf3dd417b04de4194714d0b65b34e0b"
             "6403e5034c0be401946a4d0b65b34e0b6403e5054c0be40165b34d0be4024e0b6403"
+            "e5064c0be40165b34d0be4034e0b6403"
         ),
         0x4,
         ((0x12, "locate"), (0x1A, "getter"), (0x1E, "grid0")),
@@ -147,6 +162,7 @@ FRAMES = (
             (0x2A, 0x20, 728, 0x801933F0),
             (0x3A, 0x30, 346, 0x80193400),
             (0x4A, 0x44, 2, 0x80193410),
+            (0x5A, 0x54, 3, 0x80193420),
         ),
     ),
     # backup
@@ -362,4 +378,76 @@ def bind_audit_rows(
             guards.extend(
                 ContextGuard(caller, 0x70) for caller in sorted({r.caller for r in found})
             )
+    extra, extra_guards = bind_scan_rows(rom, locale)
+    rules.extend(extra)
+    guards.extend(extra_guards)
     return rules, guards
+
+
+def bind_scan_rows(
+    rom: bytes, locale: Path = LOCALE, path: Path = DATA / "targets" / "sh3-audit-extra.tsv"
+) -> tuple[list[ContextRule], list[ContextGuard]]:
+    """Bind reviewed rows from native replay by unique complete local windows.
+
+    The manifest records only small local instruction frames, observed native
+    stack offsets or verified immutable literal loads, and existing catalogue
+    identities. It is not a wildcard string replacement or OS fingerprint.
+    Missing/ambiguous variants remain native; the normal caller/source guard
+    and exact/prefix catalogue grammar still apply at every draw.
+    """
+    catalog = {(r.caller, r.pattern): r for r in load_context(locale / "context.tsv")}
+    rules: list[ContextRule] = []
+    guards: dict[int, ContextGuard] = {}
+    matched: set[tuple[int, bytes, int, int]] = set()
+    for line in path.read_text(encoding="ascii").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        reference, offset, source, raw, shared, pattern = line.split("\t")
+        frame = bytes.fromhex(raw)
+        delta = int(offset, 16)
+        kind, value = source.split(":")
+        if (
+            not BASE + OS_START <= int(reference, 16) < BASE + OS_END
+            or not 12 <= delta <= len(frame) - 8
+            or delta % 2
+            or len(frame) % 2
+            or not (
+                frame[delta - 4] >> 4 == 0xB
+                or (frame[delta - 4] >> 4 == 4 and frame[delta - 3] == 0x0B)
+            )
+        ):
+            raise ValueError("Invalid reviewed SH3 scan frame")
+        rule = catalog[int(shared, 16), bytes.fromhex(pattern)]
+        if rule.date_layout or rule.duration_layout or rule.numeric_unit_gap:
+            raise ValueError("Special layout requires an independent native binding")
+        base = unique(rom, frame)
+        if base is None:
+            continue
+        caller = BASE + base + delta
+        if kind == "sp":
+            stack = int(value, 16)
+            if not 0 <= stack < 0x400:
+                raise ValueError("Invalid reviewed SH3 scan stack source")
+            guard = ContextGuard(caller, stack or 1)
+        elif kind == "rom":
+            load = int(value)
+            if not -delta <= load <= -4 or load % 2 or rom[base + delta + load] >> 4 != 0xD:
+                raise ValueError("Invalid reviewed SH3 scan literal load")
+            ptr = read_literal(rom, base + delta + load)
+            pos = ptr - BASE
+            if (
+                not rule.pattern.endswith(b"\0")
+                or not OS_START <= pos <= OS_END - len(rule.pattern)
+                or rom[pos : pos + len(rule.pattern)] != rule.pattern
+            ):
+                continue
+            guard = ContextGuard(caller, ptr)
+        else:
+            raise ValueError("Unknown reviewed SH3 scan source")
+        key = (caller, rule.pattern, rule.x, rule.bound)
+        if key in matched or (caller in guards and guards[caller] != guard):
+            raise ValueError("Conflicting reviewed SH3 scan frame")
+        matched.add(key)
+        guards[caller] = guard
+        rules.append(replace(rule, caller=caller))
+    return rules, list(guards.values())

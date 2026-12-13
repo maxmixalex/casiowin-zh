@@ -772,7 +772,17 @@ class BuildTest(unittest.TestCase):
             self.assertEqual(portable.pattern, original.pattern)
             self.assertEqual((portable.start, portable.end), (2, 19))
             self.assertEqual(portable_context_label(portable), portable)
-            self.assertTrue(native_centered_dialog(portable.pattern, 0, 0))
+            self.assertTrue(
+                native_centered_dialog(portable.pattern, 0, 0)
+                or portable.pattern[4:-1].strip()
+                in (
+                    b"Store In",
+                    b"Recall From",
+                    b"Graph Memory",
+                    b"V-Win Memory",
+                    b"Picture Memory",
+                )
+            )
             padding = context_leading_padding(portable, mixed_spacing=True)
             self.assertLessEqual(
                 abs(2 * padding + context_text_width(portable.translation, True) - 102), 2

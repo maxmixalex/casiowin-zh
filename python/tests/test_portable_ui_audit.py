@@ -35,6 +35,13 @@ class PortableUIAuditTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             visible_words(row, bytes(100), screen)
 
+    def test_short_confirmation_word_and_source_origin(self) -> None:
+        row = Row(0x80010000, 0, 0, 0, 0, b"No :[F6]\0", bytes([0xAA] * 128), 4)
+        frame = row.rendered + bytes(896)
+        self.assertEqual(visible_words(row, frame, frame), [("No", 0, 2)])
+        line = "UIROW 80010000 0 0 0 0 4e6f00 " + "aa" * 128 + " 4"
+        self.assertEqual(Row.parse(line).source_origin, 4)
+
     def test_trace_parsing_and_per_page_deduplication(self) -> None:
         line = "UIROW 80010000 0 0 1 15 48656c6c6f00 " + "aa" * 128
         row = Row.parse(line)

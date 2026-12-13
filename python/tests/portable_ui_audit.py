@@ -179,10 +179,13 @@ class Row:
     bound: int
     source: bytes
     rendered: bytes
+    source_origin: int = 0  # stack displacement or immutable ROM pointer (observer only)
 
     @classmethod
     def parse(cls, line: str) -> "Row":
-        marker, caller, x, y, mode, bound, source, rendered = line.split()
+        marker, caller, x, y, mode, bound, source, rendered, *origin = line.split()
+        if len(origin) > 1:
+            raise ValueError("Malformed Grid origin")
         if marker != "UIROW":
             raise ValueError("Not a Grid observation")
         result = cls(
@@ -193,6 +196,7 @@ class Row:
             int(bound, 16),
             bytes.fromhex(source),
             bytes.fromhex(rendered),
+            int(origin[0], 16) if origin else 0,
         )
         if (
             len(result.rendered) != 128
@@ -227,7 +231,7 @@ def visible_words(row: Row, stock: bytes, chinese: bytes) -> list[tuple[str, int
     words = []
     for match in WORD.finditer(cells(row.source)[: (row.bound or 21) - row.x]):
         word = match.group().decode("ascii")
-        if len(re.findall(r"[A-Za-z]", word)) < 3:
+        if len(re.findall(r"[A-Za-z]", word)) < 2:
             continue
         start, end = row.x + match.start(), row.x + match.end()
         x, width = start * 6, (end - start) * 6
@@ -249,7 +253,7 @@ def observations(path: Path) -> dict[str, list[Row]]:
             pending.add(Row.parse(line))
         elif line.startswith("UIPAGE "):
             result[Path(line.split(maxsplit=1)[1]).stem] = sorted(
-                pending, key=lambda r: (r.y, r.x, r.caller, r.source, r.rendered)
+                pending, key=lambda r: (r.y, r.x, r.caller, r.source, r.rendered, r.source_origin)
             )
             pending.clear()
     return result
@@ -296,7 +300,13 @@ def report(work: Path, routes: dict[str, tuple[str, ...]]) -> dict[str, object]:
                         }
                     )
                     retained = (
-                        word.lower() in RETAINED or re.fullmatch(r"(?i)list\d+", word) is not None
+                        word.lower() in RETAINED
+                        or re.fullmatch(r"(?i)list\d+", word) is not None
+                        or (
+                            len(word) == 2
+                            and not candidates
+                            and word.lower() not in {"no", "on", "ok"}
+                        )
                     )
                     item = {
                         "caller": f"{row.caller:08x}",

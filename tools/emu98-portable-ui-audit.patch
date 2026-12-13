@@ -29,7 +29,7 @@
 +    }
 +};
 +struct AuditRow {
-+    u32 pr, sp, x, y, mode, bound;
++    u32 pr, sp, x, y, mode, bound, source_origin;
 +    std::vector<u8> text;
 +};
 +const AuditConfig audit_config;
@@ -40,7 +40,7 @@
  } // namespace
  void Machine::set_sr(u32 value) {
      sh4_set_sr(cpu, value);
-@@ -154,6 +183,63 @@
+@@ -154,6 +183,64 @@
          if (at_breakpoint())
              return;
      }
@@ -61,6 +61,7 @@
 +                out << ' ';
 +                for (unsigned i = 0; i < 128; ++i)
 +                    audit_hex(out, peek(audit_config.vram + row.y * 128 + i, 1));
++                out << ' ' << std::hex << row.source_origin;
 +                std::clog << out.str() << '\n';
 +            }
 +            if (cpu.pc == audit_config.entry && audit_pending.size() < 16) {
@@ -72,7 +73,7 @@
 +                if (x < 21 && y < 8 && (cpu.r[6] == 0 || (cpu.r[6] <= 21 && cpu.r[6] > x)) &&
 +                    (cpu.r[4] == 0 || cpu.r[4] == 1 || cpu.r[4] == 10 || cpu.r[4] == 11) &&
 +                    ptr <= 0xfffffebfU) {
-+                    AuditRow row{cpu.pr, cpu.r[15], x, y, cpu.r[4], cpu.r[6], {}};
++                    AuditRow row{cpu.pr, cpu.r[15], x, y, cpu.r[4], cpu.r[6], ptr >= cpu.r[15] && ptr - cpu.r[15] < 0x800 ? ptr - cpu.r[15] : ptr, {}};
 +                    bool terminated = false, has_word = false;
 +                    unsigned letters = 0;
 +                    for (unsigned i = 0; i < 64; ++i) {
@@ -88,7 +89,7 @@
 +                            row.text.push_back(u8(second));
 +                            letters = 0;
 +                        } else if ((byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z')) {
-+                            has_word = has_word || ++letters >= 3;
++                            has_word = has_word || ++letters >= 2;
 +                        } else {
 +                            letters = 0;
 +                        }

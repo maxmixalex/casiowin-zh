@@ -110,7 +110,7 @@ def verify(
         callers = {base + 0x48, base + 0x6A, base + 0xA2}
         rules = [r for r in math if r.caller in callers]
         selected_guards = [g for g in math_guards if g.caller in callers]
-        if len(rules) != 4:
+        if len(rules) != 10:
             raise ValueError("Missing numeric selector rules")
     if misc_only:
         rules = [

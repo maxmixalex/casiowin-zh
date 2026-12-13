@@ -1385,7 +1385,8 @@ def bind_econ_extra_context(
             (0x82, entry + 0x14, b"Overwrite this\0", "     覆盖此"),
             (0x98, choices + 0x92, b"Overwrite\0", "     覆盖"),
         ):
-            notice(choices + delta, load, label, 3, text)
+            notice(choices + delta, load, label, 3, text, multiple=delta == 0x40)
+        notice(choices + 0x40, choices + 0x3A, b"Load this\0", 3, "     读取此", multiple=True)
         for load, label, x, text in (
             (entry + 0x1A, b"Setup-MEM?\0", 8, "配置?"),
             (choices + 0x1A, b"Custom Probe?\0", 5, " 自定义探头?"),

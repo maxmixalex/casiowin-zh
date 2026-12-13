@@ -964,3 +964,28 @@ interface still needs original entry-path and title qualification.
 
     PYTHONPATH=python/src python tools/sh3-app-context-integration.py --matrix-rows-only --harness /tmp/sh3-render local.bin
     PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_matrix_integration.py --emu98 /path/to/emu98-cli --rom local.bin --model fx-sh3-boot-experimental
+
+
+## RUN-MAT row operations (2026-12-13)
+
+Translate the original Row Operation title and four fixed operation
+explanations (swap, multiply, multiply-add and add). Both original compiler
+layouts must match the complete instruction frame, Locate/Grid/getter
+literals, title message ID A3, SP+0x94 and the four exact 43-byte-stride ROM
+source addresses and text. No numerical or user-entered formula matching
+is introduced. The guarded math table now has 54 callers, 110 or 116 rules
+and 69 guards, including the existing matrix parent guards.
+
+All eight previous archive builds plus newly obtained AU 02.00 passed
+row-operation binding. Native Emu98 strict-MMIO replay on the first-gen
+02.00 and GII 02.08 visited four dialogs and returned to the editor, with
+7 pages per language state (56 frames total). Stock, patched-English,
+and switched-back frames matched exactly. Across eight Chinese dialogs,
+40,960 input-area pixels matched stock, and final storage matched across
+all four states. The operation forms were opened/cancelled, not executed.
+The opt-in matrix integration now includes this regression. Installer and
+physical admission remain unchanged.
+
+The original SH3 02.08 update removes vector functionality; absence of
+that entry in 02.08 is not evidence of a localization failure. Earlier
+vector-capable builds must be evaluated independently.

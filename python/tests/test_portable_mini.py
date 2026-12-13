@@ -33,7 +33,8 @@ from casiowin_zh.portable_mini import (
     select_sources,
     source_offsets,
 )
-from casiowin_zh.portable_renderer import literal_address, locate
+from casiowin_zh.portable_renderer import literal_address, locate, read_literal
+from casiowin_zh.renderer import BASE
 from casiowin_zh.sh3_context import (
     ERROR_PREFIX,
     INFERENCE_FIELDS,
@@ -98,6 +99,9 @@ from casiowin_zh.sh3_math import (
     MATRIX_LIST_LATE,
     MATRIX_ROW_HELPER,
     RECUR_SETTINGS,
+    ROW_OP_EARLY,
+    ROW_OP_LABELS,
+    ROW_OP_LATE,
     SHEET_CLEAR_ALL,
     SHEET_CLEAR_ALL_LATE,
     SHEET_DELETE,
@@ -287,12 +291,28 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["program_context_sites"], 10)
         self.assertEqual(combined["program_context_rules"], 10)
         transfer_rules = 38 if rom.count(SHEET_TRANSFER_LATE) == 1 else 32
-        self.assertEqual(combined["math_context_sites"], 52)
-        self.assertEqual(combined["math_context_rules"], 73 + transfer_rules)
-        self.assertEqual(combined["bound_context_rules"], 902 + len(errors) + transfer_rules)
+        self.assertEqual(combined["math_context_sites"], 54)
+        self.assertEqual(combined["math_context_rules"], 78 + transfer_rules)
+        self.assertEqual(combined["bound_context_rules"], 907 + len(errors) + transfer_rules)
         math_rules, math_guards = bind_math_context(rom, result.render.abi)
-        self.assertEqual((len(math_rules), len(math_guards)), (73 + transfer_rules, 64))
+        self.assertEqual((len(math_rules), len(math_guards)), (78 + transfer_rules, 69))
         abi = result.render.abi
+        row_op = ROW_OP_EARLY if rom.count(ROW_OP_EARLY) == 1 else ROW_OP_LATE
+        row_base = locate(rom, row_op)
+        row_source = read_literal(rom, row_base + (0x38 if row_op == ROW_OP_EARLY else 0x36))
+        row_caller = BASE + row_base + 0x44
+        self.assertEqual(
+            {g.value for g in math_guards if g.caller == row_caller and g.source == 0},
+            {row_source + 43 * i for i in range(4)},
+        )
+        self.assertEqual(
+            [(r.pattern, r.translation) for r in math_rules if r.caller == row_caller],
+            list(ROW_OP_LABELS),
+        )
+        damaged = bytearray(rom)
+        damaged[row_source - BASE + 1] ^= 1
+        with self.assertRaises(ValueError):
+            bind_math_context(bytes(damaged), abi)
         finance_rules, finance_guards = bind_finance_context(rom, abi)
         self.assertEqual((len(finance_rules), len(finance_guards)), (94, 34))
         dates = [rule for rule in finance_rules if rule.date_layout]

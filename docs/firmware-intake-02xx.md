@@ -9,7 +9,8 @@ and their regional equivalents (such as Graph 85, Graph 75 and Graph 95
 variants). Native reduced fx-9750G/Graph 35+ firmware without Add-in
 support, fx-7400G variants without PC transfer, 01.xx, and 03.xx/GIII
 are excluded. Converted devices are assessed by the installed full OS.
-Known SH3 families: 02.00, 02.01, 02.04, 02.06 and 02.08; known full SH4A
+Verified SH3 version families: 02.00, 02.01, 02.04 and 02.08; 02.06
+is historically reported but has no verified full-model ROM. Known full SH4A
 families: 02.02, 02.03, 02.04, 02.05, 02.07, 02.09 and 02.11. The known
 02.10 sample is reduced stock firmware, not evidence that every 02.10
 build is out of scope. Version labels and archive directory names are
@@ -220,3 +221,62 @@ SH3 candidates now have fresh build and inverse evidence. Those three
 candidates remain outside the admitted matrix; checksum validity alone does
 not establish device capabilities. All nine 02.09/02.11 entries also passed
 the scoped native survey described in `portable-02xx.md`.
+
+
+## Public archive and original updater census (2026-12-13)
+
+Rechecked the public archive directory for the full first/second-generation
+families and downloaded the accessible additional 02.xx entries. The
+`fx9860_g2/os/2.11.bin` directory entry returned HTTP 404; its filename
+is not evidence of a SH3 02.11 build. The other six downloaded direct
+entries are already represented by existing OS hashes.
+
+The TI-Planet original updater archive IDs 4389, 4390, 4395, 4396, 4479,
+4480 and 491300 yielded five distinct executables (4389=4390, 4396=4480).
+The old 02.00 packages use uncompressed MSI streams; the 02.01 packages
+contain smaller firmware-bearing PE streams. Static decoding recovered
+an additional 02.01 build and seven 02.09 builds dated 2015.1201 (distinct
+from the Russian 2015.1204 builds). The two recovered SH3 02.08 resources
+are already pending. No updater was executed. The 4395 embedded raw
+image identifies itself as 01.05.1000 and did not pass the 02.xx checksum;
+no admission is claimed for it.
+
+All ten newly obtained unique OS windows passed original checksum, CPU
+ABI identification, full Mini/localization composition and byte-exact
+inverse on disposable padded images. Bootcode and storage were unchanged.
+They remain pending whole-machine and scope qualification. The corpus
+now has 43 distinct validated OS windows: 30 existing matrix entries and
+13 pending entries. This is not a claim of a complete historical catalogue.
+
+| Source | CPU | Header | Build | Full OS SHA-256 |
+| --- | --- | --- | --- | --- |
+| [AU 2.00 archive](https://bible.planet-casio.com/common/casio/os_boot_setup/fx9860_au/os/2.00.bin) | SH3 | 02.00.0000 | 2009.0323.0941 | `406c4761ce8a7aab1a398523928cdb3e7827a62133b6fa6f98dea736dfd45377` |
+| [TI-Planet 4389](https://tiplanet.org/forum/archives_voir.php?id=4389) RC3073 | SH3 | 02.01.0000 | 2010.1227.0935 | `e0c853f074a6d2d28fca710ea744488e1c0061e49e396573b75921722c21dcda` |
+| [SH4A 2.02 archive](https://bible.planet-casio.com/common/casio/os_boot_setup/fx9860_g3/os/2.02.bin) | SH4A | 02.02.0000 | 2011.0801.1921 | `a2bdaf281c1b888b83e68852e1a252c12691b4cc55270ae0a21b267e389090d0` |
+| [TI-Planet 491300](https://tiplanet.org/forum/archives_voir.php?id=491300) RC3080 | SH4A | 02.09.0000 | 2015.1201.1208 | `305e76aee66056d35c76932890290c0fb105f7b989667603c2fd927d40dd01f8` |
+| [TI-Planet 491300](https://tiplanet.org/forum/archives_voir.php?id=491300) RC3081 | SH4A | 02.09.0000 | 2015.1201.1212 | `1a78aa9545948b1fb6748bb4daabf162e2dad42b5dbc0a37b4d85ce613b9aea3` |
+| [TI-Planet 491300](https://tiplanet.org/forum/archives_voir.php?id=491300) RC3082 | SH4A | 02.09.0000 | 2015.1201.1216 | `ef4b55502d49e8b702552b35e164ac2fbd2baea1d248deb8d030bb6d6c548f5e` |
+| [TI-Planet 491300](https://tiplanet.org/forum/archives_voir.php?id=491300) RC3083 | SH4A | 02.09.0000 | 2015.1201.1221 | `a4691f8c98e0036fd1bf2b70dac76f765c44a8aedb14589f2851da82b6de73b8` |
+| [TI-Planet 491300](https://tiplanet.org/forum/archives_voir.php?id=491300) RC3084 | SH4A | 02.09.0000 | 2015.1201.1225 | `b91470229fc9f98ef0a1f9761e6e94c504ab27935c47a9b357cef1349b78ced7` |
+| [TI-Planet 491300](https://tiplanet.org/forum/archives_voir.php?id=491300) RC3085 | SH4A | 02.09.0000 | 2015.1201.1229 | `975bc02d788aed08e287beaa55d3d212d0d3df9ad55474eb82eb9ac0afef1648` |
+| [TI-Planet 491300](https://tiplanet.org/forum/archives_voir.php?id=491300) RC3086 | SH4A | 02.09.0000 | 2015.1201.1602 | `ec891a129a7c19664a5c7397f7f20258c2ba1d37b3bb3094a6f1d92fcf569f02` |
+
+Open collection gaps:
+
+- Four early 02.01 compressed resources (4389 RCDATA 3072/3074/3075
+  and 4396 RCDATA 3041) fail the exact decompression and OS checksum checks.
+  They are not counted as ROMs. The earlier decoder's known single-byte
+  boot literal repair did not validate them.
+- The [2016 02.08 analysis](https://tiplanet.org/forum/viewtopic.php?f=51&t=17836)
+  reports five SH3 images in the historical updater; the current validated
+  SH3 02.08 set contains three independent OS windows. Other package
+  variants and regional device dumps therefore remain worth checking.
+- The [2019 Ftune compatibility list](https://tiplanet.org/forum/newspage.php?archive=10_2019)
+  mentions SH3 2.06, but the [2017 full Graph 75/95 OS census](https://tiplanet.org/forum/viewtopic.php?f=51&t=19610)
+  lists 2.00, 2.01, 2.04 and 2.08. No authenticated 02.06 full-model ROM or
+  updater was found. Do not infer eligibility or nonexistence from either
+  list alone. Private dumps and unindexed or unavailable regional archives
+  cannot be ruled out.
+
+New ROM bytes and updater extractions are retained outside the public repo;
+only provenance, hashes, and qualification evidence are recorded here.

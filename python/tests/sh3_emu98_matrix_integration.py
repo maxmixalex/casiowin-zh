@@ -199,6 +199,88 @@ def validate_matrix_frames(work: Path, names: list[str]) -> dict[str, object]:
     }
 
 
+def verify_row_operations(emu: Path, model: str, work: Path) -> dict[str, object]:
+    """Four native dialogs, cancel paths, and preserved matrix entry cells."""
+    choose = press(
+        "MENU", "G", "F3", *(["DOWN"] * 5), "F1", "EXIT", "F6", "DOWN", "F1", "EXIT", "EXIT"
+    )
+    restore = press(
+        "MENU", "G", "F3", "F6", "UP", "F1", "EXIT", "F6", *(["UP"] * 5), "F1", "EXIT", "EXIT"
+    )
+    entry: tuple[str, ...] = ("MENU", "1", "F3")
+    if model != "fx-sh3-gii-experimental":
+        entry += ("F1",)
+    routes = (
+        (
+            "editor",
+            (
+                *entry,
+                "F3",
+                "2",
+                "EXE",
+                "2",
+                "EXE",
+                "EXE",
+                "5",
+                "EXE",
+                "6",
+                "EXE",
+                "7",
+                "EXE",
+                "8",
+                "EXE",
+            ),
+        ),
+        ("row", ("F1",)),
+        ("row1", ("F1",)),
+        ("row2", ("EXIT", "F2")),
+        ("row3", ("EXIT", "F3")),
+        ("row4", ("EXIT", "F4")),
+        ("return", ("EXIT", "EXIT")),
+    )
+    storage = []
+    for tag, image, setup in (
+        ("stock", "staged.bin", []),
+        ("en", "localized.bin", []),
+        ("zh", "localized.bin", choose),
+        ("back", "localized.bin", choose + restore),
+    ):
+        commands = ["wait 25000000", *setup]
+        for name, keys in routes:
+            commands.extend([*press(*keys), f"frame rowop-{tag}-{name}.raw", "status"])
+        commands.append(f"flash-save rowop-{tag}-final.bin")
+        statuses = replay(emu, work / image, work, commands, ["--strict-mmio", "--model", model])
+        require(
+            all(s["exceptions"] == 0 and s["unknown_mmio"] == {} for s in statuses),
+            "Row operation replay fault",
+        )
+        final = (work / f"rowop-{tag}-final.bin").read_bytes()
+        require(
+            final[:OS_END] == (work / image).read_bytes()[:OS_END], "Row operation changed boot/OS"
+        )
+        storage.append(final[OS_END:])
+    require(all(s == storage[0] for s in storage), "Row operation storage differs")
+    outside = 0
+    for name, _ in routes:
+        stock, en, zh, back = (
+            (work / f"rowop-{tag}-{name}.raw").read_bytes() for tag in ("stock", "en", "zh", "back")
+        )
+        require(stock == en == back, f"Row operation English fallback differs: {name}")
+        if name in {"row1", "row2", "row3", "row4"}:
+            require(
+                stock[:128] != zh[:128] and stock[128:256] != zh[128:256],
+                f"Row operation translation missing: {name}",
+            )
+            require(stock[256:896] == zh[256:896], f"Row operation input area changed: {name}")
+            outside += 128 * 40
+    return {
+        "pages": len(routes),
+        "english_fallback": True,
+        "input_area_pixels": outside,
+        "storage_byte_identical": True,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--emu98", type=Path, required=True)
@@ -211,6 +293,7 @@ def main() -> None:
         work.mkdir(parents=True, exist_ok=True)
         result = verify_language(args.emu98.resolve(), args.rom.resolve(), args.model, work)
         result["matrix"] = verify_matrix(args.emu98.resolve(), args.model, work)
+        result["row_operations"] = verify_row_operations(args.emu98.resolve(), args.model, work)
         print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

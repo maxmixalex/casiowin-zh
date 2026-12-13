@@ -9,6 +9,7 @@ Only the reviewed title/label fields are repainted, never formula/number cells.
 from dataclasses import replace
 from pathlib import Path
 
+from casiowin_zh.build import OS_END, OS_START
 from casiowin_zh.catalog import LOCALE, ContextRule, load_context, load_menus
 from casiowin_zh.portable_renderer import NativeABI, locate, read_literal
 from casiowin_zh.porting import discover_tables, english_table
@@ -250,6 +251,22 @@ MATRIX_LIST_LATE = bytes.fromhex(
 MATRIX_DIMENSION = bytes.fromhex("e204d312e7032f26e602e501430b64d3e204d30ee7052f266623e503430b")
 
 
+# The matrix row-operation dialog uses one native message buffer and four
+# fixed ROM strings (43-byte records). Never bind user-entered formulas.
+ROW_OP_EARLY = bytes.fromhex(
+    "d924e501490b6453da2395379437d323430b35fc64034a0be515ec006ec3e40460e3400803de33b089027e013e438bf7e502490be401e515d319e42b0e47041a4a0b343ce503490be401d4164a0be515"
+)
+ROW_OP_LATE = bytes.fromhex(
+    "e501d924490b6453da2495379437d323430b35fc64034a0be515ec006ec3e40460e3400803de33b089027e013e438bf7e502490be401d31ae515e42b0e47041a4a0b343ce503490be401d4164a0be515"
+)
+ROW_OP_LABELS = (
+    (b" Swap Row m\xe6\x94Row n\0", "交换m行与n行"),
+    (b" k\xa9Row m\xe6\x91Row m\0", "m行取k倍"),
+    (b" k\xa9Row m+Row n\xe6\x91Row n\0", "将m行的k倍加到n行"),
+    (b" Row m+Row n\xe6\x91Row n\0", "将m行加到n行"),
+)
+
+
 def bind_math_context(
     rom: bytes, abi: NativeABI, locale: Path = LOCALE
 ) -> tuple[list[ContextRule], list[ContextGuard]]:
@@ -262,7 +279,7 @@ def bind_math_context(
     locate_grid = BASE + abi.grid - 0x34
     rules: list[ContextRule] = []
     guards: dict[int, ContextGuard] = {}
-    row_parent_guards: list[ContextGuard] = []
+    shared_source_guards: list[ContextGuard] = []
 
     def targets(base: int, entries: tuple[tuple[int, int], ...]) -> None:
         if any(read_literal(rom, base + offset) != target for offset, target in entries):
@@ -726,7 +743,7 @@ def bind_math_context(
                 rules.append(replace(rule, caller=caller))
         # This helper can be reached from other applications; its parent's
         # saved PR must match one of the exact verified callers at runtime.
-        row_parent_guards.extend(
+        shared_source_guards.extend(
             ContextGuard(caller, MATRIX_ROW_PARENT, value=BASE + parent) for parent in permitted
         )
 
@@ -771,5 +788,29 @@ def bind_math_context(
             raise ValueError("Missing SH3 matrix confirmation message")
         use(base + call, 4, shared, original)
 
+    # The full instruction anchors and literal targets establish the native
+    # call context. The second call additionally requires the exact ROM
+    # source address of one of the four reviewed table records.
+    row_op = ROW_OP_EARLY if rom.count(ROW_OP_EARLY) == 1 else ROW_OP_LATE
+    base = locate(rom, row_op)
+    targets(base, ((0 if row_op == ROW_OP_EARLY else 2, locate_grid), (8, grid), (0xE, getter)))
+    check_word(rom, base + 0xA, 0x94)
+    check_word(rom, base + 0xC, 0xA3)
+    title = b"Row Operation        \0"
+    if messages[0xA3] != title:
+        raise ValueError("Unverified SH3 row operation title")
+    caller = BASE + base + 0x1A
+    rules.append(ContextRule(caller, 0, 21, 0, 21, title, "行变换", 0, 0, ""))
+    guards[caller] = ContextGuard(caller, 0x94)
+    table = read_literal(rom, base + (0x38 if row_op == ROW_OP_EARLY else 0x36))
+    caller = BASE + base + 0x44
+    for index, (pattern, text) in enumerate(ROW_OP_LABELS):
+        ptr = table + 43 * index
+        pos = ptr - BASE
+        if not OS_START <= pos <= OS_END - len(pattern) or rom[pos : pos + len(pattern)] != pattern:
+            raise ValueError("Unverified SH3 row operation text")
+        rules.append(ContextRule(caller, 0, 21, 1, 21, pattern, text, 0, 0, ""))
+        shared_source_guards.append(ContextGuard(caller, 0, value=ptr))
+
     validate_rows(rules, locale)
-    return rules, [*guards.values(), *row_parent_guards]
+    return rules, [*guards.values(), *shared_source_guards]

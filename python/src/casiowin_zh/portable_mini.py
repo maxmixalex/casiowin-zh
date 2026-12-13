@@ -757,6 +757,7 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
         mini_glyph,
         layout=native,
         mini_tag=tag,
+        context_gap=mini.sh3,
     )
     if len(painter) > 0x400:
         raise ValueError("Extended pixel painter exceeds reservation")

@@ -6,12 +6,17 @@ import json
 import re
 import struct
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import cast
 
 DATA = Path(__file__).resolve().parent / "data"
 LOCALE = DATA / "locale" / "zh-CN"
 TARGET = DATA / "targets" / "roadstar-02050201.json"
+
+# Reserved, non-glyph native token; accepted only in reviewed context text.
+CONTEXT_GAP_CODE = 0xE5BA
+CONTEXT_GAP_WIDTH = 2
 
 
 @dataclass(frozen=True)
@@ -55,6 +60,8 @@ class ContextRule:
     date_origin: int = 0
     # Verified relocated E-CON caller for numeric-unit and duration layouts.
     econ_origin: int = 0
+    # Opt in only when the native field is reviewed for mixed-script layout.
+    mixed_spacing: bool = False
 
     @property
     def date_layout(self) -> bool:
@@ -189,7 +196,12 @@ def load_glyphs(
         if scope == "menu":
             if code is not None:
                 raise ValueError("Menu-only glyph must not have a text code")
-        elif type(code) is not int or not 0xE521 <= code <= 0xE7FE or code in codes:
+        elif (
+            type(code) is not int
+            or not 0xE521 <= code <= 0xE7FE
+            or code in codes
+            or code == CONTEXT_GAP_CODE
+        ):
             raise ValueError(f"Invalid or duplicate text code for {char!r}")
         if isinstance(code, int):
             codes.add(code)
@@ -401,6 +413,46 @@ def text_width(text: str) -> int:
     return sum(6 if ord(char) < 128 else 8 for char in text)
 
 
+def mixed_script_boundary(left: str, right: str) -> bool:
+    """A Han/Latin-or-digit join, not punctuation or a pre-existing space."""
+
+    def han(ch: str) -> bool:
+        return "\u3400" <= ch <= "\u9fff"
+
+    def latin_number(ch: str) -> bool:
+        return ch.isascii() and ch.isalnum()
+
+    return (han(left) and latin_number(right)) or (latin_number(left) and han(right))
+
+
+def context_text_width(text: str, mixed_spacing: bool = False) -> int:
+    return text_width(text) + (
+        CONTEXT_GAP_WIDTH * sum(mixed_script_boundary(a, b) for a, b in pairwise(text))
+        if mixed_spacing
+        else 0
+    )
+
+
+def encode_context_field(
+    rule: ContextRule, glyphs: dict[str, Glyph], *, secondary: bool = False
+) -> bytes:
+    text = rule.secondary_translation if secondary else rule.translation
+    if not rule.mixed_spacing:
+        return encode_text(text, glyphs, context=True)
+    if rule.date_layout or rule.duration_layout or rule.numeric_unit_gap:
+        raise ValueError("Mixed spacing cannot be combined with a special numeric/date layout")
+    cells = rule.secondary_end - rule.secondary_start if secondary else rule.end - rule.start
+    if context_text_width(text, True) > cells * 6:
+        raise ValueError("Mixed-script translation exceeds its native field")
+    token = CONTEXT_GAP_CODE.to_bytes(2, "big")
+    output = bytearray()
+    for i, ch in enumerate(text):
+        if i and mixed_script_boundary(text[i - 1], ch):
+            output.extend(token)
+        output.extend(encode_text(ch, glyphs, context=True)[:-1])
+    return bytes(output) + b"\0"
+
+
 CONTEXT_RECORD = struct.Struct(">HHBBBBHBB")
 CONTEXT_GROUP = struct.Struct(">IHH")
 CONTEXT_GROUP_LIMIT = 0x1000
@@ -506,9 +558,9 @@ def compile_context(
     immutable record storage. Offset zero means no secondary field.
     """
     patterns = {pack_context_pattern(rule.pattern) for rule in rules}
-    translations = {encode_text(rule.translation, glyphs, context=True) for rule in rules}
+    translations = {encode_context_field(rule, glyphs) for rule in rules}
     translations.update(
-        encode_text(rule.secondary_translation, glyphs, context=True)
+        encode_context_field(rule, glyphs, secondary=True)
         for rule in rules
         if rule.secondary_translation
     )
@@ -523,10 +575,10 @@ def compile_context(
     for caller, group in groups.items():
         buffer = bytearray()
         for rule in group:
-            dst = encode_text(rule.translation, glyphs, context=True)
+            dst = encode_context_field(rule, glyphs)
             second = 0
             if rule.secondary_translation:
-                second = text_offsets[encode_text(rule.secondary_translation, glyphs, context=True)]
+                second = text_offsets[encode_context_field(rule, glyphs, secondary=True)]
             buffer.extend(
                 CONTEXT_RECORD.pack(
                     pattern_offsets[pack_context_pattern(rule.pattern)],

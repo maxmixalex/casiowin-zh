@@ -989,3 +989,33 @@ physical admission remain unchanged.
 The original SH3 02.08 update removes vector functionality; absence of
 that entry in 02.08 is not evidence of a localization failure. Earlier
 vector-capable builds must be evaluated independently.
+
+### Mixed-script spacing and executed row operations
+
+The reviewed SH3 math context fields now insert a two-pixel advance at
+Han/ASCII letter or digit boundaries, with the advance included in field
+width validation. Native punctuation and explicitly spaced text are not
+expanded. The reserved non-glyph token is accepted only from the scoped
+context text pool; G1L/G1N payloads and non-SH3 renderer paths are unchanged.
+This is opt-in for reviewed math fields, not a global spacing change.
+
+Ten available SH3 images (the previous eight plus AU 02.00 and the
+newly extracted 02.01 RC3073) pass 320 positive and 700 negative native
+render cases, 2,360 CPU executions, 58,560 glyph-pixel comparisons and
+2,475,520 outside-field pixel comparisons. Normal/inverse spacing,
+wrong caller/source, unrelated input and stock fallback are checked.
+
+Native strict-MMIO replay on first-gen 02.00, GII 02.08 and AU 02.00
+executes swap, multiply, multiply-add and add, then exits and reopens
+matrix A. All four language states reproduce the exact expected result
+`[[14,16],[47,54]]`, starting from `[[5,6],[7,8]]`. Across 204 frames,
+251,904 input-area and 5,310 mixed-spacing pixel checks pass; English
+fallback and final storage equivalence remain intact. The new AU build
+also passes original G1L/G1N import, cold readback, language selection,
+SYSTEM, main menu, STAT and TEST page checks. The 02.01 RC3073 updater
+image reaches OSUpdate rather than normal file-transfer idle in Emu98;
+it remains pending whole-machine verification. No physical admission
+changes.
+
+    PYTHONPATH=python/src python tools/sh3-app-context-integration.py --mixed-spacing-only --harness /tmp/sh3-render local.bin
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_matrix_integration.py --help

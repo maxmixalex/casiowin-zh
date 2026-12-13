@@ -5,7 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from casiowin_zh.build import OS_END, OS_START
-from casiowin_zh.catalog import LOCALE, ContextRule, load_context, load_glyphs, text_width
+from casiowin_zh.catalog import LOCALE, ContextRule, context_text_width, load_context, load_glyphs
 from casiowin_zh.portable_renderer import NativeABI, locate, read_literal
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
@@ -165,7 +165,7 @@ def validate_rows(rows: list[ContextRule], locale: Path) -> None:
             (row.translation, row.end - row.start),
             (row.secondary_translation, row.secondary_end - row.secondary_start),
         ):
-            if text_width(text) > cells * 6 or any(
+            if context_text_width(text, row.mixed_spacing) > cells * 6 or any(
                 ord(ch) >= 128
                 and (ch not in glyphs or glyphs[ch].code is None or glyphs[ch].scope == "help")
                 for ch in text

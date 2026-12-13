@@ -428,7 +428,9 @@ def build_context_experiment(
         length, (addresses[4], addresses[5], addresses[6], addresses[7]), layout=layout
     )
     date = date_code((addresses[0], addresses[1], addresses[2], addresses[3]), layout=layout)
-    painter = pixel_painter(length, len(pool), layout=layout)
+    painter = pixel_painter(
+        length, len(pool), layout=layout, context_gap=result.abi.architecture == "sh3"
+    )
     if len(code) > 0x400 or len(date) > 0x200 or len(painter) > 0x400:
         raise ValueError("Portable renderer exceeds reserved code slots")
     patches = {

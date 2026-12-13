@@ -280,3 +280,15 @@ Open collection gaps:
 
 New ROM bytes and updater extractions are retained outside the public repo;
 only provenance, hashes, and qualification evidence are recorded here.
+
+### Follow-up: AU 02.00 native replay
+
+The AU 02.00 image (`406c4761ce8a`) passes strict-MMIO native language
+resource import and cold readback (55,724 bytes), SYSTEM language switching,
+main menu, STAT and TEST, and four-language execution of the RUN-MAT row
+operations. It enters the matrix with only the observed partial coverage
+marked. The corpus remains 43 distinct OS windows, now 31 matrix entries
+and 12 pending. This is not full application coverage or hardware admission.
+The new 02.01 RC3073 (`e0c853f074a6`) passes isolated mixed-spacing native
+render tests, but its original updater image reaches OSUpdate during the
+whole-machine replay; native file transfer and normal boot remain pending.

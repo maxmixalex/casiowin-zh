@@ -9,6 +9,7 @@ context text bounds are rebuilt from the supplied locale at every build.
 from dataclasses import dataclass
 
 from casiowin_zh.assembler import Assembler
+from casiowin_zh.catalog import CONTEXT_GAP_CODE, CONTEXT_GAP_WIDTH
 
 BASE = 0x80000000
 PRINT = 0x8014BF30
@@ -124,6 +125,7 @@ def pixel_painter(
     *,
     layout: NativeLayout = DEFAULT_LAYOUT,
     mini_tag: tuple[int, ...] = (),
+    context_gap: bool = False,
 ) -> bytes:
     a = Assembler(BASE + layout.code)
     emit = a.op
@@ -160,6 +162,28 @@ def pixel_painter(
     emit(0x8461)
     emit(0x600C)
     emit(0x220B)
+    if context_gap:
+        if not dynamic_text_len:
+            raise ValueError("Context spacing needs a scoped text pool")
+        literal(0, CONTEXT_GAP_CODE)
+        emit(0x3020)  # exact reserved two-byte spacing token
+        branch("bf", "ordinary_glyph")
+        literal(0, BASE + layout.context_text + 2)
+        emit(0x3002 | layout.source_register << 8)
+        branch("bf", "stock_gap_token")
+        literal(0, BASE + layout.context_text + dynamic_text_len)
+        emit(0x3002 | layout.source_register << 8)
+        branch("bt", "stock_gap_token")
+        # Context fields have already been cleared in the native normal or
+        # inverse mode. Advance by two pixels without painting a glyph.
+        emit(0x6043)
+        emit(0x000B)
+        emit(0x7000 | CONTEXT_GAP_WIDTH)
+        label("stock_gap_token")
+        literal(0, layout.draw)
+        emit(0x402B)
+        emit(0x0009)
+        label("ordinary_glyph")
     if mini_text_start:
         # Mini text is pointer-scoped to the verified auxiliary G1L trailer.
         # The auxiliary bank stores only help-exclusive glyphs; a miss

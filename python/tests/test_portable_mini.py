@@ -309,6 +309,7 @@ class PortableMiniTest(unittest.TestCase):
             [(r.pattern, r.translation) for r in math_rules if r.caller == row_caller],
             list(ROW_OP_LABELS),
         )
+        self.assertTrue(all(r.mixed_spacing for r in math_rules if r.caller == row_caller))
         damaged = bytearray(rom)
         damaged[row_source - BASE + 1] ^= 1
         with self.assertRaises(ValueError):

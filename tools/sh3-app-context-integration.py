@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from casiowin_zh.build import ROM_SIZE
-from casiowin_zh.catalog import LOCALE, load_glyphs, text_width
+from casiowin_zh.catalog import (CONTEXT_GAP_CODE, CONTEXT_GAP_WIDTH, LOCALE, load_glyphs, mixed_script_boundary, text_width)
 from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.portable_renderer import locate
@@ -41,6 +41,7 @@ def pixel(frame: bytes, x: int, y: int) -> bool:
 def verify(
     path: Path, harness: Path, math_only: bool = False, transfer_only: bool = False,
     navigation_only: bool = False, clear_only: bool = False, matrix_rows_only: bool = False,
+    mixed_spacing_only: bool = False,
 ) -> dict[str, object]:
     raw = path.read_bytes()
     rom = raw.ljust(ROM_SIZE, b"\xff")
@@ -94,6 +95,20 @@ def verify(
         selected_guards = [g for g in math_guards if g.caller in callers]
         if len(rules) != 6 or len(callers) != 2:
             raise ValueError("Missing SH3 matrix rows")
+    if mixed_spacing_only:
+        rules = [r for r in rules if r.mixed_spacing]
+        callers = {r.caller for r in rules}
+        selected_guards = [g for g in selected_guards if g.caller in callers]
+        if not rules:
+            raise ValueError("Missing mixed-script math rules")
+    # The row-operation descriptions have exact ROM pointer guards rather
+    # than the ordinary stack-buffer ABI. Exercise the real source; a copy
+    # with identical bytes must never trigger the replacement.
+    exact_sources = {}
+    for g in selected_guards:
+        if g.source == 0:
+            end = rom.index(0, g.value - BASE)
+            exact_sources.setdefault(g.caller, {})[rom[g.value - BASE:end + 1]] = g.value
     matrix_parents = {g.caller: g.value for g in selected_guards if g.source == MATRIX_ROW_PARENT}
     columns = {r.caller: r.x for r in rules}
     guards = {g.caller: 0 if g.source == STAT_STACK_BASE else g.source for g in selected_guards}
@@ -150,7 +165,8 @@ def verify(
             cases.extend((r, r.pattern[:-1].replace(b"\x03", b"A") + suffix) for suffix in suffixes)
     invalid_dates = [(r, s[:4] + b"X" + s[5:]) for r, s in date_cases[::2]]
     unknown = b"Unrelated label\0"
-    texts = sorted({s for _, s in cases + invalid_dates} | {unknown})
+    raw_gap = b"A" + CONTEXT_GAP_CODE.to_bytes(2, "big") + b"B\0"
+    texts = sorted({s for _, s in cases + invalid_dates} | {unknown, raw_gap})
     pointers = {s: BASE + 0x350000 + i * 64 for i, s in enumerate(texts)}
     with TemporaryDirectory(prefix="csw-sh3-apps-") as folder:
         work = Path(folder)
@@ -183,6 +199,13 @@ def verify(
             parent = matrix_parents.get(caller)
             if parent is not None:
                 buffer = 0x80
+            address = pointers[s]
+            args = [hex(buffer), *([hex(parent)] if parent is not None else [])]
+            if caller in exact_sources:
+                if kind != "context-stat-direct-wrong-buffer":
+                    address = exact_sources[caller].get(s, address)
+                kind = "context-grid"
+                args = []
             cmd = [
                 str(harness),
                 kind,
@@ -196,14 +219,13 @@ def verify(
                         active,
                         abi.cursor,
                         abi.vram,
-                        pointers[s],
+                        address,
                         int(bool(bound)) + (10 if reverse else 0),
                         bound | (columns[caller] << 8),
                     ),
                 ),
                 str(work / "frame.bin"),
-                hex(buffer),
-                *([hex(parent)] if parent is not None else []),
+                *args,
             ]
             p = subprocess.run(cmd, capture_output=True, timeout=20)
             if p.returncode:
@@ -218,7 +240,7 @@ def verify(
             positive.extend(
                 (rule, s, True)
                 for rule, s in cases
-                if rule.pattern.startswith(
+                if rule.mixed_spacing or rule.pattern.startswith(
                     (
                         b"Mat ",
                         b" Start:",
@@ -292,7 +314,14 @@ def verify(
                 )
             for lo, hi, text in fields:
                 x = lo * 6
-                for char in text:
+                for i, char in enumerate(text):
+                    if rule.mixed_spacing and i and mixed_script_boundary(text[i - 1], char):
+                        for y in range(16, 24):
+                            for dx in range(CONTEXT_GAP_WIDTH):
+                                if pixel(zh, x + dx, y) != reverse:
+                                    raise ValueError((path.name, rule, "Mixed-script spacing"))
+                                glyph_pixels += 1
+                        x += CONTEXT_GAP_WIDTH
                     if ord(char) >= 128:
                         for y, raster in enumerate(glyphs[char].rows[:7]):
                             for dx in range(8):
@@ -330,6 +359,10 @@ def verify(
             if run("en", caller, bound, unknown) != run("zh", caller, bound, unknown):
                 raise ValueError("Unknown string translated")
             negative += 1
+            if mixed_spacing_only:
+                if run("en", caller, bound, raw_gap) != run("zh", caller, bound, raw_gap):
+                    raise ValueError("Reserved spacing token escaped its context pool")
+                negative += 1
     if raw != path.read_bytes():
         raise ValueError("Original input modified")
     return {
@@ -356,6 +389,7 @@ if __name__ == "__main__":
     parser.add_argument("--sheet-navigation-only", action="store_true")
     parser.add_argument("--sheet-clear-only", action="store_true")
     parser.add_argument("--matrix-rows-only", action="store_true")
+    parser.add_argument("--mixed-spacing-only", action="store_true")
     parser.add_argument("rom", type=Path, nargs="+")
     args = parser.parse_args()
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -363,11 +397,12 @@ if __name__ == "__main__":
             lambda p: verify(
                 p,
                 args.harness.resolve(),
-                args.math_only or args.sheet_transfer_only or args.sheet_navigation_only or args.sheet_clear_only or args.matrix_rows_only,
+                args.math_only or args.sheet_transfer_only or args.sheet_navigation_only or args.sheet_clear_only or args.matrix_rows_only or args.mixed_spacing_only,
                 args.sheet_transfer_only,
                 args.sheet_navigation_only,
                 args.sheet_clear_only,
                 args.matrix_rows_only,
+                args.mixed_spacing_only,
             ),
             args.rom,
         ):

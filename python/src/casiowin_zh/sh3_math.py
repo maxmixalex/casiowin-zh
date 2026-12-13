@@ -10,7 +10,14 @@ from dataclasses import replace
 from pathlib import Path
 
 from casiowin_zh.build import OS_END, OS_START
-from casiowin_zh.catalog import LOCALE, ContextRule, load_context, load_menus
+from casiowin_zh.catalog import (
+    LOCALE,
+    ContextRule,
+    context_text_width,
+    load_context,
+    load_menus,
+    text_width,
+)
 from casiowin_zh.portable_renderer import NativeABI, locate, read_literal
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
@@ -812,5 +819,17 @@ def bind_math_context(
         rules.append(ContextRule(caller, 0, 21, 1, 21, pattern, text, 0, 0, ""))
         shared_source_guards.append(ContextGuard(caller, 0, value=ptr))
 
+    # Every audited math field with adjacent Han/ASCII alphanumerics gets
+    # the same two-pixel spacing policy. Do not widen punctuation, tokens,
+    # or deliberately aligned numeric/date fields.
+    rules = [
+        replace(rule, mixed_spacing=True)
+        if any(
+            context_text_width(text, True) != text_width(text)
+            for text in (rule.translation, rule.secondary_translation)
+        )
+        else rule
+        for rule in rules
+    ]
     validate_rows(rules, locale)
     return rules, [*guards.values(), *shared_source_guards]

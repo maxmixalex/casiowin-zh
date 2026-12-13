@@ -17,6 +17,8 @@ from casiowin_zh.build import (
     require_rom,
 )
 from casiowin_zh.catalog import (
+    CONTEXT_GAP_CODE,
+    CONTEXT_GAP_WIDTH,
     CONTEXT_GROUP,
     CONTEXT_GROUP_LIMIT,
     CONTEXT_POOL_LIMIT,
@@ -31,10 +33,13 @@ from casiowin_zh.catalog import (
     PIXEL_RECORD,
     PROGRAM_COMMAND_MENU_IDS,
     TARGET,
+    ContextRule,
     compile_context,
     compile_context_pool,
     compile_glyphs,
     compile_pixel_labels,
+    context_text_width,
+    encode_context_field,
     encode_text,
     load_context,
     load_glyphs,
@@ -433,6 +438,35 @@ class BuildTest(unittest.TestCase):
             self.decode_context_pattern(b"\0\x06\x00\x01", 1)
         with self.assertRaisesRegex(ValueError, "Invalid context suffix"):
             self.decode_context_pattern(b"\0\x06\x00\x00\x06\x00\x01", 4)
+
+    def test_context_mixed_script_spacing(self) -> None:
+        glyphs = load_glyphs(supplement=LOCALE / "glyphs-sh3.json")
+        token = CONTEXT_GAP_CODE.to_bytes(2, "big")
+        rule = ContextRule(
+            0x80012340, 0, 21, 0, 21, b"Row m\0", "交换m行与n行", 0, 0, "", mixed_spacing=True
+        )
+        native = encode_text(rule.translation, glyphs, context=True)
+        spaced = encode_context_field(rule, glyphs)
+        self.assertEqual(spaced.count(token), 4)
+        self.assertEqual(spaced.replace(token, b""), native)
+        self.assertEqual(
+            context_text_width(rule.translation, True),
+            text_width(rule.translation) + 4 * CONTEXT_GAP_WIDTH,
+        )
+        self.assertEqual(encode_context_field(replace(rule, mixed_spacing=False), glyphs), native)
+        records, pool, _ = compile_context([rule], glyphs)
+        _, start, *_ = CONTEXT_RECORD.unpack_from(records)
+        self.assertEqual(pool[start : start + len(spaced)], spaced)
+        with self.assertRaisesRegex(ValueError, "exceeds its native field"):
+            compile_context([replace(rule, end=9)], glyphs)
+        for text in ("矩阵", "Mat Ans", "按 EXE", "是:[F1]", "列表[1~26]"):
+            r = replace(rule, translation=text)
+            self.assertEqual(
+                encode_context_field(r, glyphs), encode_text(text, glyphs, context=True)
+            )
+        self.assertEqual(context_text_width("X最小", True), 24)
+        self.assertEqual(context_text_width("通道1", True), 24)
+        self.assertTrue(all(g.code != CONTEXT_GAP_CODE for g in glyphs.values()))
 
     def test_compact_context_round_trip(self) -> None:
         rules = load_context()

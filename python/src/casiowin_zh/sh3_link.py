@@ -165,7 +165,7 @@ def validate_rows(rows: list[ContextRule], locale: Path) -> None:
             (row.translation, row.end - row.start),
             (row.secondary_translation, row.secondary_end - row.secondary_start),
         ):
-            if context_text_width(text, row.mixed_spacing) > cells * 6 or any(
+            if context_text_width(text, True) > cells * 6 or any(
                 ord(ch) >= 128
                 and (ch not in glyphs or glyphs[ch].code is None or glyphs[ch].scope == "help")
                 for ch in text

@@ -14,7 +14,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START, ROM_SIZE
-from casiowin_zh.catalog import load_glyphs, text_value, text_width
+from casiowin_zh.catalog import load_glyphs, text_value, text_width, context_text_width
 from casiowin_zh.mini import MINI_DETACHED_MAGIC, MINI_MAGIC, native_help_lines
 from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_messages import compile_messages
@@ -162,7 +162,7 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
                     for index, char in enumerate(text):
                         if ord(char) < 128:
                             continue
-                        xx = text_width(text[:index])
+                        xx = context_text_width(text[:index + 1], True) - text_width(char)
                         for dy, raster in enumerate(glyphs[char].rows):
                             for dx in range(8):
                                 if pixel(chinese, xx + dx, y * 8 + dy) != bool(raster & (128 >> dx)):

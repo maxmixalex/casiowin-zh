@@ -5,6 +5,7 @@ import shutil
 import tempfile
 import unittest
 from dataclasses import replace
+from itertools import pairwise
 from pathlib import Path
 
 from casiowin_zh.bitmap import Bitmap, menu_icon
@@ -47,6 +48,7 @@ from casiowin_zh.catalog import (
     load_object,
     load_pixel_labels,
     load_raw_menus,
+    mixed_script_boundary,
     pack_context_pattern,
     text_width,
 )
@@ -442,31 +444,55 @@ class BuildTest(unittest.TestCase):
     def test_context_mixed_script_spacing(self) -> None:
         glyphs = load_glyphs(supplement=LOCALE / "glyphs-sh3.json")
         token = CONTEXT_GAP_CODE.to_bytes(2, "big")
-        rule = ContextRule(
-            0x80012340, 0, 21, 0, 21, b"Row m\0", "交换m行与n行", 0, 0, "", mixed_spacing=True
-        )
+        rule = ContextRule(0x80012340, 0, 21, 0, 21, b"Row m\0", "交换m行与n行", 0, 0, "")
         native = encode_text(rule.translation, glyphs, context=True)
-        spaced = encode_context_field(rule, glyphs)
+        spaced = encode_context_field(rule, glyphs, mixed_spacing=True)
         self.assertEqual(spaced.count(token), 4)
         self.assertEqual(spaced.replace(token, b""), native)
         self.assertEqual(
             context_text_width(rule.translation, True),
             text_width(rule.translation) + 4 * CONTEXT_GAP_WIDTH,
         )
-        self.assertEqual(encode_context_field(replace(rule, mixed_spacing=False), glyphs), native)
-        records, pool, _ = compile_context([rule], glyphs)
+        self.assertEqual(encode_context_field(rule, glyphs), native)
+        records, pool, _ = compile_context([rule], glyphs, mixed_spacing=True)
         _, start, *_ = CONTEXT_RECORD.unpack_from(records)
         self.assertEqual(pool[start : start + len(spaced)], spaced)
         with self.assertRaisesRegex(ValueError, "exceeds its native field"):
-            compile_context([replace(rule, end=9)], glyphs)
+            compile_context([replace(rule, end=9)], glyphs, mixed_spacing=True)
         for text in ("矩阵", "Mat Ans", "按 EXE", "是:[F1]", "列表[1~26]"):
             r = replace(rule, translation=text)
             self.assertEqual(
-                encode_context_field(r, glyphs), encode_text(text, glyphs, context=True)
+                encode_context_field(r, glyphs, mixed_spacing=True),
+                encode_text(text, glyphs, context=True),
             )
         self.assertEqual(context_text_width("X最小", True), 24)
         self.assertEqual(context_text_width("通道1", True), 24)
         self.assertTrue(all(g.code != CONTEXT_GAP_CODE for g in glyphs.values()))
+
+    def test_global_spacing_policy(self) -> None:
+        glyphs = load_glyphs(supplement=LOCALE / "glyphs-sh3.json")
+        token = CONTEXT_GAP_CODE.to_bytes(2, "big")
+        checked = 0
+        for path in sorted(LOCALE.glob("context*.tsv")):
+            for rule in load_context(path):
+                for field in (rule.translation, rule.secondary_translation):
+                    if not field:
+                        continue
+                    joins = sum(mixed_script_boundary(a, b) for a, b in pairwise(field))
+                    plain = encode_text(field, glyphs, context=True)
+                    spaced = encode_text(field, glyphs, context=True, mixed_spacing=True)
+                    self.assertEqual(spaced.replace(token, b""), plain)
+                    self.assertEqual(spaced.count(token), joins)
+                    self.assertEqual(context_text_width(field, True), text_width(field) + 2 * joins)
+                    checked += joins
+        self.assertGreater(checked, 100)
+        self.assertEqual(encode_text("X最小", glyphs, context=True, mixed_spacing=True)[1:3], token)
+        self.assertEqual(encode_text("通道1", glyphs, context=True, mixed_spacing=True)[4:6], token)
+        # Current bitmap-only menus contain no mixed-script joins.
+        for menu in (*load_menus(), *load_menus(LOCALE / "menus-portable.tsv"), *load_raw_menus()):
+            self.assertEqual(
+                context_text_width(menu.translation, True), text_width(menu.translation)
+            )
 
     def test_compact_context_round_trip(self) -> None:
         rules = load_context()

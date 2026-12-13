@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START, ROM_SIZE
-from casiowin_zh.catalog import LOCALE, ContextRule, load_glyphs, text_width
+from casiowin_zh.catalog import CONTEXT_GAP_WIDTH, mixed_script_boundary, LOCALE, ContextRule, load_glyphs, text_width
 from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_context import build_context_experiment
 from casiowin_zh.portable_raw_menu import build_raw_menu_experiment
@@ -89,7 +89,9 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
                 fields.append((rule.secondary_start, rule.secondary_end, rule.secondary_translation))
             for start, end, text in fields:
                 x = start * 6
-                for char in text:
+                for index, char in enumerate(text):
+                    if index and mixed_script_boundary((text)[index - 1], char):
+                        x += CONTEXT_GAP_WIDTH
                     if ord(char) >= 128:
                         for y in range(7):
                             for dx in range(8):

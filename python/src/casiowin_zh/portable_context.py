@@ -381,7 +381,7 @@ def build_context_experiment(
     glyphs = load_glyphs(
         locale / "glyphs.json", supplement=locale / "glyphs-sh3.json" if fixed else None
     )
-    records, pool, directory = compile_context(selected, glyphs)
+    records, pool, directory = compile_context(selected, glyphs, mixed_spacing=True)
     directory = remap_directory(directory, callers)
     # Preserve the exact 2.05 date/duration rendering logic. Text is still
     # pointer-scoped and no number or original buffer is modified.
@@ -395,7 +395,7 @@ def build_context_experiment(
         labels.append(offset)
     pixel_text_at = len(pool)
     if pixel_rules:
-        _, pixel_pool = compile_pixel_labels(pixel_rules, glyphs, 0)
+        _, pixel_pool = compile_pixel_labels(pixel_rules, glyphs, 0, mixed_spacing=True)
         pool += pixel_pool
     if len(pool) > CONTEXT_POOL_LIMIT:
         raise ValueError("Portable context text exceeds audited pool bounds")
@@ -428,9 +428,7 @@ def build_context_experiment(
         length, (addresses[4], addresses[5], addresses[6], addresses[7]), layout=layout
     )
     date = date_code((addresses[0], addresses[1], addresses[2], addresses[3]), layout=layout)
-    painter = pixel_painter(
-        length, len(pool), layout=layout, context_gap=result.abi.architecture == "sh3"
-    )
+    painter = pixel_painter(length, len(pool), layout=layout, mixed_spacing=True)
     if len(code) > 0x400 or len(date) > 0x200 or len(painter) > 0x400:
         raise ValueError("Portable renderer exceeds reserved code slots")
     patches = {
@@ -451,7 +449,7 @@ def build_context_experiment(
         patches[base + sources_at] = fixed_table
     if pixel_rules:
         pixel_table, linked_pool = compile_pixel_labels(
-            pixel_rules, glyphs, BASE + layout.context_text + pixel_text_at
+            pixel_rules, glyphs, BASE + layout.context_text + pixel_text_at, mixed_spacing=True
         )
         if linked_pool != pool[pixel_text_at:]:
             raise ValueError("Pixel label text changed during relocation")

@@ -10,7 +10,7 @@ from casiowin_zh.portable_raw_menu import add_raw_menu, resolve_sources, load_so
 from casiowin_zh.bitmap import menu_icon
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.native import HEADER_SIZE
-from casiowin_zh.catalog import load_glyphs, load_object, LOCALE, TARGET, load_int_list, text_width, load_raw_menus
+from casiowin_zh.catalog import CONTEXT_GAP_WIDTH, mixed_script_boundary, load_glyphs, load_object, LOCALE, TARGET, load_int_list, text_width, load_raw_menus
 from casiowin_zh.renderer import BASE
 parser = argparse.ArgumentParser(description='SH3 native CPU rendering fixture; not whole-machine emulation')
 parser.add_argument('--harness', type=Path, required=True)
@@ -18,7 +18,7 @@ parser.add_argument('images', type=Path, nargs='+')
 args = parser.parse_args()
 h = str(args.harness.resolve())
 glyphs = load_glyphs()
-texts = load_object(LOCALE / 'messages.json')
+texts = {**load_object(LOCALE / 'messages.json'), **load_object(LOCALE / 'messages-portable.json')}
 ids = load_int_list(load_object(TARGET)['active_ids'])
 
 def pixel(b, x, y):
@@ -59,7 +59,9 @@ def verify_sample(p, work):
         if stock[:16 * 16] != localized[:16 * 16] or stock[24 * 16:] != localized[24 * 16:]:
             raise ValueError((p.name, i, mode, 'outside row mismatch'))
         x = count = 0
-        for ch in texts[str(i)]:
+        for index, ch in enumerate(texts[str(i)]):
+            if index and mixed_script_boundary((texts[str(i)])[index - 1], ch):
+                x += CONTEXT_GAP_WIDTH
             if ch in glyphs:
                 for y in range(7):
                     for dx in range(8):

@@ -125,7 +125,7 @@ def pixel_painter(
     *,
     layout: NativeLayout = DEFAULT_LAYOUT,
     mini_tag: tuple[int, ...] = (),
-    context_gap: bool = False,
+    mixed_spacing: bool = False,
 ) -> bytes:
     a = Assembler(BASE + layout.code)
     emit = a.op
@@ -162,28 +162,6 @@ def pixel_painter(
     emit(0x8461)
     emit(0x600C)
     emit(0x220B)
-    if context_gap:
-        if not dynamic_text_len:
-            raise ValueError("Context spacing needs a scoped text pool")
-        literal(0, CONTEXT_GAP_CODE)
-        emit(0x3020)  # exact reserved two-byte spacing token
-        branch("bf", "ordinary_glyph")
-        literal(0, BASE + layout.context_text + 2)
-        emit(0x3002 | layout.source_register << 8)
-        branch("bf", "stock_gap_token")
-        literal(0, BASE + layout.context_text + dynamic_text_len)
-        emit(0x3002 | layout.source_register << 8)
-        branch("bt", "stock_gap_token")
-        # Context fields have already been cleared in the native normal or
-        # inverse mode. Advance by two pixels without painting a glyph.
-        emit(0x6043)
-        emit(0x000B)
-        emit(0x7000 | CONTEXT_GAP_WIDTH)
-        label("stock_gap_token")
-        literal(0, layout.draw)
-        emit(0x402B)
-        emit(0x0009)
-        label("ordinary_glyph")
     if mini_text_start:
         # Mini text is pointer-scoped to the verified auxiliary G1L trailer.
         # The auxiliary bank stores only help-exclusive glyphs; a miss
@@ -209,6 +187,10 @@ def pixel_painter(
             literal(1, tag)
             emit(0x3010)
             branch("bf", "fallback")
+        if mixed_spacing:
+            literal(0, CONTEXT_GAP_CODE)
+            emit(0x3020)
+            branch("bt", "gap")
         literal(1, mini_glyph_start)
         emit(0x313C)
         literal(0, mini_text_start)
@@ -235,6 +217,15 @@ def pixel_painter(
         emit(0x3002 | layout.source_register << 8)
         branch("bt", "fallback")
     label("shared_lookup")
+    if mixed_spacing:
+        literal(0, CONTEXT_GAP_CODE)
+        emit(0x3020)
+        branch("bf", "ordinary_glyph")
+        label("gap")
+        emit(0xE100)  # sentinel: draw a blank narrow raster, not a stock glyph
+        branch("bra", "draw")
+        emit(0x0009)
+        label("ordinary_glyph")
     literal(1, BASE + layout.glyph)
     label("lookup")
     emit(0x6311)
@@ -285,13 +276,29 @@ def pixel_painter(
     emit(0x6843)
     emit(0x6953)
     emit(0x6A13)
+    if mixed_spacing:
+        emit(0xEC00 | CONTEXT_GAP_WIDTH)
+        emit(0x2AA8)
+        branch("bt", "width_ready")
+        emit(0xEC08)
     emit(0x7A02)
+    if mixed_spacing:
+        label("width_ready")
     emit(0x6B73)
     emit(0xE608)
     emit(0xE580)
     emit(0x655C)
     label("row")
+    if mixed_spacing:
+        emit(0x2AA8)
+        branch("bt", "blank_row")
     emit(0x6EA4)
+    if mixed_spacing:
+        branch("bra", "row_ready")
+        emit(0x0009)
+        label("blank_row")
+        emit(0xEE00)
+        label("row_ready")
     emit(0x60E3)
     emit(0xC9FE)  # discard scope metadata; preserve every visible pixel
     emit(0x6E03)
@@ -313,7 +320,7 @@ def pixel_painter(
     literal(3, layout.vram)
     emit(0x332C)
     emit(0x6D83)
-    emit(0xE708)
+    emit(0x67C3 if mixed_spacing else 0xE708)
     label("pixel")
     emit(0x4D11)
     branch("bf", "nextpixel")
@@ -351,7 +358,7 @@ def pixel_painter(
     emit(0x4610)
     branch("bf", "row")
     emit(0x6083)
-    emit(0x7008)  # return x + eight-pixel CJK advance
+    emit(0x30CC if mixed_spacing else 0x7008)  # return x + raster advance
     for n in reversed(range(8, 15)):
         emit(0x60F6 | n << 8)
     emit(0xB)

@@ -292,3 +292,39 @@ and 12 pending. This is not full application coverage or hardware admission.
 The new 02.01 RC3073 (`e0c853f074a6`) passes isolated mixed-spacing native
 render tests, but its original updater image reaches OSUpdate during the
 whole-machine replay; native file transfer and normal boot remain pending.
+
+## Shared mixed-script typography (SH3 and SH4A)
+
+All portable display-text compilers use the same Han/ASCII-letter-or-digit
+boundary policy, in both directions. The encoder inserts a reserved two-byte
+spacing token at each boundary and counts its two-pixel advance against the
+native field width. It does not add spacing within a script, around
+punctuation, or where a space already exists. Normal G1L messages, scoped
+context and pixel labels, grid-Mini labels and Mini help/preview text use
+this policy; the existing G1N and raw-menu bitmap catalogs have no such joins.
+Special numeric/date layouts retain their existing positioning. The painter
+clears both columns in the correct normal/inverse background, then advances
+by two pixels. The token is accepted only in an active localized resource,
+immutable context pool or verified Mini trailer. Stock entries are checked
+for collisions, and user strings and inactive English remain native.
+The historical fixed Roadstar package retains its original encoding so its
+known installation and recovery hashes remain valid.
+
+Local final-tree validation: 30 distinct available OS windows (12 SH3,
+18 SH4A) composed with exact inverse and preserved non-OS bytes. Native
+SH CPU Print probes on six images (original 02.00, GII 02.08, Slim 02.00,
+legacy SH4A 02.02, modern renderer build 2015.0207.1639, and Graph 75E
+02.09 archive) exercise messages, context and Mini text in normal/inverse
+modes, striped-background clearing, inactive English, and unscoped raw
+spacing tokens. The harness is `tools/mixed-spacing-integration.py`; these
+are native CPU rendering probes, not whole-machine application replays.
+Slim's generated G1L is 65,250 bytes. The remaining archived OS windows
+and complete application replays are not claimed requalified by this test.
+No physical writer or admission changes.
+
+The original fx-9860G 02.00 (2009.0323.0933) and AU 02.00 (2009.0323.0941)
+are different OS builds: their respective OS-window SHA-256 values are
+`45d83718d835814177a109933987233527b45e951a549b7dc4c8a1a6e02522af` and
+`406c4761ce8a7aab1a398523928cdb3e7827a62133b6fa6f98dea736dfd45377`.
+1,775,120 of 2,359,296 bytes differ at equal offsets; this does not imply the
+same proportion of functional differences. Keep separate binary targets.

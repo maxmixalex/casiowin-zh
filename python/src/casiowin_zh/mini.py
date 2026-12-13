@@ -8,11 +8,11 @@ from pathlib import Path
 from casiowin_zh.assembler import Assembler
 from casiowin_zh.catalog import (
     Glyph,
+    context_text_width,
     encode_text,
     load_object,
     object_dict,
     text_value,
-    text_width,
 )
 from casiowin_zh.native import sha256
 from casiowin_zh.renderer import BASE, DEFAULT_LAYOUT, NativeLayout, guard
@@ -1242,6 +1242,7 @@ def compile_mini(
     layout: MiniLayout = DEFAULT_MINI_LAYOUT,
     native_layout: NativeLayout = DEFAULT_LAYOUT,
     index_address: int = 0,
+    mixed_spacing: bool = False,
 ) -> tuple[bytes, bytes, int, int, int, int, int, bytes]:
     """Compile pointer-bound labels and help line offsets from verified stock text."""
     if index_address and (not layout.sh3 or index_address % 4):
@@ -1253,9 +1254,14 @@ def compile_mini(
     pool = bytearray(b"\0")
     used_glyphs: set[str] = set()
 
+    def width(text: str) -> int:
+        return context_text_width(text, mixed_spacing)
+
     def intern(text: str) -> int:
         used_glyphs.update(char for char in text if ord(char) >= 128)
-        encoded = encode_text(text, glyphs, context=True, help_text=True)
+        encoded = encode_text(
+            text, glyphs, context=True, help_text=True, mixed_spacing=mixed_spacing
+        )
         offset = pool.find(encoded, 1)
         if offset < 0:
             offset = len(pool)
@@ -1292,7 +1298,7 @@ def compile_mini(
             or not 0 <= y < 64
             or not 0 <= dx < 128
             or not 0 <= dy <= 56
-            or dx + text_width(translation) > 128
+            or dx + width(translation) > 128
             or not translation
         ):
             raise ValueError("Invalid mini label")
@@ -1312,7 +1318,7 @@ def compile_mini(
                     and struct.unpack_from(">H", rom, target_offset + 28)[0] != sensor_id
                 )
                 or (x, y, dx, dy) != (55, 26, 55, 25)
-                or text_width(translation) > 60
+                or width(translation) > 60
             ):
                 raise ValueError("Invalid built-in preview sensor")
             source_key = sensor_id
@@ -1342,7 +1348,7 @@ def compile_mini(
                 or sensor.selector in seen_sensors
                 or not 55 <= sensor.return_column <= 128
                 or not sensor.translation
-                or text_width(sensor.translation) > 60
+                or width(sensor.translation) > 60
             ):
                 raise ValueError("Invalid SH3 preview sensor row")
             seen_sensors.add(sensor.selector)
@@ -1380,7 +1386,7 @@ def compile_mini(
                 continue
             translation = text_value(value) if logical != last else ""
             last = logical
-            if text_width(translation) > 128:
+            if width(translation) > 128:
                 raise ValueError("Help line exceeds LCD width")
             if native or translation:
                 line_table.extend(
@@ -1401,9 +1407,11 @@ def compile_mini(
             (
                 suffix,
                 intern(text),
-                encode_text(text, glyphs, context=True, help_text=True),
+                encode_text(
+                    text, glyphs, context=True, help_text=True, mixed_spacing=mixed_spacing
+                ),
                 stock_width,
-                text_width(text),
+                width(text),
             )
             for suffix, text, stock_width in SH3_INTERVAL_UNITS
         )

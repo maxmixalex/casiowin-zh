@@ -6,14 +6,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from casiowin_zh.catalog import (
+    CONTEXT_GAP_CODE,
     LOCALE,
     TARGET,
+    context_text_width,
     encode_text,
     load_glyphs,
     load_int_list,
     load_object,
     text_value,
-    text_width,
 )
 from casiowin_zh.native import (
     NATIVE_HEADER,
@@ -99,6 +100,10 @@ def compile_messages(data: bytes, locale: Path = LOCALE) -> MessageResource:
     layouts = load_object(layout_file) if layout_file.exists() else {}
     if set(layouts) - {str(i) for i in ids}:
         raise ValueError("Unknown portable message layout")
+    # The gap token must never reinterpret an untouched stock resource entry.
+    token = CONTEXT_GAP_CODE.to_bytes(2, "big")
+    if any(entry is not None and token in entry for entry in entries):
+        raise ValueError("Reserved localized spacing token collides with native resource")
     entries[0] = b"Chinese-Z10\0"
     widths: dict[int, int] = {}
     for index in ids:
@@ -107,9 +112,9 @@ def compile_messages(data: bytes, locale: Path = LOCALE) -> MessageResource:
             raise ValueError(f"Unsupported message {index}")
         text = portable_message_text(index, old, translations, layouts)
         cells = {645: 20, 810: 21}.get(index, min(len(old) - 1, 21))
-        if text_width(text) > cells * 6:
+        if context_text_width(text, True) > cells * 6:
             raise ValueError(f"Message {index} exceeds native field")
-        entries[index] = encode_text(text, glyphs)
+        entries[index] = encode_text(text, glyphs, mixed_spacing=True)
         widths[index] = cells
     compact = token_message_table("message", table.identity, count)
     native = pack_native(

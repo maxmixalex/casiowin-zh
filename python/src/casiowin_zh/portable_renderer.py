@@ -273,7 +273,7 @@ def build_experiment(rom: bytes, locale: Path = LOCALE) -> RenderExperiment:
     patches = {
         abi.grid: grid_jump(abi, layout.wrapper),
         abi.draw_literal: struct.pack(">I", BASE + layout.code),
-        layout.code: pixel_painter(msg.table_length, layout=layout),
+        layout.code: pixel_painter(msg.table_length, layout=layout, mixed_spacing=True),
         layout.glyph: primary,
         layout.extension: extension,
         layout.wrapper: grid_wrapper(msg.table_length, msg.translated_count, layout=layout),

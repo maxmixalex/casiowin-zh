@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START, ROM_SIZE
-from casiowin_zh.catalog import LOCALE, ContextRule, load_glyphs, text_width
+from casiowin_zh.catalog import CONTEXT_GAP_WIDTH, mixed_script_boundary, LOCALE, ContextRule, load_glyphs, text_width
 from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.porting import discover_tables, english_table
@@ -174,7 +174,9 @@ def verify_sample(path: Path, harness: Path, inference_only: bool = False, resul
             for start, end, translation in fields:
                 x = start * 6
                 draw_y = 0 if sites[rule.caller].family in ("inference_title", "result_title", "result_first") else 16
-                for char in translation:
+                for index, char in enumerate(translation):
+                    if index and mixed_script_boundary((translation)[index - 1], char):
+                        x += CONTEXT_GAP_WIDTH
                     if ord(char) >= 128:
                         for y, raster in enumerate(glyphs[char].rows[:7]):
                             for dx in range(8):

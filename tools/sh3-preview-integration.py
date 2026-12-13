@@ -15,6 +15,7 @@ from tempfile import TemporaryDirectory
 
 from casiowin_zh.build import OS_END, OS_START, ROM_SIZE
 from casiowin_zh.catalog import (
+    CONTEXT_GAP_WIDTH, mixed_script_boundary,
     LOCALE,
     load_glyphs,
     load_object,
@@ -127,7 +128,9 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
             ):
                 raise ValueError((path.name, text, "native return/frame mismatch"))
             col = dx
-            for char in text:
+            for index, char in enumerate(text):
+                if index and mixed_script_boundary((text)[index - 1], char):
+                    col += CONTEXT_GAP_WIDTH
                 if ord(char) >= 128:
                     for gy, raster in enumerate(glyphs[char].rows):
                         for gx in range(8):

@@ -731,6 +731,7 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
         layout=mini,
         native_layout=native,
         index_address=BASE + index_at if compact else 0,
+        mixed_spacing=True,
     )
     if len(index) > reserve - mini.code_limit:
         raise ValueError("Detached Mini index exceeds reservation")
@@ -757,7 +758,7 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
         mini_glyph,
         layout=native,
         mini_tag=tag,
-        context_gap=mini.sh3,
+        mixed_spacing=True,
     )
     if len(painter) > 0x400:
         raise ValueError("Extended pixel painter exceeds reservation")

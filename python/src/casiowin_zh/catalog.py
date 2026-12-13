@@ -14,7 +14,7 @@ DATA = Path(__file__).resolve().parent / "data"
 LOCALE = DATA / "locale" / "zh-CN"
 TARGET = DATA / "targets" / "roadstar-02050201.json"
 
-# Reserved, non-glyph native token; accepted only in reviewed context text.
+# Reserved, non-glyph native token in generated localized display text.
 CONTEXT_GAP_CODE = 0xE5BA
 CONTEXT_GAP_WIDTH = 2
 
@@ -60,8 +60,14 @@ class ContextRule:
     date_origin: int = 0
     # Verified relocated E-CON caller for numeric-unit and duration layouts.
     econ_origin: int = 0
-    # Opt in only when the native field is reviewed for mixed-script layout.
-    mixed_spacing: bool = False
+
+    @property
+    def mixed_spacing(self) -> bool:
+        """Derived inventory predicate, never a per-field rendering switch."""
+        return any(
+            context_text_width(t, True) != text_width(t)
+            for t in (self.translation, self.secondary_translation)
+        )
 
     @property
     def date_layout(self) -> bool:
@@ -361,7 +367,7 @@ PIXEL_RECORD = struct.Struct(">IBBBxII")
 
 
 def compile_pixel_labels(
-    rules: list[PixelLabel], glyphs: dict[str, Glyph], base: int
+    rules: list[PixelLabel], glyphs: dict[str, Glyph], base: int, *, mixed_spacing: bool = False
 ) -> tuple[bytes, bytes]:
     """Append exact source and translation strings to the immutable text pool."""
     table = bytearray()
@@ -375,14 +381,20 @@ def compile_pixel_labels(
         return cache[value]
 
     for rule in rules:
+        width = context_text_width(rule.translation, mixed_spacing)
+        if width > 6 * (len(rule.source) - 1):
+            raise ValueError(f"Pixel translation exceeds its native field: {rule.translation!r}")
+        draw_x = rule.x + 6 * (len(rule.source) - 1) - width if rule.align == "right" else rule.x
         table.extend(
             PIXEL_RECORD.pack(
                 rule.caller,
                 rule.x,
                 rule.y,
-                rule.draw_x,
+                draw_x,
                 intern(rule.source),
-                intern(encode_text(rule.translation, glyphs, context=True)),
+                intern(
+                    encode_text(rule.translation, glyphs, context=True, mixed_spacing=mixed_spacing)
+                ),
             )
         )
     table.extend(bytes(PIXEL_RECORD.size))
@@ -390,10 +402,17 @@ def compile_pixel_labels(
 
 
 def encode_text(
-    text: str, glyphs: dict[str, Glyph], *, context: bool = False, help_text: bool = False
+    text: str,
+    glyphs: dict[str, Glyph],
+    *,
+    context: bool = False,
+    help_text: bool = False,
+    mixed_spacing: bool = False,
 ) -> bytes:
     encoded = bytearray()
-    for char in text:
+    for i, char in enumerate(text):
+        if mixed_spacing and i and mixed_script_boundary(text[i - 1], char):
+            encoded.extend(CONTEXT_GAP_CODE.to_bytes(2, "big"))
         if 32 <= ord(char) <= 126:
             encoded.extend(char.encode("ascii"))
             continue
@@ -434,23 +453,17 @@ def context_text_width(text: str, mixed_spacing: bool = False) -> int:
 
 
 def encode_context_field(
-    rule: ContextRule, glyphs: dict[str, Glyph], *, secondary: bool = False
+    rule: ContextRule,
+    glyphs: dict[str, Glyph],
+    *,
+    secondary: bool = False,
+    mixed_spacing: bool = False,
 ) -> bytes:
     text = rule.secondary_translation if secondary else rule.translation
-    if not rule.mixed_spacing:
-        return encode_text(text, glyphs, context=True)
-    if rule.date_layout or rule.duration_layout or rule.numeric_unit_gap:
-        raise ValueError("Mixed spacing cannot be combined with a special numeric/date layout")
     cells = rule.secondary_end - rule.secondary_start if secondary else rule.end - rule.start
-    if context_text_width(text, True) > cells * 6:
-        raise ValueError("Mixed-script translation exceeds its native field")
-    token = CONTEXT_GAP_CODE.to_bytes(2, "big")
-    output = bytearray()
-    for i, ch in enumerate(text):
-        if i and mixed_script_boundary(text[i - 1], ch):
-            output.extend(token)
-        output.extend(encode_text(ch, glyphs, context=True)[:-1])
-    return bytes(output) + b"\0"
+    if context_text_width(text, mixed_spacing) > cells * 6:
+        raise ValueError(f"Mixed-script translation exceeds its native field: {text!r}")
+    return encode_text(text, glyphs, context=True, mixed_spacing=mixed_spacing)
 
 
 CONTEXT_RECORD = struct.Struct(">HHBBBBHBB")
@@ -550,7 +563,7 @@ def compile_context_pool(
 
 
 def compile_context(
-    rules: list[ContextRule], glyphs: dict[str, Glyph]
+    rules: list[ContextRule], glyphs: dict[str, Glyph], *, mixed_spacing: bool = False
 ) -> tuple[bytes, bytes, bytes]:
     """Ordered 12-byte records with caller-scoped scans and packed patterns.
 
@@ -558,9 +571,11 @@ def compile_context(
     immutable record storage. Offset zero means no secondary field.
     """
     patterns = {pack_context_pattern(rule.pattern) for rule in rules}
-    translations = {encode_context_field(rule, glyphs) for rule in rules}
+    translations = {
+        encode_context_field(rule, glyphs, mixed_spacing=mixed_spacing) for rule in rules
+    }
     translations.update(
-        encode_context_field(rule, glyphs, secondary=True)
+        encode_context_field(rule, glyphs, secondary=True, mixed_spacing=mixed_spacing)
         for rule in rules
         if rule.secondary_translation
     )
@@ -575,10 +590,12 @@ def compile_context(
     for caller, group in groups.items():
         buffer = bytearray()
         for rule in group:
-            dst = encode_context_field(rule, glyphs)
+            dst = encode_context_field(rule, glyphs, mixed_spacing=mixed_spacing)
             second = 0
             if rule.secondary_translation:
-                second = text_offsets[encode_context_field(rule, glyphs, secondary=True)]
+                second = text_offsets[
+                    encode_context_field(rule, glyphs, secondary=True, mixed_spacing=mixed_spacing)
+                ]
             buffer.extend(
                 CONTEXT_RECORD.pack(
                     pattern_offsets[pack_context_pattern(rule.pattern)],

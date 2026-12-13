@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START, ROM_SIZE
-from casiowin_zh.catalog import LOCALE, load_glyphs, read_tsv, text_width
+from casiowin_zh.catalog import CONTEXT_GAP_WIDTH, mixed_script_boundary, context_text_width, LOCALE, load_glyphs, read_tsv, text_width
 from casiowin_zh.grid_mini import GRAPH_CALLER, STAT_CALLER
 from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_grid_mini import build_grid_mini_experiment, discover_sh3_grid_mini
@@ -81,9 +81,11 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
             if stock != english or stock[1024:] != chinese[1024:] or stock == chinese:
                 raise ValueError((path.name, source, "frame or native return mismatch"))
             left, right = (4 * (x - 1), 128) if caller == GRAPH_CALLER else (0, 12)
-            draw_x = right - text_width(text)
+            draw_x = right - context_text_width(text, True)
             draw_y = y * 8 - 6 - (1 if caller == STAT_CALLER else 0)
-            for char in text:
+            for index, char in enumerate(text):
+                if index and mixed_script_boundary((text)[index - 1], char):
+                    draw_x += CONTEXT_GAP_WIDTH
                 for dy in range(7):
                     for dx in range(8):
                         if pixel(chinese, draw_x + dx, draw_y + dy) != bool(glyphs[char].rows[dy] & (128 >> dx)):

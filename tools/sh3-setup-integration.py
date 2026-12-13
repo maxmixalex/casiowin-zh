@@ -13,7 +13,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START, ROM_SIZE
-from casiowin_zh.catalog import ContextRule, load_glyphs, text_width
+from casiowin_zh.catalog import CONTEXT_GAP_WIDTH, mixed_script_boundary, ContextRule, load_glyphs, text_width
 from casiowin_zh.native import HEADER_SIZE
 from casiowin_zh.portable_context import build_context_experiment
 from casiowin_zh.portable_raw_menu import build_raw_menu_experiment
@@ -124,7 +124,9 @@ def verify_sample(path: Path, harness: Path) -> dict[str, object]:
                     (path.name, rule, by_pointer.get(label), "frame or native return mismatch")
                 )
             x = rule.start * 6
-            for char in rule.translation:
+            for index, char in enumerate(rule.translation):
+                if index and mixed_script_boundary((rule.translation)[index - 1], char):
+                    x += CONTEXT_GAP_WIDTH
                 if ord(char) >= 128:
                     for y in range(7):
                         for dx in range(8):

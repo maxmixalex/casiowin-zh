@@ -62,6 +62,7 @@ class PortableResourcesTest(unittest.TestCase):
                     **load_object(LOCALE / "messages-portable.json"),
                 },
                 load_glyphs(LOCALE / "glyphs.json"),
+                mixed_spacing=True,
             ),
         )
         table = english_table(discover_tables(rom), "menu")

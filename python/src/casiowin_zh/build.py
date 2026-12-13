@@ -21,6 +21,7 @@ from casiowin_zh.catalog import (
     compile_context,
     compile_glyphs,
     compile_pixel_labels,
+    context_text_width,
     encode_text,
     load_context,
     load_glyphs,
@@ -32,7 +33,6 @@ from casiowin_zh.catalog import (
     load_raw_menus,
     object_dict,
     text_value,
-    text_width,
 )
 from casiowin_zh.grid_mini import (
     BOUND_LABELS,
@@ -164,7 +164,12 @@ def build_menu(rom: bytes, locale: Path, glyphs: dict[str, Glyph]) -> bytes:
 
 
 def build_language(
-    rom: bytes, active_ids: list[int], translations: dict[str, object], glyphs: dict[str, Glyph]
+    rom: bytes,
+    active_ids: list[int],
+    translations: dict[str, object],
+    glyphs: dict[str, Glyph],
+    *,
+    mixed_spacing: bool = False,
 ) -> tuple[bytes, bytes, int]:
     entries, _ = read_native(rom, OFFSETS["message"], "message", COUNTS["message"])
     entries[0] = b"Chinese-Z10\0"
@@ -179,9 +184,9 @@ def build_language(
             raise ValueError(f"Unsupported native message {index}")
         text = text_value(translations.get(str(index)))
         cells = {645: 20, 810: 21}.get(index, min(len(old) - 1, 21))
-        if text_width(text) > cells * 6:
+        if context_text_width(text, mixed_spacing) > cells * 6:
             raise ValueError(f"Message {index} is too wide for its native field")
-        entries[index] = encode_text(text, glyphs)
+        entries[index] = encode_text(text, glyphs, mixed_spacing=mixed_spacing)
         widths[index] = cells
     table = pack_native(entries, "message")
     matches = b"".join(

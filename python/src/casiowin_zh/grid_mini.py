@@ -10,7 +10,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from casiowin_zh.assembler import Assembler
-from casiowin_zh.catalog import CONTEXT_POOL_LIMIT, LOCALE, Glyph, encode_text, read_tsv, text_width
+from casiowin_zh.catalog import (
+    CONTEXT_POOL_LIMIT,
+    LOCALE,
+    Glyph,
+    context_text_width,
+    encode_text,
+    read_tsv,
+)
 from casiowin_zh.renderer import BASE, CONTEXT_TEXT, DEFAULT_LAYOUT, PRINT, NativeLayout, guard
 
 GRID_MINI = 0x14C408
@@ -79,7 +86,11 @@ DEFAULT_GRID_LAYOUT = GridMiniLayout()
 
 
 def compile_grid_mini(
-    glyphs: dict[str, Glyph], base: int, path: Path = LOCALE / "grid-mini-labels.tsv"
+    glyphs: dict[str, Glyph],
+    base: int,
+    path: Path = LOCALE / "grid-mini-labels.tsv",
+    *,
+    mixed_spacing: bool = False,
 ) -> tuple[bytes, bytes, int]:
     records, pool = bytearray(), bytearray()
     seen: set[tuple[int, int, int, int, bytes]] = set()
@@ -107,7 +118,7 @@ def compile_grid_mini(
         # SUB has three cells before the statistics-list column divider.
         left, right = (4 * (x - 1), 128) if caller == GRAPH_CALLER else (0, 12)
         text = row["translation"]
-        draw_x = right - text_width(text)
+        draw_x = right - context_text_width(text, mixed_spacing)
         if not text or draw_x < left:
             raise ValueError("Grid-mini label exceeds its audited field")
         records.extend(
@@ -118,7 +129,7 @@ def compile_grid_mini(
                 mode,
                 draw_x,
                 intern(source),
-                intern(encode_text(text, glyphs, context=True)),
+                intern(encode_text(text, glyphs, context=True, mixed_spacing=mixed_spacing)),
             )
         )
     if seen != GRID_SITES:

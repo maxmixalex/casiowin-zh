@@ -217,7 +217,10 @@ def build_grid_mini_experiment(
     text_start, _, old_pool = pools[0]
     glyphs = load_glyphs(locale / "glyphs.json")
     table, extra, _ = compile_grid_mini(
-        glyphs, BASE + text_start + len(old_pool), locale / "grid-mini-labels.tsv"
+        glyphs,
+        BASE + text_start + len(old_pool),
+        locale / "grid-mini-labels.tsv",
+        mixed_spacing=True,
     )
     pool = old_pool + extra
     rows = []
@@ -280,7 +283,7 @@ def build_grid_mini_experiment(
         ),
         sh3=sh3,
     )
-    painter = pixel_painter(length, len(pool), layout=native)
+    painter = pixel_painter(length, len(pool), layout=native, mixed_spacing=True)
     if len(painter) > 0x400:
         raise ValueError("Expanded pixel painter exceeds its slot")
     jump = Assembler(BASE + entry)

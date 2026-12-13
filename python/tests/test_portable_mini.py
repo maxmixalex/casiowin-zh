@@ -280,9 +280,9 @@ class PortableMiniTest(unittest.TestCase):
         self.assertIn(len({row.rule.caller for row in errors}), (7, 8))
         self.assertEqual(combined["error_context_rules"], len(errors))
         stat_rules, stat_guards = bind_stat_context(rom, result.render.abi)
-        self.assertEqual((len(stat_rules), len(stat_guards)), (332, 52))
+        self.assertEqual((len(stat_rules), len(stat_guards)), (336, 52))
         self.assertEqual(combined["stat_context_sites"], 52)
-        self.assertEqual(combined["stat_context_rules"], 332)
+        self.assertEqual(combined["stat_context_rules"], 336)
         self.assertEqual(combined["link_context_sites"], 3)
         self.assertEqual(combined["link_context_rules"], 37)
         self.assertEqual(combined["memory_context_sites"], 13)
@@ -296,7 +296,7 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["math_context_sites"], 57 if vector_rules else 54)
         self.assertEqual(combined["math_context_rules"], 78 + transfer_rules + vector_rules)
         self.assertEqual(
-            combined["bound_context_rules"], 907 + len(errors) + transfer_rules + vector_rules
+            combined["bound_context_rules"], 911 + len(errors) + transfer_rules + vector_rules
         )
         math_rules, math_guards = bind_math_context(rom, result.render.abi)
         self.assertEqual(
@@ -489,6 +489,14 @@ class PortableMiniTest(unittest.TestCase):
             {(0x98, 1, 20), (0x98, 11, 20)},
         )
         self.assertTrue(any(r.translation == "分母自由度" for r in stat_rules))
+        for site in forms:
+            pooled = [
+                r for r in stat_rules if r.caller == site.caller and r.pattern.startswith(b"Pooled")
+            ]
+            self.assertEqual(
+                [(r.pattern, r.secondary_translation) for r in pooled],
+                [(b"Pooled  :On\0", "开"), (b"Pooled  :Off\0", "关"), (b"Pooled  :\x02", "")],
+            )
         form = locate(rom, INFERENCE_FORM)
         # Reverse source offset literal and native title Grid destination.
         pos = form + 0x60

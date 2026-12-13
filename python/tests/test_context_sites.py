@@ -65,11 +65,21 @@ class ContextSiteTests(unittest.TestCase):
         source = load_context()
         extra = load_context(LOCALE / "context-portable.tsv")
         anchors = {a.caller for a in load_anchors()}
-        self.assertEqual(len(extra), 15)
+        self.assertEqual(len(extra), 31)
         self.assertTrue({r.caller for r in extra} <= anchors)
         math = [r for r in extra if r.caller in (0x8016C5D8, 0x8016C5E4)]
         self.assertEqual({r.translation for r in math}, {"最小", "最大", "步长"})
         self.assertTrue(all((r.x, r.bound, r.start, r.end) == (0, 21, 2, 6) for r in math))
+        stat = [r for r in extra if r.caller == 0x8006F884]
+        self.assertEqual(len(stat), 8)
+        self.assertEqual(
+            [replace(r, caller=0x8006F890) for r in stat],
+            [r for r in extra if r.caller == 0x8006F890],
+        )
+        self.assertEqual(
+            [(r.pattern, r.secondary_translation) for r in stat if r.pattern.startswith(b"Pooled")],
+            [(b"Pooled  :On\0", "开"), (b"Pooled  :Off\0", "关"), (b"Pooled  :\x02", "")],
+        )
         keys = [(r.caller, r.x, r.bound, r.pattern) for r in (*source, *extra)]
         self.assertEqual(len(keys), len(set(keys)))
 

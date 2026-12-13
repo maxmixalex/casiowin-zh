@@ -379,9 +379,7 @@ def build_context_experiment(
         )
     if not selected:
         raise ValueError("No uniquely matched context rules")
-    glyphs = load_glyphs(
-        locale / "glyphs.json", supplement=locale / "glyphs-sh3.json" if fixed else None
-    )
+    glyphs = load_glyphs(locale / "glyphs.json", supplement=locale / "glyphs-sh3.json")
     records, pool, directory = compile_context(selected, glyphs, mixed_spacing=True)
     directory = remap_directory(directory, callers)
     # Preserve the exact 2.05 date/duration rendering logic. Text is still

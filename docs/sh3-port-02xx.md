@@ -1046,3 +1046,31 @@ pending. The additional row-operation execution replay was not completed
 in this run. No new physical admission.
 
     PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_vector_integration.py --help
+
+### Shared STAT inference parameters and pooled-variance states
+
+The portable STAT form catalogue now shares the previously SH3-only
+Lower, Upper, numerator/denominator degrees of freedom, Area and Pooled
+labels with SH4A. Both verified SH4A normal/reverse Grid callers use the
+same rows. The SH3 binder imports the same portable-only additions using
+its existing verified form table and SP+0x98 buffer. Exact On/Off values
+render as 开/关 before the prefix-only Pooled rule; unrecognized values
+retain their original bytes and rendering. The portable glyph extension
+is shared across both CPUs (including 母); the fixed production catalogue
+and glyph bank are untouched.
+
+On eight SH3 archive prefixes the inference-only native harness passed
+1,368 positive cases, 2,760 rejection cases and 9,624 CPU executions.
+An additional strict-MMIO original GII 02.04 replay and a Graph 75 02.05
+SH4A replay exercise the two-sample t-test and t-interval forms through
+actual F1/F2 selection, normal/reverse rows and scrolling. Both pass 48
+stock/patched-English/Chinese/restored-English checkpoints, 3,360 exact
+Chinese glyph pixels per build, unchanged numeric values, colon and scroll
+arrows, and byte-identical final flash. The SH4A replay uses the existing
+experimental model with stock unknown-MMIO addresses; it is not strict-MMIO
+qualification. All 12 available independent OS builds (eight SH3, four
+SH4A) compose and reverse exactly with unchanged G1L/G1N bytes.
+
+    PYTHONPATH=python/src:python/tests python python/tests/portable_stat_inference_integration.py --emu98 /path/to/emu98-cli --staged /path/to/usb-staged.bin
+
+No installer or hardware admission change.

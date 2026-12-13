@@ -40,7 +40,7 @@ def source_rows(rule: ContextRule) -> list[bytes]:
     elif prefix.startswith((b"n:df", b"d:df", b"df", b"Numtrial", b"How Many")):
         suffixes = (b"1         ", b"26        ")
     elif prefix.startswith(b"Pooled"):
-        suffixes = (b"On", b"Off")
+        suffixes = (b"On", b"Off", b"Unknown")
     elif prefix.startswith(b"Prop"):
         suffixes = (b"\x11p0", b">p0")
     elif prefix.startswith(b"Tail"):

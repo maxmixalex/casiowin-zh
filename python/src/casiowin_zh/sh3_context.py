@@ -1054,17 +1054,18 @@ def bind_inference_rules(rom: bytes, abi: NativeABI, locale: Path) -> dict[str, 
             if label.endswith(b":")
         ):
             fields.append(rule)
-    for source, text in (
-        (b"Lower   :", "下限"),
-        (b"Upper   :", "上限"),
-        (b"n:df    :", "分子自由度"),
-        (b"d:df    :", "分母自由度"),
-        (b"Area    :", "概率"),
-        (b"Pooled  :", "合并方差"),
-    ):
-        if source + b"\0" not in INFERENCE_FIELDS:
+    # Portable-only additions are shared with the verified SH4A inference
+    # caller. In particular, exact Pooled values precede the label-only
+    # fallback so an unknown value is never rewritten as a boolean.
+    for rule in load_context(locale / "context-portable.tsv"):
+        if rule.caller != 0x8006F884:
+            continue
+        if not any(
+            label.endswith(b":") and rule.pattern.startswith(label)
+            for label in INFERENCE_FIELDS.split(b"\0")
+        ):
             raise ValueError("Missing SH3 STAT form field")
-        fields.append(ContextRule(0, 0, 20, 0, 8, source + b"\x02", text, 0, 0, ""))
+        fields.append(rule)
     fields.sort(key=lambda r: r.pattern.endswith(b"\x02"))
     return {"inference_title": title_rules, "inference_fields": fields}
 

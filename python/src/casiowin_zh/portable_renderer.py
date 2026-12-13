@@ -263,9 +263,10 @@ def build_experiment(rom: bytes, locale: Path = LOCALE) -> RenderExperiment:
         raise ValueError("Original OS checksum mismatch")
     abi = discover_abi(rom)
     msg = compile_messages(rom, locale)
+    # The historically SH3-only extension is shared by portable renderers.
     glyphs = load_glyphs(
         locale / "glyphs.json",
-        supplement=locale / "glyphs-sh3.json" if abi.architecture == "sh3" else None,
+        supplement=locale / "glyphs-sh3.json",
     )
     primary, extension = compile_glyphs(glyphs)
     base = candidate_base(rom)

@@ -1236,3 +1236,31 @@ setup-name prompt still need localization. Coverage cells and physical
 installation admission remain unchanged.
 
     PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_econ_storage_integration.py --help
+
+
+### E-CON confirmations and connection diagnostics
+
+Sixteen additional exact native message rules cover setup and probe deletion,
+overwrite and start confirmations, empty setup/program names, the converter's
+channel-sensor error, and EA-200 connection/cancel status. They reuse the
+existing native confirmation and notification functions, checking their
+unique instruction shapes, relocated display targets and exact source strings.
+Shared second-row callers retain distinct source and column checks. The E-CON
+context stage has 599 rules at 32 rendering sites. Existing initialization
+and sampling-confirmation messages retain their translations.
+
+Eight SH3 archives pass 28 checkpoints each in stock English, patched English,
+Chinese and restored English (896 LCD frames), with strict MMIO and no CPU
+exceptions. Checks include 34,944 translated glyph pixels and 57,344 help-scroll
+pixels. Cancelled deletion, cancelled overwrite followed by reopening the list,
+and confirmed deletion have the original native list behavior. The observed
+E-CON records are session state: even stock Flash remains unchanged after these
+operations and app exit. The tests therefore verify the actual list state and
+compare Flash for unexpected writes, not as a proof of persistent record storage.
+The earlier initialization dialog also passes a four-state replay on 02.04.
+All twelve reference builds compose and reverse exactly, with identical G1L/G1N
+and unchanged SH4A images. Actual hardware acquisition/calibration/zeroing,
+program generation and unvisited status/error branches remain unqualified.
+Coverage matrix cells and physical installation admission are unchanged.
+
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_econ_dialog_integration.py --help

@@ -992,6 +992,31 @@ ECON_MEMORY_NUMBER = bytes.fromhex(
 ECON_SAMPLE_ENTRY = bytes.fromhex("2fe6e5012fd62fc62fb64f222f46dd584d0b6453de57d4584e0be515db57")
 ECON_SAMPLE_PROMPT = bytes.fromhex("e5074d0be406e515d4134e0b0009")
 
+ECON_CONFIRM_CHOICES = bytes.fromhex(
+    "e5024d0be404a01964b3e5024d0be4044e0b64b3e5034d0be406d465a06e0009e5024d0be4044e0b64b3e5034d0be406a064"
+    "64a3e5024d0be404d45e4e0b0009e5034d0be409a05964c3e5024d0be404d4594e0b0009e5034d0be409a04e64c3e5024d0b"
+    "e404d4554e0b0009e5034d0be406d453a0420009e5024d0be4044e0b6493e5034d0be409a03864c3e5024d0be404d44c4e0b"
+    "0009e5034d0be406d44aa02c0009e5024d0be4044e0b6493e5034d0be406a02264a3e5034d0be407d443a01c0009"
+)
+ECON_NOTICE_ENTRY = bytes.fromhex(
+    "2fe62fd62fc62fb64f222f46d309430be405db09dc09dd0ade0a60f270fee12130128b01a170000940006103c706001d0023"
+    "0009"
+)
+ECON_NOTICE_NAMES = bytes.fromhex(
+    "4c0be403e5044d0be405d4a2a13500094c0be404e5034d0be404d49f4e0b0009e5044d0be407d49da12700094c0be404e503"
+    "4d0be404d4984e0b0009e5044d0be405d497a11900094c0be404e5034d0be404d4944e0b0009e5044d0be409d492a10b0009"
+)
+ECON_NOTICE_CHANNEL = bytes.fromhex(
+    "4c0be404e5034d0be4044e0b64b3e5054d0be404d439a02600094c0be404e5034d0be4044e0b64b3e5054d0be404d433a019"
+    "00094c0be404e5034d0be4044e0b64b3e5054d0be403d42ea00c00094c0be404e5034d0be404d42b4e0b0009e5044d0be407"
+    "d4294e0b0009"
+)
+ECON_SAMPLE_STATUS = bytes.fromhex(
+    "e5034d0be404d4484e0be515e506a0296453e5034d0be407d4444e0be515e506a0206453e5034d0be404d4414e0be515e504"
+    "4d0be405d43f4e0be515e506a0116453e5034d0be406d43b4e0be515e506a0086453e5034d0be406d4384e0be515e506e406"
+    "4d0b0009e515a04464c3"
+)
+
 
 def econ_local_site(rom: bytes, shape: bytes) -> int | None:
     pattern = b"".join(
@@ -1054,6 +1079,25 @@ def bind_econ_extra_context(
     ) -> None:
         ptr = econ_literal_text(rom, load, pattern)
         shared(caller, original, pattern)
+        guards.append(
+            ContextGuard(BASE + caller, 0, value=ptr)
+            if multiple
+            else ContextGuard(BASE + caller, ptr)
+        )
+
+    def notice(
+        caller: int,
+        load: int,
+        pattern: bytes,
+        x: int,
+        text: str,
+        *,
+        bound: int = 0,
+        end: int = 19,
+        multiple: bool = False,
+    ) -> None:
+        ptr = econ_literal_text(rom, load, pattern)
+        rules.append(ContextRule(BASE + caller, x, bound, x, end, pattern, text, 0, 0, ""))
         guards.append(
             ContextGuard(BASE + caller, 0, value=ptr)
             if multiple
@@ -1155,7 +1199,60 @@ def bind_econ_extra_context(
             (0x48, 0x42, 0x801AE6D8, b"Yes:[F1]\0"),
             (0x54, 0x4E, 0x801AE6E8, b"No :[F6]\0"),
         ):
-            fixed(rows + delta, rows + load, orig, pattern)
+            fixed(rows + delta, rows + load, orig, pattern, multiple=delta == 0x3C)
+
+    # The second row of this native confirmation dialog has several exact
+    # ROM strings and different Grid columns. Keep the selected operation
+    # and native F1/F6 behavior unchanged, including on cancellation.
+    choices = econ_local_site(rom, ECON_CONFIRM_CHOICES)
+    if (
+        entry is not None
+        and rows is not None
+        and choices is not None
+        and rows - entry == 0x144
+        and rows - choices == len(ECON_CONFIRM_CHOICES)
+        and read_literal(rom, entry + 0x1C) == BASE + abi.grid - 0x34
+        and read_literal(rom, entry + 0x1E) == BASE + abi.grid + 0xD2
+    ):
+        for delta, load, label, text in (
+            (0x14, entry + 0x18, b"Delete this\0", "     删除此"),
+            (0x40, entry + 0x18, b"Delete this\0", "     删除此"),
+            (0x56, choices + 0x50, b"Start this\0", "     运行此"),
+            (0x82, entry + 0x14, b"Overwrite this\0", "     覆盖此"),
+            (0x98, choices + 0x92, b"Overwrite\0", "     覆盖"),
+        ):
+            notice(choices + delta, load, label, 3, text)
+        for load, label, x, text in (
+            (entry + 0x1A, b"Setup-MEM?\0", 8, "配置?"),
+            (choices + 0x1A, b"Custom Probe?\0", 5, " 自定义探头?"),
+            (choices + 0x9E, b"this Probe?\0", 5, "   此探头?"),
+        ):
+            notice(rows + 0x3C, load, label, x, text, multiple=True)
+
+    notification = econ_local_site(rom, ECON_NOTICE_ENTRY)
+    names = econ_local_site(rom, ECON_NOTICE_NAMES)
+    channel = econ_local_site(rom, ECON_NOTICE_CHANNEL)
+    if (
+        notification is not None
+        and names is not None
+        and channel is not None
+        and names - notification == 0x8A
+        and channel - notification == 0x29E
+        and read_literal(rom, notification + 0x16) == BASE + abi.grid - 0x34
+        and read_literal(rom, notification + 0x18) == BASE + abi.grid + 0xD2
+    ):
+        # Both name prompts share a second-row exit, also used by the
+        # channel/sensor diagnostic. Exact pointer and column guards keep
+        # unrelated messages and user-defined names native.
+        for delta, load in ((0x20, 0x1A), (0x3C, 0x36)):
+            notice(names + delta, names + load, b"Input\0", 3, "     请输入")
+        for load, label, x, text in (
+            (names + 0x26, b"Program Name\0", 6, "  程序名称"),
+            (names + 0x42, b"Setup-MEM Name\0", 4, "    配置名称"),
+            (channel + 0x14, b"[Channel-Sensor]\0", 3, "   [通道-传感器]"),
+        ):
+            notice(channel + len(ECON_NOTICE_CHANNEL), load, label, x, text, multiple=True)
+        notice(channel + 0xE, notification + 0x12, b"Econ Setup ERROR\0", 3, "   采集设置错误")
 
     number = econ_local_site(rom, ECON_MEMORY_NUMBER)
     if (
@@ -1177,7 +1274,28 @@ def bind_econ_extra_context(
             and read_literal(rom, entry + 0x14) == BASE + abi.grid + 0x12E
         )
     ):
-        fixed(rows + 0xE, rows + 8, 0x801AEF3E, b"Press:[EXE]\0")
+        fixed(rows + 0xE, rows + 8, 0x801AEF3E, b"Press:[EXE]\0", multiple=True)
+        status = econ_local_site(rom, ECON_SAMPLE_STATUS)
+        if status is not None and status - entry == 0x64:
+            notice(
+                status + 0xC,
+                status + 6,
+                b"Setting EA-200...\0",
+                3,
+                "配置 EA-200...",
+                bound=21,
+                end=21,
+            )
+            notice(
+                rows + 0xE,
+                entry + 0x30,
+                b"Cancel:[AC]\0",
+                5,
+                "取消:[AC]",
+                bound=21,
+                end=21,
+                multiple=True,
+            )
     return rules, guards
 
 

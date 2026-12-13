@@ -325,8 +325,8 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["integral_bound_sites"], 6)
         self.assertEqual(combined["setup_context_sites"], 4)
         self.assertEqual(combined["setup_context_rules"], 178)
-        self.assertEqual(combined["econ_context_sites"], 22)
-        self.assertEqual(combined["econ_context_rules"], 583)
+        self.assertEqual(combined["econ_context_sites"], 32)
+        self.assertEqual(combined["econ_context_rules"], 599)
         errors = discover_error_rows(rom, result.render.abi)
         self.assertIn(len(errors), (56, 59))
         self.assertIn(len({row.rule.caller for row in errors}), (7, 8))
@@ -358,7 +358,7 @@ class PortableMiniTest(unittest.TestCase):
         )
         self.assertEqual(
             combined["bound_context_rules"],
-            1453 + len(errors) + transfer_rules + vector_rules + popup_rules + number_rules,
+            1469 + len(errors) + transfer_rules + vector_rules + popup_rules + number_rules,
         )
         math_rules, math_guards = bind_math_context(rom, result.render.abi)
         self.assertEqual(
@@ -659,12 +659,12 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(len(econ_parents), 22)
         form_rules, form_guards = bind_econ_form_context(rom, result.render.abi)
         self.assertEqual((len(form_rules), len(form_guards)), (408, 54))
-        self.assertEqual(len(combine_econ_context(rom, result.render.abi)[0]), 501)
+        self.assertEqual(len(combine_econ_context(rom, result.render.abi)[0]), 517)
         probe_parents = discover_econ_probe_parents(rom, result.render.abi)
         self.assertEqual(len(probe_parents), 4)
         self.assertEqual({offset for _, offset in probe_parents}, {0x84})
         extra, extra_guards = bind_econ_extra_context(rom, result.render.abi)
-        self.assertEqual((len(extra), len(extra_guards)), (23, 21))
+        self.assertEqual((len(extra), len(extra_guards)), (39, 37))
         # The native extra bindings must not accept a damaged parent or
         # a different original UI string.
         damaged = bytearray(rom)
@@ -675,6 +675,15 @@ class PortableMiniTest(unittest.TestCase):
         damaged[title.caller - BASE - 2] ^= 1
         retained, _ = bind_econ_extra_context(bytes(damaged), result.render.abi)
         self.assertNotIn(title, retained)
+        confirmation = next(r for r in extra if r.pattern == b"Overwrite this\0")
+        damaged = bytearray(rom)
+        damaged[confirmation.caller - BASE - 2] ^= 1
+        retained, _ = bind_econ_extra_context(bytes(damaged), result.render.abi)
+        self.assertNotIn(confirmation, retained)
+        notice = next(r for r in extra if r.pattern == b"Program Name\0")
+        shared = [g for g in extra_guards if g.caller == notice.caller]
+        self.assertEqual(len(shared), 3)
+        self.assertTrue(all(g.source == 0 and g.value for g in shared))
         damaged = bytearray(rom)
         damaged[econ_parents[0][0] - BASE - 4] ^= 1
         self.assertNotIn(

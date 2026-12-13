@@ -81,17 +81,17 @@ class PortableResourcesTest(unittest.TestCase):
         message = compile_messages(rom)
         ids = load_int_list(load_object(TARGET)["active_ids"])
         stock_messages = english_table(discover_tables(rom), "message")
-        message_additions = reviewed_message_entries(stock_messages.entries, ids)
-        self.assertEqual(message.translated_count, len(ids) + len(message_additions))
+        additions = reviewed_message_entries(stock_messages.entries, ids)
+        self.assertEqual(message.translated_count, len(ids) + len(additions))
         self.assertEqual(
             (message.language, message.matches, message.table_length),
             build_language(
                 rom,
-                ids + sorted(message_additions),
+                ids + sorted(additions),
                 {
                     **load_object(LOCALE / "messages.json"),
                     **load_object(LOCALE / "messages-portable.json"),
-                    **{str(i): text for i, text in message_additions.items()},
+                    **{str(i): text for i, text in additions.items()},
                 },
                 load_portable_glyphs(LOCALE, "sh4a"),
                 mixed_spacing=True,

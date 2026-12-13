@@ -93,7 +93,7 @@ def verify(
         callers = {g.caller for g in math_guards if g.source == MATRIX_ROW_PARENT}
         rules = [r for r in math if r.caller in callers]
         selected_guards = [g for g in math_guards if g.caller in callers]
-        if len(rules) != 6 or len(callers) != 2:
+        if len(rules) != (11 if rom.count(SHEET_TRANSFER_LATE) == 1 else 6) or len(callers) != 2:
             raise ValueError("Missing SH3 matrix rows")
     if mixed_spacing_only:
         rules = [r for r in rules if r.mixed_spacing]
@@ -148,7 +148,7 @@ def verify(
                 suffixes = (b"Unknown\0",)
             elif b" Func " in r.pattern:
                 suffixes = (b"Y=\0", b"r=\0", b"Param\0")
-            elif r.pattern.startswith(b"Mat ") and b":None" in r.pattern:
+            elif r.pattern.startswith((b"Mat ", b"Vct ")) and b":None" in r.pattern:
                 suffixes = (b"    \0",)
             elif r.pattern.startswith(b"Table Setting"):
                 suffixes = (b"n\0", b"n+1\0", b"n+2\0")
@@ -243,6 +243,7 @@ def verify(
                 if rule.mixed_spacing or rule.pattern.startswith(
                     (
                         b"Mat ",
+                        b"Vct ",
                         b" Start:",
                         b" End  :",
                         b" Step :",

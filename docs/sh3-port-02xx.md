@@ -1019,3 +1019,30 @@ changes.
 
     PYTHONPATH=python/src python tools/sh3-app-context-integration.py --mixed-spacing-only --harness /tmp/sh3-render local.bin
     PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_matrix_integration.py --help
+
+### Vector mode and neutral dimension title (2026-12-13)
+
+On original GII 02.04, F6 switches the RUN-MAT matrix list to vectors.
+The later SH3 list helper now recognizes the verified switch-frame parents,
+vector title and undefined rows, plus the native single/all delete messages.
+The original menu and its feature availability are unchanged: 02.08 still
+has no vector entry. The portable dimension title is now mode-neutral (维数);
+the fixed recovery catalogue and its package identity are unchanged.
+
+The 02.04 strict-MMIO vector replay verifies 21 checkpoints in four language
+states (84 LCD frames), including scroll, Vct Ans, dimension entry, write and
+reopen of [5,6], single/all deletion and cancellation, and the switch back
+and forth. 14,896 glyph pixels and 124,176 outside-field pixels match;
+stock/patched-English/switched-back frames and final storage are identical.
+The 02.04 and 02.08 matrix replay also passes 72 frames per build. The four
+late SH3 archives pass 76 positive and 160 negative shared-row instruction
+cases. Full construction and inverse pass on 12 SH3 and 18 SH4A archives.
+
+Additional 02.04 native renderer checks cover 14 Mini help documents (340
+viewports), 54 E-CON positive cases and 284 STAT positive cases after global
+spacing. These are renderer checks, not whole-application qualification.
+The new SH4A dimension title is build-checked; full SH4A LCD replay remains
+pending. The additional row-operation execution replay was not completed
+in this run. No new physical admission.
+
+    PYTHONPATH=python/src:python/tests python python/tests/sh3_emu98_vector_integration.py --help

@@ -50,6 +50,7 @@ from casiowin_zh.catalog import (
     load_raw_menus,
     mixed_script_boundary,
     pack_context_pattern,
+    portable_context_label,
     text_width,
 )
 from casiowin_zh.native import COUNTS, OFFSETS, read_native, sha256, unpack_resource
@@ -743,6 +744,18 @@ class BuildTest(unittest.TestCase):
                     self.assertEqual(len(matching), 1)
                     self.assertEqual(matching[0].translation, "未定义")
                     self.assertEqual((matching[0].start, matching[0].end), (13, 21))
+
+    def test_portable_dimension_label_is_mode_neutral(self) -> None:
+        rules = load_context()
+        dimension = [r for r in rules if r.pattern.startswith(b"\xf9\xc9\xf9\xc9Dimension m")]
+        self.assertEqual(len(dimension), 1)
+        rule = dimension[0]
+        self.assertEqual(rule.translation, "矩阵维数")
+        portable = portable_context_label(rule)
+        self.assertEqual(portable.translation, "维数")
+        self.assertEqual(portable.pattern, rule.pattern)
+        self.assertEqual((portable.start, portable.end), (rule.start, rule.end))
+        self.assertEqual(rule.translation, "矩阵维数")
 
     def test_pixel_label_table(self) -> None:
         rules = load_pixel_labels()

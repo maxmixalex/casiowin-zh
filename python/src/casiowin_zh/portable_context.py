@@ -28,6 +28,7 @@ from casiowin_zh.catalog import (
     load_context,
     load_glyphs,
     load_pixel_labels,
+    portable_context_label,
 )
 from casiowin_zh.context_sites import (
     ContextAnchor,
@@ -224,7 +225,7 @@ def build_context_experiment(
     rom: bytes, locale: Path = LOCALE, *, anchors: list[ContextAnchor] | None = None
 ) -> ContextExperiment:
     result = build_menu_experiment(rom, locale)
-    source = load_context(locale / "context.tsv")
+    source = [portable_context_label(rule) for rule in load_context(locale / "context.tsv")]
     fixed = result.abi.architecture == "sh3"
     # Keep the fixed production context catalog byte-identical. Portable
     # additions extend only the independently bound shared SH4A callers.

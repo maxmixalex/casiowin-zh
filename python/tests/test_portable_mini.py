@@ -40,6 +40,7 @@ from casiowin_zh.sh3_context import (
     INFERENCE_FIELDS,
     INFERENCE_FORM,
     INFERENCE_TITLE,
+    MATRIX_ROW_PARENT,
     REGRESSION_FRAME,
     REGRESSION_HEADERS,
     RESULT_ONE_FRAME,
@@ -291,12 +292,33 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["program_context_sites"], 10)
         self.assertEqual(combined["program_context_rules"], 10)
         transfer_rules = 38 if rom.count(SHEET_TRANSFER_LATE) == 1 else 32
-        self.assertEqual(combined["math_context_sites"], 54)
-        self.assertEqual(combined["math_context_rules"], 78 + transfer_rules)
-        self.assertEqual(combined["bound_context_rules"], 907 + len(errors) + transfer_rules)
+        vector_rules = 8 if transfer_rules == 38 else 0
+        self.assertEqual(combined["math_context_sites"], 57 if vector_rules else 54)
+        self.assertEqual(combined["math_context_rules"], 78 + transfer_rules + vector_rules)
+        self.assertEqual(
+            combined["bound_context_rules"], 907 + len(errors) + transfer_rules + vector_rules
+        )
         math_rules, math_guards = bind_math_context(rom, result.render.abi)
-        self.assertEqual((len(math_rules), len(math_guards)), (78 + transfer_rules, 69))
+        self.assertEqual(
+            (len(math_rules), len(math_guards)),
+            (78 + transfer_rules + vector_rules, 75 if vector_rules else 69),
+        )
         abi = result.render.abi
+        dimension_rules = [r for r in math_rules if b"Dimension m" in r.pattern]
+        self.assertEqual([r.translation for r in dimension_rules], ["维数"])
+        if vector_rules:
+            listing = locate(rom, MATRIX_LIST_LATE)
+            helper = locate(rom, MATRIX_ROW_HELPER)
+            parents = {(g.caller, g.value) for g in math_guards if g.source == MATRIX_ROW_PARENT}
+            self.assertIn((BASE + helper + 0x3C, BASE + listing + 0x4E2), parents)
+            for caller in (0x3C, 0x48):
+                self.assertIn((BASE + helper + caller, BASE + listing + 0x4FE), parents)
+            for label in ("向量", "删除向量?", "全部向量?"):
+                self.assertTrue(any(r.translation == label for r in math_rules))
+            damaged = bytearray(rom)
+            damaged[listing + 0x4DC] ^= 1
+            with self.assertRaisesRegex(ValueError, "matrix/vector switch frame"):
+                bind_math_context(bytes(damaged), abi)
         row_op = ROW_OP_EARLY if rom.count(ROW_OP_EARLY) == 1 else ROW_OP_LATE
         row_base = locate(rom, row_op)
         row_source = read_literal(rom, row_base + (0x38 if row_op == ROW_OP_EARLY else 0x36))

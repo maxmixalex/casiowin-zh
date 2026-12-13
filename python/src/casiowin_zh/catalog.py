@@ -5,7 +5,7 @@ import csv
 import json
 import re
 import struct
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from pathlib import Path
 from typing import cast
@@ -326,6 +326,17 @@ def load_context(path: Path = LOCALE / "context.tsv") -> list[ContextRule]:
             raise ValueError("Unexpected secondary field coordinates")
         rules.append(rule)
     return rules
+
+
+def portable_context_label(rule: ContextRule) -> ContextRule:
+    """Use a mode-neutral dimension title in the portable matrix/vector editor.
+
+    The fixed Roadstar recovery build retains the original catalogue verbatim.
+    The native field already contains m×n after the translated prefix.
+    """
+    if rule.pattern == b"\xf9\xc9\xf9\xc9Dimension m\xa9n    \0" and rule.translation == "矩阵维数":
+        return replace(rule, translation="维数")
+    return rule
 
 
 def load_pixel_labels(path: Path = LOCALE / "pixel-labels.tsv") -> list[PixelLabel]:

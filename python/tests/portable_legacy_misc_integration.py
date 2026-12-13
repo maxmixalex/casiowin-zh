@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from casiowin_zh.build import OS_END, OS_START
-from casiowin_zh.catalog import object_dict
+from casiowin_zh.catalog import load_glyphs, object_dict
 from casiowin_zh.native import sha256
 from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.porting import build_menu_only
@@ -311,6 +311,33 @@ MODERN_GOLDENS = {
 }
 
 
+def legacy_dimension_title(frame: bytes) -> bytes:
+    """Check the new title exactly, then restore the old title for the LCD golden.
+
+    Only the translated prefix is normalized; m×n, dialog geometry, other
+    labels and numeric input remain subject to the original complete golden.
+    """
+    glyphs = load_glyphs()
+    expected = tuple(
+        int(bool(glyphs["维数"[x // 8]].rows[row] & (128 >> (x % 8)))) if x < 16 else 0
+        for row in range(7)
+        for x in range(60)
+    )
+    require(pixels(frame, 12, 8, 60, 7) == expected, "Incorrect neutral dimension title")
+    previous = bytearray(frame)
+    for row in range(7):
+        for i, char in enumerate("矩阵维数"):
+            for dx in range(8):
+                x = 12 + i * 8 + dx
+                pos = (8 + row) * 16 + x // 8
+                mask = 128 >> (x % 8)
+                if glyphs[char].rows[row] & (128 >> dx):
+                    previous[pos] |= mask
+                else:
+                    previous[pos] &= ~mask
+    return bytes(previous)
+
+
 def verify(emu: Path, staged: Path, work: Path, *, modern_203: bool = False) -> dict[str, object]:
     routes = MODERN_ROUTES if modern_203 else ROUTES
     goldens = MODERN_GOLDENS if modern_203 else GOLDENS
@@ -411,7 +438,12 @@ def verify(emu: Path, staged: Path, work: Path, *, modern_203: bool = False) -> 
             (work / tag / f"{name}.raw").read_bytes() for tag in ("stock", "en", "zh", "back")
         )
         require(stock == en == back, f"English fallback differs: {name}")
-        require(sha256(zh) == goldens[name], f"Chinese LCD differs: {name}")
+        golden_frame = (
+            legacy_dimension_title(zh)
+            if name in ("run-matrix-dim", "run-matrix-dim-n", "modern-matrix-dim")
+            else zh
+        )
+        require(sha256(golden_frame) == goldens[name], f"Chinese LCD differs: {name}")
         expected_storage = (work / "stock" / f"{name}.bin").read_bytes()[OS_END:]
         for tag in ("en", "zh", "back"):
             require(

@@ -15,6 +15,7 @@ from casiowin_zh.catalog import (
     ContextRule,
     load_context,
     load_menus,
+    portable_context_label,
 )
 from casiowin_zh.portable_renderer import NativeABI, locate, read_literal
 from casiowin_zh.porting import discover_tables, english_table
@@ -216,8 +217,8 @@ SHEET_CLEAR_ALL_LATE = bytes.fromhex(
 
 
 # The native matrix editor has a dedicated deletion frame. Later SH3 builds
-# share the Yes/No rows between matrix and vector deletion. Only the matrix
-# titles and shared responses are bound here, with the original SP+4 source.
+# share the Yes/No rows between matrix and vector deletion. Bind both
+# original title branches and the shared responses, with the SP+4 source.
 MATRIX_DELETE = bytes.fromhex(
     "2fe62fd62fc62fb64f227fc8d34a430be405d24a420be404dd496ef394867e044d0b65e3dc47e5024c0be401db464b0b64e3"
     "947c4d0b65e3e5034c0be4014b0b64e365e34d0be402e5044c0be4014b0b64e365e34d0be403e5054c0be4014b0b64e3"
@@ -737,15 +738,29 @@ def bind_math_context(
         if rom[listing + offset - len(code) : listing + offset] != code:
             raise ValueError("Unverified SH3 matrix refresh call")
     body_parents = (body_parent, *(listing + offset for offset, _ in refresh))
-    parents = (first_parent, *body_parents, dimension + 0x10)
+    title_parents: tuple[int, ...] = (first_parent, dimension + 0x10)
+    if late_list:
+        # The native Matrix/Vector switch reuses r9 (loaded at 0x2D8)
+        # for both the title and the selected/unselected list rows.
+        switch = bytes.fromhex(
+            "0009e70162e2667322b2657363e213b12fd6490b54e2"
+            "e7076ae2e60263a2e50152a1323872022f2664a2440853e2490b343c7f08"
+        )
+        if rom[listing + 0x4CC : listing + 0x4CC + len(switch)] != switch:
+            raise ValueError("Unverified SH3 matrix/vector switch frame")
+        title_parents += (listing + 0x4E2,)
+        body_parents += (listing + 0x4FE,)
+    parents = (*title_parents, *body_parents)
     shared_rows = [r for r in catalog if r.caller in (0x8014FD9A, 0x8014FDA4)]
     for call, shared, permitted in ((0x3C, 0x8014FD9A, parents), (0x48, 0x8014FDA4, body_parents)):
         caller = BASE + helper + call
         for rule in shared_rows:
             if rule.caller != shared:
                 continue
-            if rule.pattern.startswith((b"Matrix", b"Mat ", b"\xf9\xc9\xf9\xc9Dimension")):
-                rules.append(replace(rule, caller=caller))
+            matrix = rule.pattern.startswith((b"Matrix", b"Mat ", b"\xf9\xc9\xf9\xc9Dimension"))
+            vector_row = late_list and rule.pattern.startswith((b"Vector", b"Vct "))
+            if matrix or vector_row:
+                rules.append(replace(portable_context_label(rule), caller=caller))
         # This helper can be reached from other applications; its parent's
         # saved PR must match one of the exact verified callers at runtime.
         shared_source_guards.extend(
@@ -767,6 +782,8 @@ def bind_math_context(
         check_word(rom, base + 0x32, 0xA5)
         title_call, literal, yes, no = 0x32, 0x1C, 0x52, 0x62
     message(base, title_call, 4, literal, 0xA4, 0x80150DB6)
+    if late_matrix:
+        message(base, 0x50, 4, 0x40, 0x391, 0x80150DD8)
     for call, mid, shared in ((yes, 2, 0x80150DF8), (no, 3, 0x80150E08)):
         original = messages[mid]
         if original is None:
@@ -787,6 +804,9 @@ def bind_math_context(
         first_call, second_call, literal, yes, no = 0x32, 0x42, 0x1A, 0x62, 0x72
     message(base, first_call, 4, literal, 0xA6, 0x80150E5E)
     message(base, second_call, 4, first_call, 0xA7, 0x80150E72)
+    if late_matrix:
+        message(base, 0x86, 4, 0x76, 0x393, 0x80150EE2)
+        message(base, 0x96, 4, 0x86, 0x394, 0x80150EF4)
     for call, mid, shared in ((yes, 2, 0x80150F14), (no, 3, 0x80150F24)):
         original = messages[mid]
         if original is None:

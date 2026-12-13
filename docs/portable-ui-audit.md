@@ -82,3 +82,49 @@ run uses strict MMIO; SH4A has no new unknown accesses compared with stock.
 All twelve reference builds compose and reverse exactly. No physical
 installer admission is changed. The other scanned paths are not marked
 resolved without a subsequent replay.
+
+## Bulk layout pass (2026-12-13)
+
+The portable catalogue now preserves native alignment for complete dialog
+rows with explicit symmetric ASCII margins or strongly indented right
+alignment. The original 17-cell interior, trailing blank, and mixed-script
+pixel width determine placement. Split fields, native values, unmatched
+layouts and the fixed catalogue retain their existing behavior. This is
+not a blanket centering rule for all UI strings.
+
+The same Grid observer now records both stock and Chinese draws. The
+`layout` report checks actual mapped rules for width, bounds and overlap;
+paired rows must survive in both final LCD frames before their Han glyphs,
+spacing, cleared field pixels, alignment and dialog edges are checked.
+Overwritten/unpaired draws and special date/duration layouts have separate
+counters. Native ASCII glyph interiors, Mini, graphics and softkeys are
+not independently raster-verified by this checker.
+
+| Evidence | SH3 02.04 | SH4A 02.05 |
+|---|---:|---:|
+| Full two-state pass, center normalization | 515 routes | 515 routes |
+| Paired translated fields passing raster checks | 1,647 | 1,814 |
+| Final center/right four-state replay | 69 routes | 96 routes |
+| Final paired fields passing | 128 | 216 |
+| Centered rows passing | 35 | 42 |
+| Right-aligned fields passing | 6 | 17 |
+| Final layout candidates | 0 | 0 |
+
+The first pass flagged a translated background beside a dialog as an edge
+change; the final checker limits that comparison to the native border.
+The final replay checks 660 LCD frames, 210,630 field pixels and 4,928
+border pixels, with exact English fallback and no new unknown MMIO. It
+covers affected paths selected from the full trace, not a second full
+1,030-path pass. Both ANOVA fixtures, SH3 E-CON dialogs, and the clean
+legacy SH4A 76-page survey also pass their reviewed layout checks. All
+12 reference builds compose and reverse exactly, with unchanged language
+resources. Other historical opt-in full-screen fixture goldens have not
+all been requalified; this is not complete UI or physical-device admission.
+
+Final visual review identified a false alignment inference in the reset
+confirmation list: `Storage Memory` has symmetric-looking margins but
+shares the left alignment of `Main Memory` or `Add-In`. Group members,
+selector labels and known sentence fragments are now excluded from isolated
+centering. Eight affected reset routes (32 frames) were replayed after
+this refinement; all 28 paired fields pass and the list alignment is
+preserved. Counts in the preceding table describe the preceding scan stages.

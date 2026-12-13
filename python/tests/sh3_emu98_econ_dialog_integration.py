@@ -59,11 +59,11 @@ ROUTES = {
 SAVED = tuple(name for name in ROUTES if name.startswith(("mem-", "probe-")))
 LABELS = {
     "mem-name-error": ((48, 16, "请输入"), (48, 24, "配置名称")),
-    "mem-number-error": ((12, 16, "参数错误"),),
+    "mem-number-error": ((48, 16, "参数错误"),),
     "mem-delete": ((48, 8, "删除此"), (48, 16, "配置")),
     "mem-overwrite": ((48, 8, "覆盖此"), (48, 16, "配置")),
     "mem-start": ((48, 8, "运行此"), (48, 16, "配置")),
-    "probe-number-error": ((12, 16, "参数错误"),),
+    "probe-number-error": ((48, 16, "参数错误"),),
     "probe-delete": ((48, 8, "删除此"), (36, 16, "自定义探头")),
     "probe-overwrite": ((48, 8, "覆盖"), (48, 16, "此探头")),
     "converter-name-error": ((48, 16, "请输入"), (48, 24, "程序名称")),

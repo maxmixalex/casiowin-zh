@@ -142,7 +142,7 @@ def verify_frames(work: Path, architecture: str, sh3: bool) -> dict[str, object]
             require(stock[128:] == zh[128:], "ANOVA result numbers/grid changed")
             preserved += len(stock[128:]) * 8
         elif name == "invalid":
-            fields = [(12 if sh3 else 18, 16, "参数错误")]
+            fields = [(48, 16, "参数错误")]
         for x, y, text in fields:
             for ch in text:
                 expected = tuple(

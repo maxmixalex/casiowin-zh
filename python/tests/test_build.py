@@ -50,6 +50,7 @@ from casiowin_zh.catalog import (
     load_pixel_labels,
     load_raw_menus,
     mixed_script_boundary,
+    native_centered_dialog,
     pack_context_pattern,
     portable_context_label,
     text_width,
@@ -771,13 +772,16 @@ class BuildTest(unittest.TestCase):
             self.assertEqual(portable.pattern, original.pattern)
             self.assertEqual((portable.start, portable.end), (2, 19))
             self.assertEqual(portable_context_label(portable), portable)
+            self.assertTrue(native_centered_dialog(portable.pattern, 0, 0))
             padding = context_leading_padding(portable, mixed_spacing=True)
-            self.assertEqual(padding, 44 if portable.translation == "中断" else 26)
+            self.assertLessEqual(
+                abs(2 * padding + context_text_width(portable.translation, True) - 102), 2
+            )
             self.assertEqual(
                 encode_context_field(portable, glyphs, mixed_spacing=True),
                 b" " * (padding // 6)
-                + CONTEXT_GAP_CODE.to_bytes(2, "big")
-                + encode_text(portable.translation, glyphs, context=True),
+                + CONTEXT_GAP_CODE.to_bytes(2, "big") * ((padding % 6) // 2)
+                + encode_text(portable.translation, glyphs, context=True, mixed_spacing=True),
             )
             self.assertEqual(
                 encode_context_field(original, glyphs),
@@ -786,7 +790,20 @@ class BuildTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "portable spacing"):
                 encode_context_field(portable, glyphs)
             self.assertFalse(portable_context_label(replace(original, x=2)).centered)
-        self.assertEqual(count, 10)
+            self.assertFalse(portable_context_label(replace(original, end=14)).centered)
+        self.assertGreaterEqual(count, 30)
+        for body in (
+            b" Syntax ERROR    ",
+            b" Ma ERROR        ",
+            b"     No Card    ",
+            b" Storage Memory  ",
+            b" Initialize All  ",
+            b"  DataTrans:[F1] ",
+            b" Complex Number  ",
+            b"   In Matrix or  ",
+        ):
+            self.assertFalse(native_centered_dialog(b"\xf9\xc9\xf9\xc9" + body + b"\0", 0, 0))
+        self.assertFalse(native_centered_dialog(b"\xf9\xc9\xf9\xc9   Press:[EXIT]  \0", 0, 21))
 
     def test_pixel_label_table(self) -> None:
         rules = load_pixel_labels()

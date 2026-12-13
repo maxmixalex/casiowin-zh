@@ -97,6 +97,8 @@ class ContextExperiment:
     math_sites: int = 0
     math_rules: int = 0
     compat_rules: int = 0
+    # Host-side audit metadata; never serialized into the ROM.
+    bound_rules: tuple[ContextRule, ...] = ()
 
 
 def aligned(n: int) -> int:
@@ -547,4 +549,5 @@ def build_context_experiment(
         math_count,
         math_rule_count,
         compat_count,
+        tuple(replace(rule, caller=callers[rule.caller]) for rule in selected),
     )

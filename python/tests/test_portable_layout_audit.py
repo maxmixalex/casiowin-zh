@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Evidence-based geometry/raster tests, with no proprietary ROM required."""
+
+import unittest
+from dataclasses import replace
+from typing import cast
+
+from casiowin_zh.catalog import (
+    ContextRule,
+    load_glyphs,
+    native_right_dialog,
+    portable_context_label,
+)
+from portable_layout_audit import (
+    Field,
+    centered_ink_offset,
+    field_raster,
+    fields,
+    geometry_issues,
+    layout_report,
+)
+from portable_ui_audit import Row
+
+
+class PortableLayoutAuditTests(unittest.TestCase):
+    def test_static_geometry(self) -> None:
+        rule = ContextRule(0x80010000, 0, 21, 0, 4, b"Test\0", "中A文", 0, 0, "")
+        self.assertEqual(geometry_issues(rule), ("overflow",))
+        self.assertEqual(geometry_issues(replace(rule, end=5)), ())
+        self.assertEqual(
+            geometry_issues(
+                replace(rule, end=5, secondary_start=4, secondary_end=8, secondary_translation="中")
+            ),
+            ("overlap",),
+        )
+        self.assertEqual(geometry_issues(replace(rule, end=5, bound=4)), ("outside-native-bound",))
+
+    @staticmethod
+    def render_glyphs(x: int, y: int, text: str, inverse: bool = False) -> bytes:
+        screen = bytearray([255 if inverse else 0] * 1024)
+        glyphs = load_glyphs()
+        for char in text:
+            for j, row in enumerate(glyphs[char].rows[:7]):
+                for i in range(8):
+                    if row & (128 >> i):
+                        screen[(y + j) * 16 + (x + i) // 8] ^= 128 >> ((x + i) % 8)
+            x += 8
+        return bytes(screen)
+
+    def test_raster_placement_spacing_and_clipping(self) -> None:
+        glyphs = load_glyphs()
+        for inverse in (False, True):
+            frame = self.render_glyphs(18, 8, "中", inverse)
+            f = Field(18, 48, "中A", 0)
+            issues, count = field_raster(frame, 8, f, glyphs, inverse=inverse)
+            self.assertEqual(issues, {})
+            self.assertEqual(count, 24 * 7)
+            bad = bytearray(frame)
+            bad[8 * 16 + 26 // 8] ^= 128 >> (26 % 8)
+            issues, _ = field_raster(bytes(bad), 8, f, glyphs, inverse=inverse)
+            self.assertEqual(issues["mixed-spacing"], 1)
+            bad[8 * 16 + 44 // 8] ^= 128 >> (44 % 8)
+            issues, _ = field_raster(bytes(bad), 8, f, glyphs, inverse=inverse)
+            self.assertEqual(issues["trailing-residue"], 1)
+            issues, _ = field_raster(frame, 8, Field(18, 24, "中", 0), glyphs, inverse=inverse)
+            self.assertGreater(issues["clipping"], 0)
+
+    def test_right_alignment_preserves_native_margin_and_field_start(self) -> None:
+        rule = ContextRule(
+            0x80010000,
+            0,
+            0,
+            3,
+            19,
+            b"\xf9\xc9\xf9\xc9    All Matrices?\0",
+            "    全部矩阵?",
+            0,
+            0,
+            "",
+        )
+        aligned = portable_context_label(rule)
+        self.assertTrue(aligned.right_aligned)
+        self.assertFalse(aligned.centered)
+        self.assertEqual(aligned.start, rule.start)
+        self.assertEqual(aligned.translation, "全部矩阵?")
+        self.assertEqual(native_right_dialog(rule.pattern, 0, 0), 0)
+        self.assertEqual(fields(aligned)[0].padding, 96 - 38)
+        self.assertEqual(portable_context_label(aligned), aligned)
+        self.assertFalse(portable_context_label(replace(rule, end=14)).right_aligned)
+        self.assertFalse(portable_context_label(replace(rule, bound=21)).right_aligned)
+        # A number/value suffix must keep its original partial-field start.
+        suffix = replace(
+            rule, start=12, pattern=b"\xf9\xc9\xf9\xc9           Bytes \0", translation=" 字节"
+        )
+        # This exact full row has explicit native trailing padding.
+        right = portable_context_label(suffix)
+        self.assertEqual(right.start, 12)
+        self.assertTrue(right.right_aligned)
+        self.assertEqual(fields(right)[0].padding, 42 - 6 - 16)
+
+    def test_paired_centered_row_and_occluded_row(self) -> None:
+        rule = portable_context_label(
+            ContextRule(
+                0x80010000,
+                0,
+                0,
+                2,
+                19,
+                b"\xf9\xc9\xf9\xc9     No Card     \0",
+                "无存储卡",
+                0,
+                0,
+                "",
+            )
+        )
+        f = fields(rule)[0]
+        stock = self.render_glyphs(40, 16, "中")
+        zh = self.render_glyphs(f.start + f.padding, 16, rule.translation)
+        old = self.render_glyphs(12, 16, rule.translation)
+        self.assertLessEqual(abs(cast(float, centered_ink_offset(zh, 16, inverse=False))), 2)
+        row = Row(rule.caller, 0, 2, 1, 0, rule.pattern, stock[256:384])
+        paired = replace(row, rendered=zh[256:384])
+        before = replace(row, rendered=old[256:384])
+        result = layout_report(
+            [rule],
+            load_glyphs(),
+            [
+                ("good", stock, zh, [row], [paired]),
+                ("bad", stock, old, [row], [before]),
+                ("occluded", stock, zh, [row], [before]),
+                ("unchanged", stock, stock, [row], [row]),
+            ],
+        )
+        counts = cast(dict[str, int], result["counts"])
+        self.assertEqual(counts["centered_rows_checked"], 2)
+        self.assertEqual(counts["centered_rows_passed"], 1)
+        self.assertEqual(counts["unpaired_or_occluded"], 1)
+        self.assertEqual(counts["unchanged_rows"], 1)
+        candidates = cast(list[dict[str, object]], result["layout_candidates"])
+        self.assertIn("off-center", [c["issue"] for c in candidates])
+        self.assertTrue(all(c["routes"] == ["bad"] for c in candidates))

@@ -20,8 +20,9 @@ from typing import TypedDict
 
 from casiowin_zh.audit import context_matches, text_preview
 from casiowin_zh.build import OS_END, OS_START
-from casiowin_zh.catalog import LOCALE, load_context, object_dict
+from casiowin_zh.catalog import LOCALE, load_context, load_portable_glyphs, object_dict
 from casiowin_zh.native import sha256
+from casiowin_zh.portable_context import build_context_experiment
 from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.porting import build_menu_only
 from casiowin_zh.renderer import BASE
@@ -31,6 +32,7 @@ from econ_navigation import econ_navigation
 from emu98_integration import pixels, require
 from extended_navigation import extended_navigation
 from feedback_navigation import feedback_navigation
+from portable_layout_audit import layout_report
 from portable_modern_survey_integration import ROUTES as MODERN_ROUTES
 from setup_integration import application_navigation, catalog_navigation
 from sh3_emu98_language_integration import MODELS, press
@@ -420,7 +422,7 @@ def collect(
         for name, route in routes.items():
             commands += ["snapshot-load start.snap", *press(*route), f"frame {name}.raw", "status"]
         env = dict(os.environ)
-        if tag == "stock":
+        if tag in ("stock", "zh"):
             env["EMU98_UI_AUDIT"] = f"{BASE + abi.grid:x} {abi.cursor:x} {abi.vram:x}"
         else:
             env.pop("EMU98_UI_AUDIT", None)
@@ -486,6 +488,22 @@ def collect(
         "No Grid events: use the opt-in UI audit build",
     )
     result = report(work, routes)
+    stock_rows = observations(work / "stock" / "grid.trace")
+    zh_rows = observations(work / "zh" / "grid.trace")
+    result["layout"] = layout_report(
+        build_context_experiment(original).bound_rules,
+        load_portable_glyphs(LOCALE, abi.architecture),
+        (
+            (
+                name,
+                (work / "stock" / f"{name}.raw").read_bytes(),
+                (work / "zh" / f"{name}.raw").read_bytes(),
+                stock_rows.get(name, []),
+                zh_rows.get(name, []),
+            )
+            for name in routes
+        ),
+    )
     result.update(
         model=model,
         unknown_mmio=sorted(stock_unknown),
@@ -529,7 +547,9 @@ def main() -> None:
     )
     print(
         json.dumps(
-            {k: v for k, v in result.items() if k != "candidates"}, ensure_ascii=False, indent=2
+            {k: v for k, v in result.items() if k not in ("candidates", "layout")},
+            ensure_ascii=False,
+            indent=2,
         )
     )
 

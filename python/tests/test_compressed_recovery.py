@@ -111,14 +111,25 @@ class CompressedRecoveryTests(unittest.TestCase):
             device = root / "device"
             with patch(
                 "sys.argv",
-                ["compress", str(package), "--rom", str(source_rom), "--out", str(device), "--device-only"],
+                [
+                    "compress",
+                    str(package),
+                    "--rom",
+                    str(source_rom),
+                    "--out",
+                    str(device),
+                    "--device-only",
+                ],
             ):
                 self.assertEqual(main(), 0)
             self.assertEqual(
                 {p.name for p in device.iterdir()},
                 {"ZH_PATCH.BIN", "ZH_CN.G1L", "ZH_MENU.G1N"},
             )
-            self.assertEqual((device / "ZH_PATCH.BIN").read_bytes(), split_descriptor(plan, forward) + forward)
+            self.assertEqual(
+                (device / "ZH_PATCH.BIN").read_bytes(),
+                split_descriptor(bytes(plan), forward) + forward,
+            )
 
         # Bootcode/storage are not backed up or used for OS identity.
         rom[0] = 1

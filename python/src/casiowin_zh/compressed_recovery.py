@@ -299,7 +299,8 @@ def split_legacy(packed: bytes) -> tuple[list[bytes], list[bytes]]:
     pages = [packed[PAGE * (1 + i) : PAGE * (2 + i)] for i in range(unique)]
     if len(set(pages)) != unique:
         raise ValueError("Duplicate original page")
-    stock, target = [], []
+    stock: list[bytes] = []
+    target: list[bytes] = []
     for base in range(0, count, 32):
         stock.extend(pages[i] for i in indices[base : base + 16])
         target.extend(pages[i] for i in indices[base + 16 : base + 32])
@@ -348,9 +349,10 @@ def expand(stock_archive: bytes, forward: bytes, plan: bytes) -> bytes:
     if len(stock) != len(sectors) * 16:
         raise ValueError("Stock archive does not match plan")
     rebuilt = combine_legacy(stock, unpack_forward(stock, forward))
-    if len(rebuilt) != struct.unpack_from(">I", plan, 16)[0] or hashlib.sha256(
-        rebuilt
-    ).digest() != plan[92:124]:
+    if (
+        len(rebuilt) != struct.unpack_from(">I", plan, 16)[0]
+        or hashlib.sha256(rebuilt).digest() != plan[92:124]
+    ):
         raise ValueError("Reconstructed archive digest mismatch")
     return rebuilt
 
@@ -419,7 +421,9 @@ def main() -> int:
         args.out.mkdir(parents=True, exist_ok=False)
         for name, data in files.items():
             (args.out / name).write_bytes(data)
-        print(json.dumps({"original": len(original), "stock": len(backup), "forward": len(forward)}))
+        print(
+            json.dumps({"original": len(original), "stock": len(backup), "forward": len(forward)})
+        )
     except (OSError, ValueError) as exc:
         parser.exit(1, f"casiowin-compressed-recovery: {exc}\n")
     return 0

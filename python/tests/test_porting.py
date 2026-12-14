@@ -97,6 +97,56 @@ class PortingTest(unittest.TestCase):
             {994, *(entry.index for entry in additions)},
         )
 
+    def test_portable_direction_and_guide_menu_labels(self) -> None:
+        originals = {
+            122: "ffffe0800000a48880a44900bccb80a54900a4a900800000",
+            124: "ffffe0800000a0c440a12440a12540a12540b8c280800000",
+            564: "ffffe08000009e23e0a04080a6f880a210809e2080800000",
+            957: "ffffe0800000969080a49080a692a0a491c096d880800000",
+            958: "ffffe0800000969080a491c0a692a0a4908096d880800000",
+            959: "ffffe0800000969080a49040a693e0a4904096d880800000",
+            960: "ffffe0800000969080a49100a693e0a4910096d880800000",
+            1026: "fffff0fa8ac0fabab0c98ad0aabde0aabd90aa8de0ffffc0",
+            1027: "ffffe0800000a25d40a29140ab1c80a29080a25c80800000",
+        }
+        expected = {
+            122: "半",
+            124: "低",
+            564: "图文",
+            957: "下移",
+            958: "上移",
+            959: "右移",
+            960: "左移",
+            1026: "多键",
+            1027: "单键",
+        }
+        entries: Entries = [None] * 1119
+        for index, raster in originals.items():
+            entries[index] = bytes.fromhex(raster)
+        table = NativeTable(0, 0, "menu", (b"PowerUSB", 2, 5), entries, "")
+        selected = reviewed_menu_entries(table)
+        self.assertEqual({entry.index: entry.translation for entry in selected}, expected)
+        glyphs = load_glyphs()
+        for entry in selected:
+            original = entries[entry.index]
+            assert original is not None
+            rendered = menu_icon(original, entry.translation, glyphs)
+            self.assertNotEqual(original, rendered)
+            self.assertEqual(rendered[:3], original[:3])
+            self.assertTrue(all((rendered[y] & 31) == (original[y] & 31) for y in range(2, 24, 3)))
+            if entry.index == 1026:
+                # Filled labels retain seven glyph rows; their last row
+                # may lose pixels to the glyph, but must not extend the
+                # original filled silhouette into its reserved bevel.
+                self.assertEqual(rendered[-1] & 0x20, original[-1] & 0x20)
+                self.assertEqual(
+                    int.from_bytes(rendered[-3:], "big") & ~int.from_bytes(original[-3:], "big"),
+                    0,
+                )
+        # Similar English text must never admit a different native bitmap.
+        entries[957] = entries[958]
+        self.assertNotIn(957, {entry.index for entry in reviewed_menu_entries(table)})
+
     def test_reviewed_menu_addition_requires_exact_native_bitmap(self) -> None:
         original = bytes.fromhex("ffffe0800000c5d120ed1b50d5d550c51150c5d120800000")
         entries: Entries = [None] * 1102

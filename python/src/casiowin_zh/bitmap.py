@@ -74,7 +74,10 @@ def menu_icon(original: bytes, label: str, glyphs: dict[str, Glyph]) -> bytes:
     image = Bitmap(24, 8, original)
     top = int.from_bytes(original[:3], "big")
     shape = int.from_bytes(original[-3:], "big") & 0xFFFFE0
-    filled = shape in (0xFFFF00, 0xFFFFE0, 0xFFFF80)
+    # The original eActivity nKEY label has a one-column shorter bottom
+    # border and an extra protected top bit. Its content is still a filled
+    # 19-pixel menu, not a steep-bevel or open-outline label.
+    filled = shape in (0xFFFF00, 0xFFFFE0, 0xFFFF80) or (top == 0xFFFFF0 and shape == 0xFFFFC0)
     outline = (
         top in (0xFFFFE0, 0xFFFFC0, 0xFFFFE4)
         and original[3:6] == b"\x80\0\0"
@@ -91,7 +94,7 @@ def menu_icon(original: bytes, label: str, glyphs: dict[str, Glyph]) -> bytes:
     # Filled labels keep all seven glyph rows; ink may touch the bottom.
     # Side padding and the bevel above the last row are still protected.
     right = 18 if top == 0xFFFFC0 else 19
-    bevel = filled and shape != 0xFFFFE0
+    bevel = filled and shape in (0xFFFF00, 0xFFFF80)
     for y in range(1, 8 if not filled else 7):
         edge = right
         if bevel:

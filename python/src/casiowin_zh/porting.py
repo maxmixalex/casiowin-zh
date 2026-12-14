@@ -223,6 +223,15 @@ def inventory(data: bytes, reference: bytes | None = None) -> dict[str, object]:
 # resource digest. New shared entries are qualified independently for portable
 # builds, on either CPU family, by the complete stock raster at the native ID.
 REVIEWED_MENU_SOURCES = {
+    122: "416d4439d88f7030d9bed3dd1a9863c7394e8688111c913c9ccf01c3a4c7a3e1",
+    124: "5507e58ab88f1083b5e3237dacf681dbf3b44989bd909a63b50a2a809b64bd62",
+    564: "ba5d10773c183acd4a7d12df8ac52ab9820b0dcb9757d03dcdba72bf0b787d65",
+    957: "799eb50234368bebacc4bd9ea40ca3bdb5ff83377d6ad11a8300b4f407eacab4",
+    958: "445587014d8135f1b1105849d50f84add614855a79b12eed9dac7f83b1d53b3c",
+    959: "7cad0ebcc1e8352e518f374e19edc6df8c591b63123e26b18b19e34a7c0eb73f",
+    960: "1b4947471bfd4ed85b50f90bb42be910f25d610401231723564b80d895b1f926",
+    1026: "2c888d97ec6aab829ebdf137bfbd6c3895524d89c2c8230f8dacdaa4427985ac",
+    1027: "257a9a393b3a64551242cc49481719b82d1a7bf7368b042e68cfb007e1e27f2f",
     242: "05020a157a6f6e6ec81dfbac2d5d2a922a0b7db14aabad9c095da4ff67bd64c3",  # SEE
     1020: "0a3fbf0895606a6d243450231dd5e64f77b92a658e920c287c6b83b617dd31b8",  # e.g.
     1054: "c4247bbcead79e6c975eaa92e70d4c0d978d2b8d639b12d4f691c08e4abcf719",

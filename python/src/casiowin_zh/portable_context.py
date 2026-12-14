@@ -101,6 +101,20 @@ class ContextExperiment:
     bound_rules: tuple[ContextRule, ...] = ()
 
 
+def audit_bound_rule(rule: ContextRule, caller: int) -> ContextRule:
+    """Preserve compiled layout semantics in host-only relocated metadata."""
+    return replace(
+        rule,
+        caller=caller,
+        date_origin=(rule.date_origin or rule.caller) if rule.date_layout else rule.date_origin,
+        econ_origin=(
+            (rule.econ_origin or rule.caller)
+            if rule.numeric_unit_gap or rule.duration_layout
+            else rule.econ_origin
+        ),
+    )
+
+
 def aligned(n: int) -> int:
     return (n + 3) & ~3
 
@@ -549,5 +563,5 @@ def build_context_experiment(
         math_count,
         math_rule_count,
         compat_count,
-        tuple(replace(rule, caller=callers[rule.caller]) for rule in selected),
+        tuple(audit_bound_rule(rule, callers[rule.caller]) for rule in selected),
     )

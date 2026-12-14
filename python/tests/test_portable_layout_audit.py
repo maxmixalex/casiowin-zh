@@ -11,6 +11,7 @@ from casiowin_zh.catalog import (
     native_right_dialog,
     portable_context_label,
 )
+from casiowin_zh.portable_context import audit_bound_rule
 from portable_layout_audit import (
     Field,
     centered_ink_offset,
@@ -23,6 +24,31 @@ from portable_ui_audit import Row
 
 
 class PortableLayoutAuditTests(unittest.TestCase):
+    def test_relocated_unit_layout_retains_compiled_gap(self) -> None:
+        rule = ContextRule(
+            0x800CEEB0,
+            0,
+            21,
+            0,
+            11,
+            b" Interval  :\x01\x01\xe6Ksec\0",
+            " 采样间隔",
+            14,
+            18,
+            "微秒",
+        )
+        bound = audit_bound_rule(rule, 0x80010000)
+        self.assertTrue(rule.numeric_unit_gap)
+        self.assertTrue(bound.numeric_unit_gap)
+        self.assertEqual(fields(bound), fields(rule))
+        self.assertEqual(audit_bound_rule(bound, 0x80010002).econ_origin, rule.caller)
+        frame = self.render_glyphs(86, 16, "微秒")
+        self.assertEqual(
+            field_raster(frame, 16, fields(bound)[1], load_glyphs(), inverse=False)[0], {}
+        )
+        ordinary = replace(rule, caller=0x80010004)
+        self.assertFalse(audit_bound_rule(ordinary, 0x80010006).numeric_unit_gap)
+
     def test_static_geometry(self) -> None:
         rule = ContextRule(0x80010000, 0, 21, 0, 4, b"Test\0", "中A文", 0, 0, "")
         self.assertEqual(geometry_issues(rule), ("overflow",))

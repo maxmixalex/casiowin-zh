@@ -391,3 +391,26 @@ and E-CON on this build, plus both resource classes, shared setup and help.
 The corpus remains 39 of 43 collected independent OS builds; application
 coverage is now 539 of 624 combinations (86.4%). This is evidence coverage,
 not a count of translated strings.
+
+## Recovered Japanese 02.04 updater (2026-12-14)
+
+Official download: https://support.casio.jp/download.php?cid=004&pid=1090
+
+The complete 39,094,537-byte update ZIP passed ZIP CRC validation (SHA-256
+`e38599fef9dfbe804acc16249cbd57d1f394022f32484bc887093a6460b5cd17`).
+The existing offline extraction tool recovered eight checksum-valid OS windows
+without executing the updater. Four previously unavailable SH4A 02.04
+matrix identities were recovered exactly: 33e79493b696 (RC3081),
+8ec1f5766463 (RC3083), 08e81eb21a18 (RC3084), and 241bde139b19 (RC3085).
+SH3 RC3073 (a5119fe0e554) was also recovered, but is not runtime-qualified here.
+
+The complete decoded archives were retained privately. Each SH4A test uses
+an exact original Boot/OS prefix and disposable initialized emulator storage,
+not a user flash dump. All four completed original native USB resource
+transfer and cold readback, exact inverse, and unchanged Boot/OS checks.
+The original message language was English on all four. On main c4996b4,
+92 application/help paths (368 four-state LCD frames), 184/184 paired
+layout fields, native Chinese help scrolling, and English fallback passed.
+The newly exercised eight applications per build and help are partial
+matrix evidence, not complete UI or physical-device admission. No ROM or
+updater binaries are committed.

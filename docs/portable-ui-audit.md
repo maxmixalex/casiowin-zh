@@ -250,3 +250,43 @@ photogate hint. The native program syntax and editable names are preserved.
 All eight SH3 archives and four SH4A reference builds compose and reverse
 exactly. Physical-device admission and fixed-production catalogue are not
 changed.
+
+## Cross-generation application replay (2026-12-14)
+
+Against b0bfb4c, four independently identified SH4A archives completed
+a focused application sweep in stock English, Chinese, inactive English
+and restored English. The corpus includes spreadsheet graph/recall/store
+operations, finance dates and results, memory errors, eActivity file
+optimization and save prompts, program completion, equation solver,
+and power-setting states. The two later archives additionally cover
+the native System version list and scrolling.
+
+| OS digest prefix | Version | Paths | Paired fields passed | Pixels checked |
+|---|---|---:|---:|---:|
+| a2bdaf281c1b | 02.02 | 45 | 127/127 | 59,934 |
+| 6aadf8bc18bb | 02.03 | 45 | 127/127 | 59,934 |
+| 70f3667f451b | 02.09 SD | 51 | 130/130 | 61,656 |
+| 3643db302ada | 02.11 | 51 | 130/130 | 61,656 |
+| Total | | 192 | 514/514 | 243,180 |
+
+All 768 LCD checkpoints retain exact English fallback and unchanged
+original inputs. No residual existing-catalog Grid candidate, Mini
+candidate or layout review item was reported in this scope. Review
+of the remaining Grid hits identifies native language self-names,
+financial variable identifiers (including PV, FV, PMT, CPN, PRC,
+RDV and YLD), and user-visible resource filenames. They are intentionally
+not rewritten. This is focused runtime evidence, not an assertion that
+every application or UI string has been covered.
+
+The remaining 22 application matrix gaps are attached to the unavailable
+reference OS 8f42899d8752 (16) and Roadstar OS 21e8993c44da (6).
+Neither is replaced by another OS with a similar version label.
+Separately, an original-stock boot replay with a recent Emu98 0.2.1
+acceptance CLI build and the SH3 GII experimental model found that
+the known reference 62aab32111ef reaches the menu and RUN-MAT,
+while a5119fe0e554, d3a697ae4019, 6cec3a098dc7 and e0c853f074a6
+retain the same OSUpdate LCD across the attempted normal menu
+navigation. No CPU exception or illegal instruction is reported;
+that is not a boot pass. All four remain pending. No firmware
+or emulator boot condition was changed, and no installer admission
+or matrix status is expanded by this replay.

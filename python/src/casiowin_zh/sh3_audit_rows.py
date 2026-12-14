@@ -231,7 +231,7 @@ DYNAMIC_FRAMES = (
         0x2C,
         ((0, "locate"), (4, "grid0"), (6, "getter")),
         (
-            (0x36, 0x80113562, (674, 677, 485, 133)),
+            (0x36, 0x80113562, (674, 677, 485, 133, 371)),
             (0x62, 0x8011359A, (1,)),
         ),
     ),
@@ -325,6 +325,10 @@ def bind_audit_rows(
             for mid in ids:
                 msg = messages[mid]
                 rule = catalog.get((shared, msg)) if msg is not None else None
+                # The eActivity optimizer uses the shared storage
+                # notification with the original completion message ID.
+                if rule is None and shared == 0x80113562 and mid == 371 and msg is not None:
+                    rule = catalog.get((0x8014D366, msg))
                 if rule is not None:
                     found.append(replace(rule, caller=caller))
             if found:

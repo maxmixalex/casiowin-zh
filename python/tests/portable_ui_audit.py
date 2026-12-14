@@ -168,6 +168,26 @@ def corpus(*, include_econ: bool = True) -> dict[str, tuple[str, ...]]:
             "F2",
             *("DOWN",) * step,
         )
+    # Exercise document operations and the opened strip, not only the
+    # type chooser. Each starts with the same disposable blank document.
+    eact = ("3", "F1", "F2", "1", "EXE")
+    graph_strip = (*eact, "F2", "DOWN", "DOWN", "EXE")
+    all_routes.update(
+        {
+            "eact-file-menu": (*eact, "F1"),
+            "eact-file-save": (*eact, "F1", "F1"),
+            "eact-file-saveas": (*eact, "F1", "F2"),
+            "eact-file-saveas-name": (*eact, "F1", "F2", "2"),
+            "eact-file-optimize": (*eact, "F1", "F3"),
+            "eact-exit-modified": (*eact, "2", "EXE", "EXIT"),
+            "eact-exit-modified-cancel": (*eact, "2", "EXE", "EXIT", "AC/ON"),
+            "eact-strip-graph-open": (*graph_strip, "EXE"),
+            "eact-strip-graph-input": (*graph_strip, "EXE", "XTT", "EXE"),
+            "eact-strip-graph-quit": (*graph_strip, "EXE", "XTT", "EXE", "SHIFT", "EXIT"),
+            "eact-strip-delete": (*graph_strip, "F6", "F2"),
+            "eact-strip-vector-open": (*eact, "F2", *("DOWN",) * 12, "EXE", "EXE"),
+        }
+    )
     all_routes["sheet-move-down"] = ("4", "SHIFT", "MENU", "DOWN", "DOWN", "F1")
     all_routes["sheet-move-right"] = ("4", "SHIFT", "MENU", "DOWN", "DOWN", "F2")
     for group, routes in (

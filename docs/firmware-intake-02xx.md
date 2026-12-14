@@ -414,3 +414,39 @@ layout fields, native Chinese help scrolling, and English fallback passed.
 The newly exercised eight applications per build and help are partial
 matrix evidence, not complete UI or physical-device admission. No ROM or
 updater binaries are committed.
+
+## Recovered 2015.1204 and 2020.0910 SH4A help evidence (2026-12-14)
+
+The original CASIO Russia 02.09 and Planète Casio archived 02.11 update
+ZIPs were reacquired and matched the historical SHA-256 values recorded
+in `sh4a-matrix.md`. Five missing archive identities were restored exactly;
+the previously incomplete SD archive fixture was also rebuilt from the
+original prefix. All six passed native USB language/menu resource transfer,
+cold readback, exact inverse, and unchanged Boot/OS checks.
+
+| Version | RCDATA | OS digest prefix | Native resource bytes | Help paths |
+|---|---:|---|---:|---:|
+| 02.09 | 3080 (SD) | 70f3667f451b | 60,803 | 6 |
+| 02.09 | 3081 | 844538347c91 | 60,803 | 6 |
+| 02.09 | 3083 | 030998bde10b | 60,803 | 6 |
+| 02.09 | 3084 | 0b94151dd7b5 | 60,803 | 6 |
+| 02.11 | 3080 | 3643db302ada | 62,591 | 6 |
+| 02.11 | 3083 | e61c311119c4 | 62,591 | 6 |
+
+The stock-language selection was normalized through the original System
+menu for RC3081 and RC3084 of the 02.09 package. The initial RC3084
+unlocalized replay is excluded. The final six-build survey checks the
+main, sampling and converter help pages, exit to the E-CON menu, and
+single-line scroll on the first two help pages, in stock English,
+Chinese, inactive English and restored English. All 36 paths (144 LCD
+frames), 30/30 paired layout fields (22,680 pixels), and exact English
+fallback pass. The stock help page rasters match the independent English
+reference; no residual Mini candidate or layout review item remains in
+these paths. The E-CON3 product identifier is intentionally retained.
+
+The help column gains partial evidence for six established matrix entries
+(38/39, previously 32/39). Application coverage remains 602/624. This
+does not claim all help topics are exercised or expand physical-device
+admission. The unavailable early 02.02 reference OS 8f42899d8752 and the
+six Roadstar application gaps remain open. Firmware and updater binaries
+are retained outside the public repository.

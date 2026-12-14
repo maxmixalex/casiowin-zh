@@ -429,7 +429,12 @@ def bind_scan_rows(
     Missing/ambiguous variants remain native; the normal caller/source guard
     and exact/prefix catalogue grammar still apply at every draw.
     """
-    catalog = {(r.caller, r.pattern): r for r in load_context(locale / "context.tsv")}
+    catalog = {
+        (r.caller, r.pattern): r
+        for r in (
+            load_context(locale / "context.tsv") + load_context(locale / "context-legacy.tsv")
+        )
+    }
     rules: list[ContextRule] = []
     guards: dict[int, ContextGuard] = {}
     matched: set[tuple[int, bytes, int, int]] = set()

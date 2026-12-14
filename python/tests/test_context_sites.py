@@ -55,8 +55,8 @@ class ContextSiteTests(unittest.TestCase):
     def test_legacy_catalog(self) -> None:
         rules = load_context(LOCALE / "context-legacy.tsv")
         sites = load_anchors(DATA / "targets" / "legacy-context-sites.tsv")
-        self.assertEqual(len(rules), 114)
-        self.assertEqual(len(sites), 77)
+        self.assertEqual(len(rules), 124)
+        self.assertEqual(len(sites), 83)
         self.assertEqual({r.caller for r in rules}, {a.caller for a in sites})
         self.assertEqual(len({(r.caller, r.x, r.bound, r.pattern) for r in rules}), len(rules))
         self.assertTrue(all(not r.date_layout and not r.duration_layout for r in rules))

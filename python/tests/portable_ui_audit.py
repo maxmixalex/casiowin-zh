@@ -157,6 +157,28 @@ def corpus(*, include_econ: bool = True) -> dict[str, tuple[str, ...]]:
     all_routes["system-version-name"] = ("G", "F4", "F1")
     for step in (1, 4, 5, 8, 12, 16):
         all_routes[f"system-version-scroll-{step}"] = ("G", "F4", *("DOWN",) * step)
+    # Exercise the native power-setting values both while selected and after
+    # moving the cursor away. The classic no-backlight OS keeps its native
+    # menu behavior when the extra rows are absent.
+    power = ("G", "F2")
+    for key in ("F1", "F2"):
+        all_routes[f"system-power-{key.lower()}"] = (*power, key)
+    for depth in (1, 2):
+        for key in ("F1", "F2", "F3", "F4"):
+            all_routes[f"system-power-down{depth}-{key.lower()}"] = (
+                *power,
+                *("DOWN",) * depth,
+                key,
+            )
+    all_routes.update(
+        {
+            "system-power-60-unselected": (*power, "F2", "DOWN"),
+            "system-power-any-unselected": (*power, "DOWN", "F2", "UP"),
+            "system-power-10sec-unselected": (*power, "DOWN", "DOWN", "F1", "UP"),
+            "system-power-30sec-unselected": (*power, "DOWN", "DOWN", "F2", "UP"),
+            "system-power-always-unselected": (*power, "DOWN", "DOWN", "F3", "UP"),
+        }
+    )
     # Cover both list edges and the normal/selected eActivity strip labels.
     for step in (0, 4, 8, 12, 16, 20, 24):
         all_routes[f"eact-strip-scroll-{step}"] = (

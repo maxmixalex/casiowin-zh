@@ -64,4 +64,8 @@ class PortableUIAuditTests(unittest.TestCase):
         self.assertIn("deep-catalog-category-13", paths)
         self.assertIn("modern-app-econ", paths)
         self.assertIn("apps-memory-optimize", paths)
+        self.assertEqual(paths["system-power-60-unselected"], ("G", "F2", "F2", "DOWN"))
+        self.assertEqual(
+            paths["system-power-always-unselected"], ("G", "F2", "DOWN", "DOWN", "F3", "UP")
+        )
         self.assertGreater(len(corpus()), len(paths))

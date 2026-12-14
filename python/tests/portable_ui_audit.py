@@ -188,6 +188,27 @@ def corpus(*, include_econ: bool = True) -> dict[str, tuple[str, ...]]:
             "eact-strip-vector-open": (*eact, "F2", *("DOWN",) * 12, "EXE", "EXE"),
         }
     )
+    # Actual normal program termination, rather than only editor/list views.
+    program = ("B", "F3", "1", "EXE")
+    all_routes.update(
+        {
+            "program-empty-execute": (*program, "EXIT", "F1"),
+            "program-empty-execute-repeat": (*program, "EXIT", "F1", "EXE"),
+            "program-expression-execute": (*program, "2", "+", "3", "EXIT", "F1"),
+        }
+    )
+    # Use populated cells to exercise editing, GRAB and paste states.
+    filled_sheet = ("4", "1", "EXE", "2", "EXE", "UP", "UP")
+    all_routes.update(
+        {
+            "sheet-filled-edit": (*filled_sheet, "F2", "F3"),
+            "sheet-filled-grab": (*filled_sheet, "F2", "F3", "F1"),
+            "sheet-filled-insert": (*filled_sheet, "F4"),
+            "sheet-filled-delete": (*filled_sheet, "F3"),
+            "sheet-filled-copy": (*filled_sheet, "F2", "F2"),
+            "sheet-filled-paste": (*filled_sheet, "F2", "F2", "RIGHT", "F1"),
+        }
+    )
     all_routes["sheet-move-down"] = ("4", "SHIFT", "MENU", "DOWN", "DOWN", "F1")
     all_routes["sheet-move-right"] = ("4", "SHIFT", "MENU", "DOWN", "DOWN", "F2")
     for group, routes in (

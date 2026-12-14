@@ -87,5 +87,28 @@ def bind_program_context(
         (0x8A, 3, 0x80107D12),
     ):
         bind(base, call, 8, mid, shared)
+    # Program completion is a native status label, not the user's
+    # program text. Preserve the original blank prefix and status field.
+    done_frame = bytes.fromhex(
+        "903b73ff0f369038d32105fe430be4019434e515480b34fcd31e430b0009a44c0009952c"
+    )
+    if rom.count(done_frame) == 1:
+        caller = locate(rom, done_frame) + 24
+        if read_literal(rom, caller - 16) == grid - 0x34:
+            rows.append(
+                ContextRule(
+                    BASE + caller,
+                    0,
+                    21,
+                    17,
+                    21,
+                    b"                 Done\0",
+                    "已完成",
+                    0,
+                    0,
+                    "",
+                )
+            )
+            guards.append(ContextGuard(BASE + caller, 0x17C))
     validate_rows(rows, locale)
     return rows, guards

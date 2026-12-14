@@ -510,7 +510,9 @@ def collect(
     *,
     factory: bool = False,
     verify_english: bool = False,
+    initial_message_up: int = 0,
 ) -> dict[str, object]:
+    require(0 <= initial_message_up <= 5, "Invalid initial language navigation")
     original = staged.read_bytes()
     built = build_mini_experiment(original).render
     abi = built.abi
@@ -559,6 +561,12 @@ def collect(
             "EXIT",
             "MENU",
         )
+
+    # Some regional factory images start in French, not English. Use the
+    # independently observed original menu path for all four states before
+    # selecting Chinese; never count a different stock language as Chinese.
+    if initial_message_up:
+        initial += press("G", "F3", *("UP",) * initial_message_up, "F1", "EXIT", "EXIT", "MENU")
 
     restore = press(
         "G", "F3", "F6", "UP", "F1", "EXIT", "F6", *("UP",) * 5, "F1", "EXIT", "EXIT", "MENU"
@@ -677,6 +685,12 @@ def main() -> None:
     parser.add_argument("--model", choices=(*MODELS, "gii-sh4a-experimental"), required=True)
     parser.add_argument("--factory", action="store_true")
     parser.add_argument("--verify-english", action="store_true")
+    parser.add_argument(
+        "--initial-message-up",
+        type=int,
+        default=0,
+        help="Observed UP steps from the factory message language to English",
+    )
     parser.add_argument("--no-econ", action="store_true")
     parser.add_argument("--filter", default=".")
     parser.add_argument("--out", type=Path, required=True)
@@ -697,6 +711,7 @@ def main() -> None:
         routes,
         factory=args.factory,
         verify_english=args.verify_english,
+        initial_message_up=args.initial_message_up,
     )
     (args.out / "audit.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

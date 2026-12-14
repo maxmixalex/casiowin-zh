@@ -48,6 +48,7 @@ from casiowin_zh.catalog import (
     load_menus,
     load_object,
     load_pixel_labels,
+    load_portable_glyphs,
     load_raw_menus,
     mixed_script_boundary,
     native_centered_dialog,
@@ -474,16 +475,22 @@ class BuildTest(unittest.TestCase):
 
     def test_global_spacing_policy(self) -> None:
         glyphs = load_glyphs(supplement=LOCALE / "glyphs-sh3.json")
+        portable_glyphs = load_portable_glyphs(LOCALE, "sh4a")
         token = CONTEXT_GAP_CODE.to_bytes(2, "big")
         checked = 0
         for path in sorted(LOCALE.glob("context*.tsv")):
+            field_glyphs = (
+                portable_glyphs
+                if path.name in ("context-portable.tsv", "context-legacy.tsv")
+                else glyphs
+            )
             for rule in load_context(path):
                 for field in (rule.translation, rule.secondary_translation):
                     if not field:
                         continue
                     joins = sum(mixed_script_boundary(a, b) for a, b in pairwise(field))
-                    plain = encode_text(field, glyphs, context=True)
-                    spaced = encode_text(field, glyphs, context=True, mixed_spacing=True)
+                    plain = encode_text(field, field_glyphs, context=True)
+                    spaced = encode_text(field, field_glyphs, context=True, mixed_spacing=True)
                     self.assertEqual(spaced.replace(token, b""), plain)
                     self.assertEqual(spaced.count(token), joins)
                     self.assertEqual(context_text_width(field, True), text_width(field) + 2 * joins)

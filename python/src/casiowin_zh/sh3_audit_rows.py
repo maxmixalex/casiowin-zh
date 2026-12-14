@@ -378,6 +378,36 @@ def bind_audit_rows(
             guards.extend(
                 ContextGuard(caller, 0x70) for caller in sorted({r.caller for r in found})
             )
+    # The original eActivity strip chooser shares its immutable type names
+    # with the SH4A catalogue. The generated display rows retain scroll marks.
+    strip_head = bytes.fromhex("73fe33a08b22d310430b64e3a02100090000fffe")
+    strip_tail = bytes.fromhex("d335430b64e37d01e2063d278901af6b000964f3d331")
+    strip_base = unique(rom, strip_head)
+    if strip_base is not None:
+        selected = strip_base + 12
+        normal = selected + 0x46
+        if (
+            rom[normal - 6 : normal - 6 + len(strip_tail)] == strip_tail
+            and read_literal(rom, selected - 6) == BASE + abi.grid + 0xDE
+            and read_literal(rom, normal - 6) == BASE + abi.grid + 0xD2
+        ):
+            originals = {
+                msg[4:-1].strip()
+                for msg in messages
+                if msg is not None and msg.startswith(b"\xf9\xc9\xf9\xc9")
+            }
+            for call, shared in ((selected, 0x800D62CE), (normal, 0x800D62D8)):
+                for (site, pattern), rule in catalog.items():
+                    if site != shared:
+                        continue
+                    text = pattern[4:-1].strip()
+                    if text == b"Spreadsheet" and text not in originals:
+                        text = b"SpreadSheet"
+                        rule = replace(rule, pattern=pattern.replace(b"Spreadsheet", text))
+                    if text in originals:
+                        rules.append(replace(rule, caller=BASE + call))
+                guards.append(ContextGuard(BASE + call, 0x18))
+
     extra, extra_guards = bind_scan_rows(rom, locale)
     rules.extend(extra)
     guards.extend(extra_guards)

@@ -157,6 +157,19 @@ def corpus(*, include_econ: bool = True) -> dict[str, tuple[str, ...]]:
     all_routes["system-version-name"] = ("G", "F4", "F1")
     for step in (1, 4, 5, 8, 12, 16):
         all_routes[f"system-version-scroll-{step}"] = ("G", "F4", *("DOWN",) * step)
+    # Cover both list edges and the normal/selected eActivity strip labels.
+    for step in (0, 4, 8, 12, 16, 20, 24):
+        all_routes[f"eact-strip-scroll-{step}"] = (
+            "3",
+            "F1",
+            "F2",
+            "1",
+            "EXE",
+            "F2",
+            *("DOWN",) * step,
+        )
+    all_routes["sheet-move-down"] = ("4", "SHIFT", "MENU", "DOWN", "DOWN", "F1")
+    all_routes["sheet-move-right"] = ("4", "SHIFT", "MENU", "DOWN", "DOWN", "F2")
     for group, routes in (
         ("apps", application_navigation()),
         ("coverage", coverage_navigation()),

@@ -63,8 +63,8 @@ independently sourced factory dump.
 
 ## Native screens and language fallback
 
-Sixteen samples ran 26 checkpoints each in four independently booted states,
-giving 1,664 LCD captures. The unmodified OS with the same staged resources,
+Seventeen samples ran 26 checkpoints each in four independently booted states,
+giving 1,768 LCD captures. The unmodified OS with the same staged resources,
 inactive English and English restored through SYSTEM must agree across
 all 1,024 bytes at every checkpoint. Chinese entry screens must be distinct.
 The test checks reviewed Chinese title or softkey pixels on all 16 apps,
@@ -80,11 +80,62 @@ draw both the label and the value. The test checks each Han glyph directly,
 including the different field offsets on SH3 and SH4A.
 
 Two samples, RC3072 02.01 and Roadstar 02.05, also ran 12 LINK checkpoints
-in four states for another 96 captures. The sequence covers USB and 3pin,
+in four states for another 96 captures and a total of 1,864. The sequence covers USB and 3pin,
 wake on and off, and the four capture destinations. It finishes on the
 initial screen. No cable transfer or external probe is simulated by this test.
 Application names, program tokens, variable identifiers, user data and
 native file or resource names retain their original identity.
+
+## Early SH4A dialogs and E-CON2
+
+The [deep replay log](portable-deep-20261216.json) separates the discovery
+build from the build with the new translations. The two 02.02 rows share
+code. Only the 2011.0801.1921 archive is an independently obtained original.
+
+On the discovery build, the reconstructed 02.02 and Roadstar 02.05 each ran
+1,034 paths. Those paths yielded 776 and 885 distinct stock LCD images.
+Both English states matched the stock LCD on every path. The eActivity
+optimization screen intentionally shows work in progress. On Roadstar,
+the initial English status check sampled a busy NOR chip. Both English
+passes were repeated in batches from the same menu snapshots with a wait
+after the capture. All four states were also checked separately on that
+operation. The screenshot was unchanged and the NOR became idle.
+These split runs establish LCD equality. The focused runs below also check
+the union of observed MMIO addresses against stock in a single audit.
+
+The early release uses different display calls for regression headings,
+delete prompts, program search, spreadsheet graph selection and reset
+dialogs. The portable catalog adds 47 caller aliases, eight new sites and
+eleven text rules. The selected spreadsheet rows now use the same translated
+labels as the unselected rows while retaining native field widths. E-CON2 reuses three verified Mini
+translations for sampling and checks the native record groups for six
+conductivity and two photogate subtypes. An ambiguous or altered group
+does not qualify for the legacy mapping. The fixed installer is unchanged.
+
+| Patched OS | Paths | Paired Grid fields | Pixels checked | Matched softkeys |
+| --- | ---: | ---: | ---: | ---: |
+| 02.02 reconstructed | 96 + 32 | 434/434 | 239,904 | 336/336 |
+| 02.02 original archive | 96 | 355/355 | 185,304 | 260/260 |
+| 02.05 Roadstar | 90 | 356/356 | 190,806 | 234/234 |
+| Total | 314 | 1,145/1,145 | 616,014 | 830/830 |
+
+All 1,256 focused captures passed the four-state replay checks. Both English
+states matched stock byte for byte. On the same 128 reconstructed reference
+paths, visible words with a matching translation in the existing catalog
+fell from 86 distinct caller/source/word combinations to zero. A word can
+be a review hint even if the final rendering is intentional. The paired field
+total excludes 33 unpaired or obscured draws and native ASCII glyphs.
+Only softkeys with an exact table match enter the softkey total. Editable names such as the preview
+title, sensor names entered by users, model names, mathematical identifiers
+and program tokens are retained. No global text replacements are used.
+
+The additional 02.02 check reads final LCD pixels independently of the
+drawing trace. Each sample passed 21 fields on 16 pages, or 4,200 checked
+pixels, including every sensor variant. The check rejected the prior reset
+dialog and the intermediate untranslated conductivity preview. The general
+layout audit also reports a copied message prefix that loses its Chinese
+glyphs, even if string pairing fails. The old LINK capture produced three
+such findings. Each corrected LINK capture passed all three rows.
 
 ## Offline recovery
 
@@ -95,6 +146,22 @@ possible outcomes each, then tests recovery to both endpoints. This gives
 126 interruptions and 252 recoveries. The corresponding two matrix rows
 now have evidence for 51 of 51 samples including 30 prior results. No
 physical flash or compressed device installer was exercised.
+
+A separate extended TimedNor run covered three OS windows. The test
+interrupts each erase and the first, middle and last program operations
+when present in each sector. Every interruption is tried with three
+outcomes and recovery to both endpoints. The two 02.02 samples each
+passed 108 interruptions and 216 recoveries. Roadstar passed 138 and
+276 respectively. In total, 354 interruptions and 708 recoveries
+passed with blank virtual storage. Nine negative checks per sample
+also passed. These are separate from the basic 21-sample run.
+
+The reconstructed initialized image had insufficient contiguous erased
+space for the virtual NOR fixture. Its actual storage was left intact.
+Host install, uninstall and both recoveries succeeded on complete copies
+of both initialized images. The deep NOR run on a fully initialized
+Roadstar copy also passed after increasing the time allowance for
+extended runs. Its repeated cases are excluded from the totals.
 
 ## Reproduce privately
 
@@ -133,3 +200,31 @@ virtual storage after 0x250000. The reconstruction tool emits only a prefix.
 Each public LCD digest is SHA-256 of the per-page `lcd_sha256` object encoded
 as sorted, compact UTF-8 JSON without a trailing newline. Different user
 storage or settings may produce a different full-screen hash.
+
+The route names in the deep replay log are inputs to the existing
+`--filter` option. Use a clean directory and stage the current resources
+again after a Mini catalog change. Run the following from the project root
+with the observer build. Set `PAIR` to the 02.02 archive's `paired`
+directory from the matrix survey.
+
+```sh
+export PYTHONPATH=python/src:python/tests
+selection=$(python - <<'PY'
+import json
+from pathlib import Path
+log = json.loads(Path('docs/portable-deep-20261216.json').read_text())
+groups = log['route_groups']
+print('^(' + '|'.join(groups['common'] + groups['sensor_variants']) + ')$')
+PY
+)
+python python/tests/portable_ui_audit.py --emu98 "$EMU" \
+  --staged "$PAIR/staged.bin" --model gii-sh4a-experimental --factory \
+  --filter "$selection" --verify-english --out "$PRIVATE/early"
+python python/tests/portable_0202_pixels.py "$PRIVATE/early"
+```
+
+For an initialized reference, omit `--factory`. Its second run uses only
+the `related` group. Roadstar uses only `common`. Each focused pair digest
+is SHA-256 of sorted, compact JSON mapping the route name to the stock
+and Chinese LCD hashes in that order. The underlying firmware, snapshots
+and traces stay private.

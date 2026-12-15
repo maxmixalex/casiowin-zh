@@ -66,7 +66,11 @@ def verify(
             args = [str(nor), str(input_file), str(package)]
             if nor_deep:
                 args.append("--deep")
-            result = subprocess.run(args, capture_output=True, text=True, timeout=180, check=False)
+            # The exhaustive run repeats two full recoveries at each sampled
+            # operation in every sector. Keep the short timeout for smoke runs.
+            result = subprocess.run(
+                args, capture_output=True, text=True, timeout=900 if nor_deep else 180, check=False
+            )
             if result.returncode:
                 raise RuntimeError(f"TimedNor: {result.stderr.strip()}")
             nor_result = json.loads(result.stdout)

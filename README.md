@@ -28,7 +28,9 @@ The [2026-12-16 coverage report](docs/portable-coverage-20261216.md) records
 21 SH3 and 30 SH4A samples, including one reconstructed 02.02 reference.
 All 816 application cells have evidence. Dedicated workflows account for
 75 cells, and 741 have partial checks. The current portable build restores
-the three missing LINK option labels. SH3 02.06 still lacks an authenticated
+the three missing LINK option labels and translates additional 02.02 reset,
+regression, spreadsheet, program search and E-CON preview screens.
+SH3 02.06 still lacks an authenticated
 sample. Full string coverage and physical installation remain unverified.
 
 Slim retains the full BASIC token inventory in a compact G1L below 64 KiB.

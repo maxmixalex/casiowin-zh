@@ -16,6 +16,7 @@ from portable_matrix_integration import (
     check_link,
     survey,
 )
+from portable_ui_audit import corpus
 
 DOCS = Path(__file__).resolve().parents[2] / "docs"
 
@@ -81,7 +82,7 @@ class CoverageTests(unittest.TestCase):
         report = json.loads((DOCS / "portable-coverage-20261216.json").read_text(encoding="utf-8"))
         rows = {b["id"]: b for b in data["builds"]}
         self.assertEqual(set(report["apps"]), set(APPS))
-        self.assertEqual(len(report["samples"]), 16)
+        self.assertEqual(len(report["samples"]), 17)
         surveyed = {b["id"] for b in data["builds"] if b.get("survey") == "20261216"}
         self.assertEqual(len(surveyed), len(report["samples"]))
         self.assertEqual(surveyed, {s["os_sha256"][:12] for s in report["samples"]})
@@ -97,6 +98,28 @@ class CoverageTests(unittest.TestCase):
             self.assertEqual(row["header"], sample["header"])
             self.assertEqual(sample["frames"], len(STATES) * len(survey()))
             self.assertTrue(sample["exact_inverse"] and sample["native_cold_readback"])
+        deep = json.loads((DOCS / "portable-deep-20261216.json").read_text(encoding="utf-8"))
+        self.assertEqual(deep["emulator"], report["emulator"])
+        selected = deep["route_groups"]
+        available = corpus()
+        keys = [key for group in selected.values() for key in group]
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertLessEqual(set(keys), set(available))
+        images = {s["os_sha256"]: s["localized_os_sha256"] for s in report["samples"]}
+        for run in deep["focused"]:
+            self.assertEqual(run["localized_os_sha256"], images[run["os_sha256"]])
+            self.assertEqual(run["paths"], sum(len(selected[g]) for g in run["groups"]))
+            self.assertEqual(run["fields_checked"], run["fields_passed"])
+            self.assertEqual(run["english_differences"], 0)
+        self.assertEqual(sum(run["paths"] for run in deep["focused"]), 314)
+        self.assertEqual(sum(run["fields_passed"] for run in deep["focused"]), 1145)
+        self.assertEqual(len(deep["extended_nor"]), 3)
+        for run in deep["extended_nor"]:
+            self.assertIn(run["os_sha256"], images)
+            nor = run["timed_nor"]
+            self.assertGreater(nor["cut_cases"], 6)
+            self.assertEqual(nor["recovery_runs"], nor["cut_cases"] * 2)
+
         self.assertEqual(len({r["os_sha256"] for r in report["transactions"]}), 21)
         for run in report["transactions"]:
             for step in (

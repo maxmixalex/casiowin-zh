@@ -7,9 +7,12 @@ from pathlib import Path
 
 from casiowin_zh.build import OS_END, OS_START, ROM_SIZE, build_localization
 from casiowin_zh.catalog import (
+    CONTEXT_GAP_CODE,
     LOCALE,
+    TARGET,
     encode_text,
     load_glyphs,
+    load_int_list,
     load_object,
     object_dict,
     text_value,
@@ -23,6 +26,7 @@ from casiowin_zh.portable_grid_mini import (
     discover_sh3_bounds,
     discover_sh3_grid_mini,
 )
+from casiowin_zh.portable_messages import LINK_OPTION_PREFIXES, reviewed_message_entries
 from casiowin_zh.portable_mini import (
     build_mini_experiment,
     discover_layout,
@@ -35,6 +39,7 @@ from casiowin_zh.portable_mini import (
     source_offsets,
 )
 from casiowin_zh.portable_renderer import literal_address, locate, read_literal
+from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
 from casiowin_zh.sh3_audit_rows import CATEGORY_FRAMES, bind_audit_rows, bind_scan_rows
 from casiowin_zh.sh3_context import (
@@ -193,9 +198,23 @@ class PortableMiniTest(unittest.TestCase):
             build_localization(rom).language, HEADER_SIZE, "message", COUNTS["message"]
         )
         portable, _ = read_native(result.render.language, HEADER_SIZE, "message", COUNTS["message"])
+        original = english_table(discover_tables(rom), "message").entries
+        ids = load_int_list(load_object(TARGET)["active_ids"])
+        extras = reviewed_message_entries(original, ids)
         self.assertEqual(
-            [i for i, (a, b) in enumerate(zip(fixed, portable, strict=True)) if a != b], [334]
+            [i for i, (a, b) in enumerate(zip(fixed, portable, strict=True)) if a != b],
+            sorted([0, 334, 565, 658, *extras]),
         )
+        self.assertEqual(portable[0], b"Chinese\0")
+        for index in (565, 658):
+            # USB and SD carry one explicit two-pixel gap before the Han text.
+            gap = CONTEXT_GAP_CODE.to_bytes(2, "big")
+            text = portable[index]
+            assert text is not None
+            self.assertEqual(text.count(gap), 1)
+            self.assertEqual(text.replace(gap, b""), fixed[index])
+        for index in LINK_OPTION_PREFIXES:
+            self.assertEqual(portable[index], original[index])
         self.assertEqual(
             portable[334],
             encode_text("*****    重置    *****", load_glyphs(LOCALE / "glyphs.json")),
@@ -266,8 +285,8 @@ class PortableMiniTest(unittest.TestCase):
         )
         self.assertEqual(result.legacy_documents, 5)
         self.assertEqual(result.pixel_labels, 0)
-        self.assertEqual(result.legacy_context_rules, 114)
-        self.assertEqual(result.compat_context_rules, 819)
+        self.assertEqual(result.legacy_context_rules, 126)
+        self.assertEqual(result.compat_context_rules, 880)
         self.assertEqual(result.render.image[:OS_START], rom[:OS_START])
         self.assertEqual(result.render.image[OS_END:], rom[OS_END:])
         restored = bytearray(result.render.image)
@@ -327,8 +346,8 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["integral_bound_sites"], 6)
         self.assertEqual(combined["setup_context_sites"], 4)
         self.assertEqual(combined["setup_context_rules"], 192)
-        self.assertEqual(combined["econ_context_sites"], 32)
-        self.assertEqual(combined["econ_context_rules"], 599)
+        self.assertEqual(combined["econ_context_sites"], 33)
+        self.assertEqual(combined["econ_context_rules"], 613)
         errors = discover_error_rows(rom, result.render.abi)
         self.assertIn(len(errors), (56, 59))
         self.assertIn(len({row.rule.caller for row in errors}), (7, 8))
@@ -343,8 +362,8 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(combined["memory_context_rules"], 30)
         self.assertEqual(combined["finance_context_sites"], 34)
         self.assertEqual(combined["finance_context_rules"], 94)
-        self.assertEqual(combined["program_context_sites"], 10)
-        self.assertEqual(combined["program_context_rules"], 10)
+        self.assertEqual(combined["program_context_sites"], 11)
+        self.assertEqual(combined["program_context_rules"], 11)
         transfer_rules = 38 if rom.count(SHEET_TRANSFER_LATE) == 1 else 32
         vector_rules = 8 if transfer_rules == 38 else 0
         popup_rules = 2 if rom.count(LIST_NUMBER_DIALOG) == 1 else 0
@@ -352,17 +371,16 @@ class PortableMiniTest(unittest.TestCase):
         number_rules = 10 if number_sites else 0
         self.assertEqual(
             combined["math_context_sites"],
-            (57 if vector_rules else 54) + popup_rules + number_sites + 2,
+            (58 if vector_rules else 55) + popup_rules + number_sites + 2,
         )
         self.assertEqual(
             combined["math_context_rules"],
-            92 + transfer_rules + vector_rules + popup_rules + number_rules,
+            97 + transfer_rules + vector_rules + popup_rules + number_rules,
         )
         self.assertEqual(
             combined["bound_context_rules"],
-            1567
+            1516
             + len(bind_audit_rows(rom, result.render.abi)[0])
-            - 71
             + len(errors)
             + transfer_rules
             + vector_rules
@@ -373,8 +391,8 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(
             (len(math_rules), len(math_guards)),
             (
-                92 + transfer_rules + vector_rules + popup_rules + number_rules,
-                (75 if vector_rules else 69) + popup_rules + number_sites + 3,
+                97 + transfer_rules + vector_rules + popup_rules + number_rules,
+                (80 if vector_rules else 74) + popup_rules + number_sites + 3,
             ),
         )
         if popup_rules:
@@ -643,11 +661,17 @@ class PortableMiniTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unverified SH3 STAT result row call"):
             discover_stat_sites(bytes(damaged), result.render.abi)
         scan_rules, scan_guards = bind_scan_rows(rom)
-        self.assertIn((len(scan_rules), len(scan_guards)), ((79, 73), (77, 71)))
-        self.assertEqual(combined["fixed_context_coordinate_rules"], 185 + len(scan_rules))
+        self.assertIn(
+            (len(scan_rules), len(scan_guards)), ((100, 82), (102, 84), (103, 85), (105, 86))
+        )
+        grouped_rows = 128 if vector_rules else 126
+        self.assertEqual(
+            combined["fixed_context_coordinate_rules"], 106 + grouped_rows + len(scan_rules)
+        )
         audit_rows, audit_guards = bind_audit_rows(rom, result.render.abi)
         self.assertEqual(
-            (len(audit_rows), len(audit_guards)), (79 + len(scan_rules), 48 + len(scan_guards))
+            (len(audit_rows), len(audit_guards)),
+            (grouped_rows + len(scan_rules), 50 + len(scan_guards)),
         )
         self.assertEqual(
             sum(
@@ -665,7 +689,7 @@ class PortableMiniTest(unittest.TestCase):
         damaged = bytearray(rom)
         damaged[category_table + 3] ^= 1
         retained, _ = bind_audit_rows(bytes(damaged), result.render.abi)
-        self.assertEqual(len(retained), 52 + len(scan_rules))
+        self.assertEqual(len(retained), grouped_rows - 27 + len(scan_rules))
         self.assertEqual(combined["grid_mini"], 19)
         self.assertEqual(combined["raw_menu"], 34)
         self.assertEqual(next(r.rule.translation for r in errors if r.message_id == 82), "数学错误")
@@ -684,19 +708,19 @@ class PortableMiniTest(unittest.TestCase):
             discover_error_rows(bytes(damaged), result.render.abi)
         econ = discover_econ_sites(rom, result.render.abi)
         econ_rules, econ_guards = bind_econ_context(rom, result.render.abi)
-        self.assertEqual(len(econ_rules), 74)
-        self.assertEqual(len(econ_guards), 78)
+        self.assertEqual(len(econ_rules), 78)
+        self.assertEqual(len(econ_guards), 82)
         self.assertEqual({site.mode for site in econ}, {0, 1, 10, 11})
         econ_parents = discover_econ_form_parents(rom, result.render.abi)
-        self.assertEqual(len(econ_parents), 22)
+        self.assertEqual(len(econ_parents), 23)
         form_rules, form_guards = bind_econ_form_context(rom, result.render.abi)
-        self.assertEqual((len(form_rules), len(form_guards)), (408, 54))
-        self.assertEqual(len(combine_econ_context(rom, result.render.abi)[0]), 517)
+        self.assertEqual((len(form_rules), len(form_guards)), (412, 56))
+        self.assertEqual(len(combine_econ_context(rom, result.render.abi)[0]), 531)
         probe_parents = discover_econ_probe_parents(rom, result.render.abi)
         self.assertEqual(len(probe_parents), 4)
         self.assertEqual({offset for _, offset in probe_parents}, {0x84})
         extra, extra_guards = bind_econ_extra_context(rom, result.render.abi)
-        self.assertEqual((len(extra), len(extra_guards)), (39, 37))
+        self.assertEqual((len(extra), len(extra_guards)), (45, 43))
         # The native extra bindings must not accept a damaged parent or
         # a different original UI string.
         damaged = bytearray(rom)
@@ -714,7 +738,7 @@ class PortableMiniTest(unittest.TestCase):
         self.assertNotIn(confirmation, retained)
         notice = next(r for r in extra if r.pattern == b"Program Name\0")
         shared = [g for g in extra_guards if g.caller == notice.caller]
-        self.assertEqual(len(shared), 3)
+        self.assertEqual(len(shared), 4)
         self.assertTrue(all(g.source == 0 and g.value for g in shared))
         damaged = bytearray(rom)
         damaged[econ_parents[0][0] - BASE - 4] ^= 1

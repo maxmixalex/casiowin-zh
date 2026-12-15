@@ -105,9 +105,9 @@ class PortablePackageTest(unittest.TestCase):
                 local_package(stock, image, b"language", b"menu", report, protected_start=0x240000)
 
     def test_owned_full_packages(self) -> None:
-        for variable, legacy, compat, pixel in (
-            ("CASIOWIN_TEST_ROM", 0, 1, 10),
-            ("CASIOWIN_TEST_PORT_ROM", 114, 819, 0),
+        for variable, legacy, compat, pixel, sectors in (
+            ("CASIOWIN_TEST_ROM", 0, 4, 10, 6),
+            ("CASIOWIN_TEST_PORT_ROM", 126, 880, 0, 5),
         ):
             with self.subTest(variable=variable):
                 path = os.environ.get(variable)
@@ -126,4 +126,4 @@ class PortablePackageTest(unittest.TestCase):
                 self.assertEqual(profile["stock_firmware_sha256"], sha256(rom[OS_START:OS_END]))
                 self.assertEqual(image[:OS_START], rom[:OS_START])
                 self.assertEqual(image[OS_END:], rom[OS_END:])
-                self.assertEqual(len(profile["install_order"]), 5)
+                self.assertEqual(len(profile["install_order"]), sectors)

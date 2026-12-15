@@ -1,5 +1,9 @@
 # Portable UI audit
 
+The [2026-12-16 coverage report](portable-coverage-20261216.md) supersedes
+the historical sample counts and SH3 updater blockers below. It distinguishes
+application entries, dedicated workflows and physical installation.
+
 The previous fixed-profile scanner did not exercise the portable renderer.
 The opt-in `tools/emu98-portable-ui-audit.patch` adds a host-only Grid/Mini observer
 to the pinned Emu98 test source (7839388751d8e90d6120147a3151fcce3e5db874).
@@ -31,7 +35,14 @@ suite but retains ordinary E-CON application entry and survey routes.
 `--filter 'catalog|sys-reset|backup'` selects named paths for incremental
 verification; `--verify-english` additionally checks the patched English and
 restored English screens against stock. Every path reloads a clean menu
-snapshot. Reports and ROM images stay in the private output directory.
+snapshot. The default batch size is 64 routes per CLI process. Use
+`--batch-size` to change it. The first batch saves the original menu state,
+and all subsequent batches reload it for every route. The optimization
+progress checkpoint preserves its original timing. The guest then gets
+500 million more cycles to finish virtual flash activity before the final
+NOR status check. The extra frame separates the trailing draw calls from
+the next trace and does not count as another route. Reports and images
+stay in the private output directory.
 
 ## How to use results
 

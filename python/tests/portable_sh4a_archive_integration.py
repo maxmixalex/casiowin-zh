@@ -13,6 +13,7 @@ from pathlib import Path
 from casiowin_zh.build import CHECKSUM, OS_END, OS_START, ROM_SIZE
 from casiowin_zh.native import sha256
 from casiowin_zh.portable_mini import build_mini_experiment
+from casiowin_zh.portable_renderer import RenderExperiment
 from casiowin_zh.porting import build_menu_only
 from emu98_integration import keys, replay, require
 
@@ -21,6 +22,13 @@ RESOURCES = ("ZH_CN.G1L", "ZH_MENU.G1N")
 
 
 def stage(emu: Path, archive: Path, work: Path) -> dict[str, object]:
+    return stage_with_render(emu, archive, work)[0]
+
+
+def stage_with_render(
+    emu: Path, archive: Path, work: Path
+) -> tuple[dict[str, object], RenderExperiment]:
+    """Share the exact verified render with a subsequent LCD survey."""
     raw = archive.read_bytes()
     require(len(raw) in (OS_END, 0x270000), "Expected a disposable archive prefix")
     require(
@@ -108,7 +116,7 @@ def stage(emu: Path, archive: Path, work: Path) -> dict[str, object]:
         "native_usb_cold_readback": True,
         "exact_inverse": True,
         "boot_os_unchanged": True,
-    }
+    }, result
 
 
 def main() -> None:

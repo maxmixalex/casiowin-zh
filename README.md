@@ -23,12 +23,16 @@ transfer. This includes SD, AU, Slim and their regional equivalents.
 Native reduced fx-9750G/Graph 35+ OSes without Add-in support, fx-7400G
 variants without PC transfer, 01.xx and 03.xx/GIII are excluded. A machine
 already running a full compatible OS is judged by that OS, not its case label.
-Eight SH3 02.00, 02.01, 02.04 and 02.08 archives, including Slim 02.00,
-pass full virtual composition and native function-level body, menu, Mini,
-help, and 977–986 bound context-rule checks. 02.06 needs a sample.
-All eight pass original Chinese language import and selection in Emu98;
-Slim retains its full token inventory using a compact G1L below 64 KiB.
-See [SH3 evidence](docs/sh3-port-02xx.md) and the [native language regression](docs/sh3-native-language-qualification.md) for qualification limits.
+
+The [2026-12-16 coverage report](docs/portable-coverage-20261216.md) records
+21 SH3 and 30 SH4A samples, including one reconstructed 02.02 reference.
+All 816 application cells have evidence. Dedicated workflows account for
+75 cells, and 741 have partial checks. The current portable build restores
+the three missing LINK option labels. SH3 02.06 still lacks an authenticated
+sample. Full string coverage and physical installation remain unverified.
+
+Slim retains the full BASIC token inventory in a compact G1L below 64 KiB.
+See the [SH3 evidence](docs/sh3-port-02xx.md) and [native language checks](docs/sh3-native-language-qualification.md).
 
 The portable virtual-image compiler uses verified local instructions,
 resource signatures and allocation checks rather than a complete OS

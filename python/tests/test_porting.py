@@ -62,7 +62,7 @@ class PortingTest(unittest.TestCase):
         data, profile, count = build_menu_only(rom)
         table = english_table(discover_tables(rom), "menu")
         self.assertEqual(
-            (profile, count), ("casio-menu-0202", 625 + len(reviewed_menu_entries(table)))
+            (profile, count), ("casio-menu-0202", 624 + len(reviewed_menu_entries(table)))
         )
         entries = unpack_resource(data, "menu", count=1102, identity=table.identity)
         self.assertEqual(entries[0], b"Chinese\0")

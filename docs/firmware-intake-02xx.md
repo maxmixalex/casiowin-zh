@@ -1,5 +1,9 @@
 # fx-9860G SH3/SH4A 02.xx firmware intake and localization
 
+The [2026-12-16 coverage report](portable-coverage-20261216.md) supersedes
+the historical sample counts and SH3 updater blockers below. It distinguishes
+application entries, dedicated workflows and physical installation.
+
 ## Current scope
 
 The scope is exclusively Add-in-capable, PC-transfer-capable SH3/SH4A

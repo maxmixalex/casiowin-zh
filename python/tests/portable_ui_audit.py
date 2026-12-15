@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 from collections import Counter
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -523,6 +524,26 @@ def version_message_report(
     return {"fields_checked": counts, "fields_passed": passed, "review": review}
 
 
+def replay_batches(
+    routes: dict[str, tuple[str, ...]], setup: list[str], batch_size: int
+) -> Iterator[tuple[int, list[str]]]:
+    """Load one stock menu state before each route, even across CLI restarts."""
+    require(batch_size > 0, "Invalid route batch size")
+    items = list(routes.items())
+    for start in range(0, len(items), batch_size):
+        batch = items[start : start + batch_size]
+        commands = [] if start else [*setup, "snapshot-save start.snap"]
+        for name, route in batch:
+            commands.extend(["snapshot-load start.snap", *press(*route), f"frame {name}.raw"])
+            if name == "eact-file-optimize":
+                # Preserve the progress frame, then let the stock OS finish
+                # writing before we inspect NOR. A separate frame delimits
+                # the trailing trace so it cannot be attributed to the next page.
+                commands.extend(["wait 500000000", "frame optimize-settled.raw"])
+            commands.append("status")
+        yield len(batch), commands
+
+
 def collect(
     emu: Path,
     staged: Path,
@@ -533,7 +554,9 @@ def collect(
     factory: bool = False,
     verify_english: bool = False,
     initial_message_up: int = 0,
+    batch_size: int = 64,
 ) -> dict[str, object]:
+    require(batch_size > 0, "Invalid route batch size")
     require(0 <= initial_message_up <= 5, "Invalid initial language navigation")
     original = staged.read_bytes()
     built = build_mini_experiment(original).render
@@ -599,9 +622,6 @@ def collect(
     def run(tag: str, rom: Path, setup: list[str]) -> set[str]:
         folder = work / tag
         folder.mkdir()
-        commands = [*initial, *setup, "snapshot-save start.snap"]
-        for name, route in routes.items():
-            commands += ["snapshot-load start.snap", *press(*route), f"frame {name}.raw", "status"]
         env = dict(os.environ)
         if tag in ("stock", "zh"):
             env["EMU98_UI_AUDIT"] = (
@@ -609,46 +629,54 @@ def collect(
             )
         else:
             env.pop("EMU98_UI_AUDIT", None)
-        result = subprocess.run(
-            [
-                str(emu),
-                str(rom),
-                "--nor-timed",
-                *(["--strict-mmio"] if sh3 else []),
-                "--model",
-                model,
-                "--replay",
-                "-",
-            ],
-            cwd=folder,
-            input="\n".join(commands) + "\n",
-            text=True,
-            capture_output=True,
-            check=False,
-            env=env,
-            timeout=1800,
-        )
-        (folder / "grid.trace").write_text(result.stderr, encoding="utf-8")
-        require(result.returncode == 0, f"{tag} replay failed: {result.stderr[-1000:]}")
-        statuses = [
-            object_dict(json.loads(line))
-            for line in result.stdout.splitlines()
-            if line.startswith("{")
-        ]
-        statuses = [s for s in statuses if "illegal" in s]
-        require(len(statuses) >= len(routes), f"Missing checkpoints: {tag}")
-        require(
-            all(s["illegal"] == s["exceptions"] == 0 for s in statuses), f"Native CPU fault: {tag}"
-        )
-        require(
-            all(
-                object_dict(s["nor"])["rejected_commands"] == 0
-                and object_dict(s["nor"])["busy"] is False
-                for s in statuses
-            ),
-            f"Unexpected NOR state: {tag}",
-        )
-        return {addr for s in statuses for addr in object_dict(s["unknown_mmio"])}
+        # Limit the wall-time and trace size of each CLI invocation. Every
+        # route reloads the same guest snapshot, including the first route
+        # after a process boundary. Keep all batch statuses in the MMIO union.
+        unknown: set[str] = set()
+        for count, commands in replay_batches(routes, [*initial, *setup], batch_size):
+            result = subprocess.run(
+                [
+                    str(emu),
+                    str(rom),
+                    "--nor-timed",
+                    *(["--strict-mmio"] if sh3 else []),
+                    "--model",
+                    model,
+                    "--replay",
+                    "-",
+                ],
+                cwd=folder,
+                input="\n".join(commands) + "\n",
+                text=True,
+                capture_output=True,
+                check=False,
+                env=env,
+                timeout=1800,
+            )
+            with (folder / "grid.trace").open("a", encoding="utf-8") as trace:
+                trace.write(result.stderr)
+            require(result.returncode == 0, f"{tag} replay failed: {result.stderr[-1000:]}")
+            statuses = [
+                object_dict(json.loads(line))
+                for line in result.stdout.splitlines()
+                if line.startswith("{")
+            ]
+            statuses = [s for s in statuses if "illegal" in s]
+            require(len(statuses) >= count, f"Missing checkpoints: {tag}")
+            require(
+                all(s["illegal"] == s["exceptions"] == 0 for s in statuses),
+                f"Native CPU fault: {tag}",
+            )
+            require(
+                all(
+                    object_dict(s["nor"])["rejected_commands"] == 0
+                    and object_dict(s["nor"])["busy"] is False
+                    for s in statuses
+                ),
+                f"Unexpected NOR state: {tag}",
+            )
+            unknown.update(addr for s in statuses for addr in object_dict(s["unknown_mmio"]))
+        return unknown
 
     states = [("stock", staged, []), ("zh", localized, choose)]
     if verify_english:
@@ -713,6 +741,12 @@ def main() -> None:
         default=0,
         help="Observed UP steps from the factory message language to English",
     )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=64,
+        help="Routes per CLI process sharing the same menu snapshot",
+    )
     parser.add_argument("--no-econ", action="store_true")
     parser.add_argument("--filter", default=".")
     parser.add_argument("--out", type=Path, required=True)
@@ -734,6 +768,7 @@ def main() -> None:
         factory=args.factory,
         verify_english=args.verify_english,
         initial_message_up=args.initial_message_up,
+        batch_size=args.batch_size,
     )
     (args.out / "audit.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

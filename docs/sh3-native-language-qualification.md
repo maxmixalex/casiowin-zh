@@ -1,5 +1,9 @@
 # SH3 native language import and selection — 2026-12-11
 
+The [2026-12-16 coverage report](portable-coverage-20261216.md) supersedes
+the historical sample counts and SH3 updater blockers below. It distinguishes
+application entries, dedicated workflows and physical installation.
+
 Using unmodified Emu98 `6dca7bff60beb0738de91c3a7479aac9ee860281` and the
 portable Mini compiler, the native first-use initialization (F6, EXE, MENU)
 precedes original Bfile import of both G1L and G1N on a disposable stock ROM.

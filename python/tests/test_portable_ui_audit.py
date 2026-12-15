@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from portable_ui_audit import Row, cells, corpus, observations, visible_words
+from portable_ui_audit import Row, cells, corpus, observations, replay_batches, visible_words
 
 
 class PortableUIAuditTests(unittest.TestCase):
@@ -56,6 +56,27 @@ class PortableUIAuditTests(unittest.TestCase):
                 f"{line}\n{line}\nUIPAGE one.raw\nUIPAGE two.raw\n{line}\nUIPAGE three.raw\n"
             )
             self.assertEqual(observations(path), {"one": [row], "two": [], "three": [row]})
+
+    def test_batch_boundaries_and_busy_progress(self) -> None:
+        routes = {"first": ("1",), "eact-file-optimize": ("3", "F1"), "next": ("2",)}
+        (n1, first), (n2, second) = replay_batches(routes, ["boot"], 2)
+        self.assertEqual((n1, n2), (2, 1))
+        self.assertEqual(first[:2], ["boot", "snapshot-save start.snap"])
+        self.assertEqual(first.count("snapshot-load start.snap"), 2)
+        self.assertEqual(second[0], "snapshot-load start.snap")
+        self.assertNotIn("snapshot-save start.snap", second)
+        self.assertEqual(
+            first[-4:],
+            [
+                "frame eact-file-optimize.raw",
+                "wait 500000000",
+                "frame optimize-settled.raw",
+                "status",
+            ],
+        )
+        self.assertEqual(second[-2:], ["frame next.raw", "status"])
+        with self.assertRaisesRegex(RuntimeError, "batch size"):
+            list(replay_batches(routes, [], 0))
 
     def test_route_corpus(self) -> None:
         paths = corpus(include_econ=False)

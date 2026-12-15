@@ -79,7 +79,7 @@ class PortableSpecialTest(unittest.TestCase):
     def test_local_full_rom_roundtrip(self) -> None:
         for variable, count, bounds in (
             ("CASIOWIN_TEST_ROM", 19, True),
-            ("CASIOWIN_TEST_PORT_ROM", 18, False),
+            ("CASIOWIN_TEST_PORT_ROM", 19, True),
         ):
             with self.subTest(variable=variable):
                 path = os.environ.get(variable)

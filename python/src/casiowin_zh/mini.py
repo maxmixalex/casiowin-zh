@@ -252,6 +252,47 @@ class MiniSelection:
     sh3_sensors: tuple[Sh3SensorLabel, ...] = ()
 
 
+def legacy_sensor_records(rom: bytes) -> dict[int, int]:
+    """Find the audited E-CON2 range records used by the Mini preview.
+
+    The earlier conductivity labels use different spacing and units. Gate
+    and Pulley also occur in a second table. Require a unique complete block,
+    including its neighbor for the duplicate pair, before binding by ID.
+    """
+    result: dict[int, int] = {}
+    for prefix, ids, count, digest in (
+        (
+            b"Conductivity\0",
+            (15, 16, 17, 18, 19, 20),
+            7,
+            "67c95b472d5c6a1c9336afad9208fcb454c861e8f738875a1bd7597f2c456f0b",
+        ),
+        (
+            b"Photogate\0",
+            (30, 89),
+            4,
+            "62d7a91e8470103696305f1ef3a2f200dcca19cba1e93b6066492a3180e3ecde",
+        ),
+    ):
+        size = 48 * count
+        matches = []
+        start = 0x10000 - 1
+        while (start := rom.find(prefix, start + 1, 0x250000)) >= 0:
+            if (
+                start % 4 == 0
+                and start + size <= 0x250000
+                and sha256(rom[start : start + size]) == digest
+            ):
+                matches.append(start)
+        if len(matches) == 1:
+            for i, sensor in enumerate(ids, 1):
+                offset = matches[0] + 48 * i
+                if struct.unpack_from(">H", rom, offset + 28)[0] != sensor:
+                    raise ValueError("Legacy preview sensor ID differs")
+                result[sensor] = offset
+    return result
+
+
 def preview_interval_translation(source: bytes) -> str | None:
     """Mirror the bounded numeric prefix and complete unit match in the native hook."""
     for suffix, translation in PREVIEW_INTERVAL_UNITS:
@@ -1283,6 +1324,7 @@ def compile_mini(
         return source
 
     label_table, group_table, line_table = bytearray(), bytearray(), bytearray()
+    early_records = legacy_sensor_records(rom) if layout.legacy_viewer else {}
     seen_labels: set[tuple[int, int]] = set()
     for item in labels:
         row = object_dict(item)
@@ -1307,7 +1349,13 @@ def compile_mini(
         target_caller, target_offset = (
             (caller, offset) if selection is None else selection.labels[site]
         )
-        source_at(target_offset, row["sha256"])
+        # For these legacy subtypes the full source record and surrounding
+        # group are authenticated above in place of the modern label digest.
+        if (
+            caller != PREVIEW_SENSOR_CALLER
+            or early_records.get(number(row["sensor_id"])) != target_offset
+        ):
+            source_at(target_offset, row["sha256"])
         source_key = BASE + target_offset
         if caller == PREVIEW_SENSOR_CALLER:
             sensor_id = number(row["sensor_id"])

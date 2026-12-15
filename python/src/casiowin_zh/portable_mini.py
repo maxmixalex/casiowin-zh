@@ -29,6 +29,7 @@ from casiowin_zh.mini import (
     MiniSelection,
     Sh3SensorLabel,
     compile_mini,
+    legacy_sensor_records,
 )
 from casiowin_zh.native import (
     HEADER_SIZE,
@@ -137,6 +138,52 @@ def discover_legacy_expert(rom: bytes, entry: int) -> int | None:
     return candidates[0] if len(candidates) == 1 else None
 
 
+# The older sampling prompt holds the Mini function in r12 and issues
+# three consecutive calls with x=5 and y=13,23,33. The modern help catalog
+# provides the same three source strings, in that order.
+LEGACY_PROMPT_CALLS = re.compile(
+    rb"\xd6.\xe7\x10\xe5\x0d\x4c\x0b\xe4\x05"
+    rb"\xd6.\xe7\x10\xe5\x17\x4c\x0b\xe4\x05"
+    rb"\xd6.\xe7\x10\xe5\x21\x4c\x0b\xe4\x05",
+    re.S,
+)
+LEGACY_PROMPT_LABELS = (
+    (0x801AEF1C, b"*IS THE SENSOR CONNECTED?\0"),
+    (0x801AEF26, b"*CONNECT LINK-CABLE FIRMLY?\0"),
+    (0x801AEF30, b"*IS SAMPLING DONE?\0"),
+)
+
+
+def discover_legacy_prompt(rom: bytes, entry: int) -> dict[int, int]:
+    """Bind a complete, unambiguous E-CON2 prompt or retain native output."""
+    candidates = []
+    for match in LEGACY_PROMPT_CALLS.finditer(rom, OS_START, OS_END):
+        pos = match.start()
+        load = pos - 0x164
+        if pos % 2 or load < OS_START or match.end() + 0x400 > OS_END:
+            continue
+        # Check the path from the Mini load through the intervening branches.
+        if (
+            sha256(rom[load:pos])
+            != "2d8f14450d78ab7038abacc47c04edf814b7d2ecf2d78ad10b3a58ff81a5b864"
+        ):
+            continue
+        if read_literal(rom, load) != BASE + entry:
+            continue
+        sites = {}
+        for i, (key, source) in enumerate(LEGACY_PROMPT_LABELS):
+            call = pos + 10 * i
+            address = read_literal(rom, call) - BASE
+            if not OS_START <= address <= OS_END - len(source) or not rom.startswith(
+                source, address
+            ):
+                break
+            sites[key] = BASE + call + 10
+        else:
+            candidates.append(sites)
+    return candidates[0] if len(candidates) == 1 else {}
+
+
 def discover_legacy_viewer(rom: bytes, entry: int) -> tuple[MiniLayout, dict[int, int]]:
     """Check only the audited legacy E-CON viewer code and its Mini targets."""
     start = locate(rom, LEGACY_VIEWER_PREFIX)
@@ -157,6 +204,7 @@ def discover_legacy_viewer(rom: bytes, entry: int) -> tuple[MiniLayout, dict[int
         # Unknown preview code remains native; the independent help ABI is valid.
         preview = {}
     callers.update(preview)
+    callers.update(discover_legacy_prompt(rom, entry))
     expert = discover_legacy_expert(rom, entry)
     if expert is not None:
         callers[0x801BF39E] = expert
@@ -604,6 +652,7 @@ def select_sources(
         return cache[digest]
 
     fixed = discover_sh3_fixed_labels(rom, discover_abi(rom).grid + 0x6DC) if sh3 else {}
+    early_records = legacy_sensor_records(rom) if legacy and not sh3 else {}
     bound: dict[tuple[int, int], tuple[int, int]] = {}
     for item in labels:
         row = object_dict(item)
@@ -620,7 +669,9 @@ def select_sources(
         target = callers[caller]
         sensor = row.get("sensor_id")
         if type(sensor) is int:
-            if sensor == 0:
+            if caller == PREVIEW_SENSOR_CALLER and sensor in early_records:
+                candidates = [early_records[sensor]]
+            elif sensor == 0:
                 # The verified preview branch copies the native None label.
                 candidates = [
                     p

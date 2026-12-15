@@ -19,7 +19,7 @@ from casiowin_zh.catalog import (
     text_width,
 )
 from casiowin_zh.firmware_matrix import inspect_firmware
-from casiowin_zh.mini import MINI_LABEL_SITES
+from casiowin_zh.mini import MINI_LABEL_SITES, legacy_sensor_records
 from casiowin_zh.native import COUNTS, HEADER_SIZE, read_native, sha256
 from casiowin_zh.portable_grid_mini import (
     SH3_BOUND_ROUTES,
@@ -31,6 +31,7 @@ from casiowin_zh.portable_mini import (
     build_mini_experiment,
     discover_layout,
     discover_legacy_expert,
+    discover_legacy_prompt,
     discover_sh3_interval,
     discover_sh3_preview,
     discover_sh3_sensor_labels,
@@ -273,7 +274,32 @@ class PortableMiniTest(unittest.TestCase):
         layout, callers = discover_layout(rom)
         self.assertTrue(layout.legacy_viewer)
         expert = discover_legacy_expert(rom, layout.entry)
-        self.assertEqual(len(callers), 11 + int(expert is not None))
+        records = legacy_sensor_records(rom)
+        self.assertEqual(set(records), {15, 16, 17, 18, 19, 20, 30, 89})
+        self.assertEqual(legacy_sensor_records(rom[:OS_END]), records)
+        for first, group, length in ((15, set(range(15, 21)), 336), (30, {30, 89}, 192)):
+            first_row = records[first] - 48
+            changed = bytearray(rom)
+            changed[first_row + length - 1] ^= 1
+            self.assertEqual(set(legacy_sensor_records(bytes(changed))), records.keys() - group)
+            duplicate = bytearray(rom)
+            duplicate[0x20000 : 0x20000 + length] = rom[first_row : first_row + length]
+            self.assertEqual(set(legacy_sensor_records(bytes(duplicate))), records.keys() - group)
+        prompt = discover_legacy_prompt(rom, layout.entry)
+        self.assertEqual(set(prompt), {0x801AEF1C, 0x801AEF26, 0x801AEF30})
+        self.assertEqual(len(callers), 14 + int(expert is not None))
+        start_prompt = prompt[0x801AEF1C] - BASE - 10
+        self.assertFalse(discover_legacy_prompt(rom, layout.entry + 2))
+        for pos in (
+            start_prompt - 2,
+            start_prompt + 5,
+            start_prompt + 12,
+            start_prompt + 29,
+            *(read_literal(rom, start_prompt + 10 * i) - BASE for i in range(3)),
+        ):
+            altered = bytearray(rom)
+            altered[pos] ^= 1
+            self.assertFalse(discover_legacy_prompt(bytes(altered), layout.entry))
         if expert is not None:
             self.assertEqual(callers[0x801BF39E], expert)
         self.assertNotEqual(layout.sensor_caller, 0)
@@ -281,12 +307,12 @@ class PortableMiniTest(unittest.TestCase):
         self.assertEqual(layout.sensor_buffer_offset, 0)
         result = build_mini_experiment(rom)
         self.assertEqual(
-            (result.labels, result.documents, result.lines), (51 + int(expert is not None), 14, 354)
+            (result.labels, result.documents, result.lines), (62 + int(expert is not None), 14, 354)
         )
         self.assertEqual(result.legacy_documents, 5)
         self.assertEqual(result.pixel_labels, 0)
         self.assertEqual(result.legacy_context_rules, 126)
-        self.assertEqual(result.compat_context_rules, 880)
+        self.assertEqual(result.compat_context_rules, 937)
         self.assertEqual(result.render.image[:OS_START], rom[:OS_START])
         self.assertEqual(result.render.image[OS_END:], rom[OS_END:])
         restored = bytearray(result.render.image)
@@ -304,7 +330,7 @@ class PortableMiniTest(unittest.TestCase):
         damaged_preview[preview_start + 0x82] ^= 1
         fallback, sites = discover_layout(bytes(damaged_preview))
         self.assertTrue(fallback.legacy_viewer)
-        self.assertEqual(len(sites), 4 + int(expert is not None))
+        self.assertEqual(len(sites), 7 + int(expert is not None))
         self.assertEqual((fallback.sensor_caller, fallback.interval_caller), (0, 0))
 
     def test_sh3_help_port(self) -> None:

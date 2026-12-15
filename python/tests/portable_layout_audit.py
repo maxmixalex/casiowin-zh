@@ -168,6 +168,11 @@ def layout_report(
     pages: Iterable[tuple[str, bytes, bytes, Iterable[NativeRow], Iterable[NativeRow]]],
 ) -> dict[str, object]:
     """Review queue; no automatic pass for unsupported or occluded fields."""
+    message_codes = {
+        glyph.code.to_bytes(2, "big")
+        for glyph in glyphs.values()
+        if glyph.scope == "message" and glyph.code is not None
+    }
     by_caller: dict[int, list[ContextRule]] = defaultdict(list)
     static = []
     counts: Counter[str] = Counter()
@@ -212,8 +217,11 @@ def layout_report(
     for name, stock, zh, stock_rows, zh_rows in pages:
         counts["pages"] += 1
         paired: dict[tuple[int, int, int, int, int, bytes], list[NativeRow]] = defaultdict(list)
+        encoded_rows: dict[tuple[int, int, int, int, int], list[NativeRow]] = defaultdict(list)
         for row in zh_rows:
             paired[row_key(row)].append(row)
+            if row.source[:2] in message_codes:
+                encoded_rows[row_key(row)[:5]].append(row)
         seen: set[tuple[int, int, int, int, int, bytes]] = set()
         for row in stock_rows:
             key = row_key(row)
@@ -238,6 +246,25 @@ def layout_report(
                 continue
             if not any(all(field_survives(z, zh, f) for f in regions) for z in paired.get(key, ())):
                 counts["unpaired_or_occluded"] += 1
+                # A G1L prefix copied to a native scratch buffer can lose its
+                # glyphs AND change the source bytes used for normal pairing.
+                # Flag only a visible replacement at the exact same site.
+                # It never counts as a paired field or a successful match.
+                first = regions[0]
+                x = first.start + first.padding
+                if (
+                    first.text
+                    and first.text[0] in glyphs
+                    and x + 8 <= first.end
+                    and len(set(pixels(stock, x, row.y * 8, 8, 7))) > 1
+                    and len(set(pixels(zh, x, row.y * 8, 8, 7))) == 1
+                    and any(
+                        z.source != row.source and field_survives(z, zh, first)
+                        for z in encoded_rows.get(key[:5], ())
+                    )
+                ):
+                    flag(row, name, rule, "blank-message-prefix", {"x": x})
+                    seen.add(key)
                 continue
             seen.add(key)
             if all(

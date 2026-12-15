@@ -49,6 +49,33 @@ class PortableLayoutAuditTests(unittest.TestCase):
         ordinary = replace(rule, caller=0x80010004)
         self.assertFalse(audit_bound_rule(ordinary, 0x80010006).numeric_unit_gap)
 
+    def test_copied_prefix_missing_from_final_lcd(self) -> None:
+        glyphs = load_glyphs()
+        code = next(g.code for g in glyphs.values() if g.scope == "message" and g.code is not None)
+        rule = ContextRule(0x80010000, 0, 0, 0, 21, b"Label:USB\0", "中文", 0, 0, "")
+        stock = self.render_glyphs(0, 16, "中")
+        blank = bytes(1024)
+        row = Row(rule.caller, 0, 2, 0, 0, rule.pattern, stock[256:384])
+        missing = replace(row, source=code.to_bytes(2, "big") + b":USB\0", rendered=bytes(128))
+        visible = replace(missing, rendered=stock[256:384])
+        report = layout_report(
+            [rule],
+            glyphs,
+            [
+                ("lost", stock, blank, [row, row], [missing]),
+                ("different-site", stock, blank, [row], [replace(missing, caller=rule.caller + 2)]),
+                ("overwritten", stock, blank, [row], [visible]),
+                ("visible", stock, stock, [row], [visible]),
+            ],
+        )
+        candidates = cast(list[dict[str, object]], report["layout_candidates"])
+        self.assertEqual(len(candidates), 1)
+        self.assertEqual(candidates[0]["issue"], "blank-message-prefix")
+        self.assertEqual(candidates[0]["routes"], ["lost"])
+        counts = cast(dict[str, int], report["counts"])
+        self.assertEqual(counts["review_hits"], 1)
+        self.assertNotIn("fields_passed", counts)
+
     def test_static_geometry(self) -> None:
         rule = ContextRule(0x80010000, 0, 21, 0, 4, b"Test\0", "中A文", 0, 0, "")
         self.assertEqual(geometry_issues(rule), ("overflow",))

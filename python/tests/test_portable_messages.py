@@ -67,11 +67,14 @@ class PortableResourcesTest(unittest.TestCase):
             entries[int(key)] = text_value(row["source"]).encode("ascii") + b"\0"
         ids = load_int_list(load_object(TARGET)["active_ids"])
         selected = reviewed_message_entries(entries, ids)
-        self.assertEqual(len(selected), 87)
+        self.assertEqual(len(selected), 84)
+        # The stock getter appends USB/3pin, On/Off and the capture destination
+        # before the full-row translator sees the buffer.
+        self.assertTrue({553, 554, 555}.isdisjoint([*ids, *selected]))
         self.assertEqual(selected[163], "行变换")
         entries[163] = b"Different source\0"
         self.assertNotIn(163, reviewed_message_entries(entries, ids))
-        self.assertEqual(len(reviewed_message_entries(entries[:900], ids)), 80)
+        self.assertEqual(len(reviewed_message_entries(entries[:900], ids)), 77)
         entries[537] = b"Different warning line\0"
         self.assertTrue(
             all(i not in reviewed_message_entries(entries, ids) for i in range(536, 542))

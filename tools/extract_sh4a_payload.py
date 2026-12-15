@@ -3,13 +3,14 @@
 
 Input is the compressed PE resource, not the installer executable. Only the
 known 4 MiB and 0x270000-byte image layouts are accepted. Some official
-updaters omit one bootcode literal at compressed offset 0x3000; verify the
-entire decompression and the stock OS checksum before creating any output.
+updaters omit one compressed byte at compressed offset 0x3000; verify the
+decoded boot window as well as the stream length and stock OS checksum.
 A valid checksum does not establish CPU architecture; this decoder can also
 accept SH3 payloads. Audit the decoded image with firmware_matrix.
 """
 
 import argparse
+import hashlib
 import struct
 from pathlib import Path
 
@@ -56,16 +57,35 @@ def decompress(data: bytes) -> bytes:
     return bytes(output)
 
 
+# Some updaters omit one byte at offset 0x3000. Depending on the LZSS
+# packing it belongs to a literal, a match or a flag byte. The OS checksum
+# begins at 0x10000, so an incorrect boot literal can pass that check.
+# Match eight bytes on each side and independently verify the decompressed
+# 256-byte page against the archive dumps. Never guess on an unknown stream.
+GAP = 0x3000
+SH3_PAGE = (0x4300, "9d304c59c282beaa1a6d795ca51980836cc7439eba86f23fd543b182ea784b83")
+SH4A_PAGE = (0x3A00, "efc2c2d5e67406fb892b4c328bb4a7cd4ac6136885f32e08529a32eaa24ae5dd")
+GAP_FORMATS = {
+    bytes.fromhex("8c00da9c10585e3334d8d006cf02cef1"): (0xD3, SH3_PAGE),
+    bytes.fromhex("148c00da9c10585ed3b134d006cf02ce"): (0x33, SH3_PAGE),
+    bytes.fromhex("00da9c10585e33d3d006eccf02cef189"): (0x34, SH3_PAGE),
+    bytes.fromhex("da9c10585e33d334d006cf02cef18904"): (0xD8, SH3_PAGE),
+    bytes.fromhex("ff1e2120e5042c52ff67d66867c2a073"): (0xDC, SH4A_PAGE),
+}
+
+
 def decode(data: bytes) -> bytes:
-    candidates = [data]
-    if len(data) > 0x3000:
-        candidates.append(data[:0x3000] + b"\xdc" + data[0x3000:])
-    for candidate in candidates:
-        try:
-            return decompress(candidate)
-        except (ValueError, IndexError, struct.error):
-            continue
-    raise ValueError("No verified CASIOWIN decoding")
+    repair = GAP_FORMATS.get(data[GAP - 8 : GAP + 8])
+    try:
+        if repair is None:
+            return decompress(data)
+        byte, (start, expected) = repair
+        image = decompress(data[:GAP] + bytes([byte]) + data[GAP:])
+    except (ValueError, IndexError, struct.error) as exc:
+        raise ValueError("No verified CASIOWIN decoding") from exc
+    if hashlib.sha256(image[start : start + 256]).hexdigest() != expected:
+        raise ValueError("Unverified reconstructed boot window")
+    return image
 
 
 def main() -> int:

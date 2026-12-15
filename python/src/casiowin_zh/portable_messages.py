@@ -52,6 +52,10 @@ SOURCE_IDS = {
 
 
 PORTABLE_LANGUAGE_NAME = b"Chinese\0"
+# LINK appends a native value to each of these prefixes in a scratch buffer.
+# The message painter only accepts exact resource pointers. Encoding the prefix
+# in G1L would make its Han glyphs disappear and defeat the complete-row rules.
+LINK_OPTION_PREFIXES = frozenset({553, 554, 555})
 PORTABLE_MATCH_LIMIT = (0x2000 - 0x1D04) // 4
 
 
@@ -108,6 +112,7 @@ def reviewed_message_entries(
             str(index) != key
             or not 0 < index < 1195
             or index in active_ids
+            or index in LINK_OPTION_PREFIXES
             or set(row) != {"source", "translation"}
         ):
             raise ValueError(f"Invalid portable message entry {key}")

@@ -138,7 +138,9 @@ def large_cfb_streams(data: bytes) -> Iterator[bytes]:
         entry = span(directory, pos, 128)
         length = int.from_bytes(entry[120:128], "little")
         # The firmware-bearing PE lives in a normal FAT stream, never MiniFAT.
-        if entry[66] != 2 or length < 10_000_000:
+        # The 02.01 updater splits its payloads across smaller PE streams.
+        # Keep the normal FAT lower bound well above the MiniFAT range.
+        if entry[66] != 2 or length < 1_000_000:
             continue
         require(length <= len(data), "Invalid stream length")
         blob = chain(u32(entry, 116))

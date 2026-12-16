@@ -310,9 +310,9 @@ class PortableMiniTest(unittest.TestCase):
             (result.labels, result.documents, result.lines), (62 + int(expert is not None), 14, 354)
         )
         self.assertEqual(result.legacy_documents, 5)
-        self.assertEqual(result.pixel_labels, 0)
+        self.assertEqual(result.pixel_labels, 10)
         self.assertEqual(result.legacy_context_rules, 126)
-        self.assertEqual(result.compat_context_rules, 937)
+        self.assertEqual(result.compat_context_rules, 940)
         self.assertEqual(result.render.image[:OS_START], rom[:OS_START])
         self.assertEqual(result.render.image[OS_END:], rom[OS_END:])
         restored = bytearray(result.render.image)
@@ -687,17 +687,15 @@ class PortableMiniTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unverified SH3 STAT result row call"):
             discover_stat_sites(bytes(damaged), result.render.abi)
         scan_rules, scan_guards = bind_scan_rows(rom)
-        self.assertIn(
-            (len(scan_rules), len(scan_guards)), ((100, 82), (102, 84), (103, 85), (105, 86))
-        )
-        grouped_rows = 128 if vector_rules else 126
+        self.assertIn((len(scan_rules), len(scan_guards)), ((99, 81), (101, 83)))
+        grouped_rows = (128 if vector_rules else 126) + 8  # linear solver rows
         self.assertEqual(
             combined["fixed_context_coordinate_rules"], 106 + grouped_rows + len(scan_rules)
         )
         audit_rows, audit_guards = bind_audit_rows(rom, result.render.abi)
         self.assertEqual(
             (len(audit_rows), len(audit_guards)),
-            (grouped_rows + len(scan_rules), 50 + len(scan_guards)),
+            (grouped_rows + len(scan_rules), 57 + len(scan_guards)),
         )
         self.assertEqual(
             sum(

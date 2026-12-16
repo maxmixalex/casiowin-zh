@@ -39,9 +39,10 @@ from casiowin_zh.context_sites import (
     load_shared_aliases,
 )
 from casiowin_zh.native import HEADER_SIZE
+from casiowin_zh.portable_dialogs import bind_dialogs, bind_linear_calls
 from casiowin_zh.portable_menu import build_menu_experiment, menu_candidate_base
 from casiowin_zh.portable_pixel import SITES as PIXEL_SITES
-from casiowin_zh.portable_pixel import select_pixel_labels
+from casiowin_zh.portable_pixel import legacy_pixel_labels, select_pixel_labels
 from casiowin_zh.portable_renderer import RenderExperiment, grid_jump, native_layout
 from casiowin_zh.relocation import allocate_erased
 from casiowin_zh.renderer import BASE, context_code, date_code, pixel_label_code, pixel_painter
@@ -407,8 +408,19 @@ def build_context_experiment(
         selected, callers, compat_count = merge_shared_aliases(
             selected, callers, source, aliases, bind_index(index, [a.anchor for a in aliases])
         )
+        if anchors is None:
+            dialogs = bind_dialogs(rom, result.abi) + bind_linear_calls(rom, result.abi, locale)
+            sites = {row.caller for row in dialogs}
+            if sites.intersection(callers) or sites.intersection(callers.values()):
+                raise ValueError("Conflicting native dialog call sites")
+            selected.extend(dialogs)
+            callers.update({site: site for site in sites})
     if not selected:
         raise ValueError("No uniquely matched context rules")
+    if result.abi.legacy and anchors is None:
+        pixel_rules = legacy_pixel_labels(
+            rom, result.abi, load_pixel_labels(locale / "pixel-labels.tsv")
+        )
     glyphs = load_portable_glyphs(locale, result.abi.architecture)
     selected = [portable_context_label(rule) for rule in selected]
     records, pool, directory = compile_context(selected, glyphs, mixed_spacing=True)
@@ -429,7 +441,8 @@ def build_context_experiment(
         pool += pixel_pool
     if len(pool) > CONTEXT_POOL_LIMIT:
         raise ValueError("Portable context text exceeds audited pool bounds")
-    directory_at = 0xA20 if pixel_rules else 0x780 if fixed else 0x600
+    pixel_at = 0x780 if fixed else 0x600
+    directory_at = pixel_at + (0x420 if pixel_rules else 0)
     sources_at = aligned(directory_at + len(directory))
     records_at = aligned(sources_at + len(fixed_table))
     text_at = aligned(records_at + len(records))
@@ -483,7 +496,7 @@ def build_context_experiment(
         )
         if linked_pool != pool[pixel_text_at:]:
             raise ValueError("Pixel label text changed during relocation")
-        pixel_base = base + 0x600
+        pixel_base = base + pixel_at
         print_offset = layout.print_entry - BASE
         jump = Assembler(layout.print_entry)
         jump.lit(0, BASE + pixel_base)

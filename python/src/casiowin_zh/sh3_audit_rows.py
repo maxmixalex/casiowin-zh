@@ -11,6 +11,7 @@ from pathlib import Path
 
 from casiowin_zh.build import OS_END, OS_START
 from casiowin_zh.catalog import DATA, LOCALE, ContextRule, load_context
+from casiowin_zh.native import sha256
 from casiowin_zh.portable_renderer import NativeABI, read_literal
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
@@ -412,6 +413,9 @@ def bind_audit_rows(
                         rules.append(replace(rule, caller=BASE + call))
                 guards.append(ContextGuard(BASE + call, 0x18))
 
+    solver, solver_guards = bind_linear_solver(rom, abi, locale)
+    rules.extend(solver)
+    guards.extend(solver_guards)
     extra, extra_guards = bind_scan_rows(rom, locale)
     rules.extend(extra)
     guards.extend(extra_guards)
@@ -490,3 +494,97 @@ def bind_scan_rows(
         guards[caller] = guard
         rules.append(replace(rule, caller=caller))
     return rules, list(guards.values())
+
+
+# The old bounds window included relocated data before the actual
+# instructions, so it worked on just one model. Match code only and check
+# all four target literals and stack sources as one linear-mode layout.
+SOLVER_ENTRY = (
+    bytes.fromhex("d30b430b0009d5109411d210420b34fc940dd30f430b34fc62f232808b01a0810009a07f2ce0"),
+    bytes.fromhex("d311430b0009d515941cd215420b34fc9418d314430b34fc62f232808b01a0810009a07f2ce0"),
+    bytes.fromhex("d311430b0009d516941dd216420b34fc9419d315430b34fc62f232808b01a0820009a0802de0"),
+)
+SOLVER_EDIT = (
+    bytes.fromhex(
+        "480b64e365d34a0b64e362b222288b05d319e515430b64e3a12e0009d317e515430b64e3a1280009"
+    ),
+    bytes.fromhex(
+        "480b64e365d34a0b64e362b222288b05d319e515430b64e3a1510009d317e515430b64e3a14b0009"
+    ),
+)
+SOLVER_LIMITS = (
+    bytes.fromhex(
+        "d345e515430b64e3609388018b1953f143158b3955f6d341430be41552f49379223073ac52f3223052f2e300223052f163b2"
+    ),
+    bytes.fromhex(
+        "e515d31f430b64e3609388018b3f53f143158b5f55f6d31b430be41552f49312223052f373ac2230e30052f2223052f17201"
+    ),
+)
+
+
+def bind_linear_solver(
+    rom: bytes, abi: NativeABI, locale: Path = LOCALE
+) -> tuple[list[ContextRule], list[ContextGuard]]:
+    if abi.architecture != "sh3":
+        return [], []
+    starts = [
+        (i, rom.find(frame, OS_START, OS_END))
+        for i, frame in enumerate(SOLVER_ENTRY)
+        if frame in rom[OS_START:OS_END]
+    ]
+    if len(starts) != 1:
+        return [], []
+    index, entry = starts[0]
+    late = int(index == 2)
+    edit = unique(rom, SOLVER_EDIT[late])
+    bounds = unique(rom, SOLVER_LIMITS[late])
+    if (
+        edit is None
+        or bounds is None
+        or unique(rom, SOLVER_ENTRY[index]) is None
+        or not OS_START <= entry < edit < bounds < OS_END - 512
+        or (entry | edit | bounds) % 2
+    ):
+        return [], []
+    for at, target in (
+        (entry + 18, 0xD2),
+        (edit + 16, 0x13E),
+        (edit + 28, 0x12E),
+        (bounds + 2 * late, 0x12E),
+    ):
+        if read_literal(rom, at) != BASE + abi.grid + target:
+            return [], []
+    # Lft and Rgt reuse the same Print target loaded before the first
+    # row. Include every intervening instruction through the last call.
+    result = unique(rom, bytes.fromhex("da404a0b6453e515d83f480b64e3d53f4b0b64e3"))
+    if (
+        result is None
+        or result % 2
+        or result > OS_END - 512
+        or sha256(rom[result : result + 160])
+        != "70343bbc957eabc7fed5acb5d89394a8fb953da77ef848ba3ad99f40d573dafb"
+        or read_literal(rom, result + 8) != BASE + abi.grid + 0x12E
+    ):
+        return [], []
+    sites = {
+        0x800F0D8E: BASE + result + 14,
+        0x800F0E26: BASE + result + 112,
+        0x800F0E60: BASE + result + 148,
+        0x800EF6E0: BASE + entry + 24,
+        0x800F15C4: BASE + edit + 24,
+        0x800F15D4: BASE + edit + 36,
+        0x800F17EA: BASE + bounds + 8,
+    }
+    rows = [
+        replace(row, caller=sites[row.caller])
+        for row in load_context(locale / "context-legacy.tsv")
+        if row.caller in sites
+    ]
+    offsets = {
+        0x800EF6E0: 0xB0 if late else 0xA8,
+        0x800F0D8E: 0xFC,
+        0x800F0E26: 0xFC,
+        0x800F0E60: 0xFC,
+    }
+    guards = [ContextGuard(caller, offsets.get(source, 0x1A8)) for source, caller in sites.items()]
+    return rows, guards

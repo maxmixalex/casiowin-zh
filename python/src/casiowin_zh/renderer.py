@@ -6,6 +6,7 @@ instructions are emitted using the checked assembler; the table length and
 context text bounds are rebuilt from the supplied locale at every build.
 """
 
+import struct
 from dataclasses import dataclass
 
 from casiowin_zh.assembler import Assembler
@@ -1008,6 +1009,12 @@ def context_code(
     return result
 
 
+# Verified prologues of the two older Print implementations. Both use
+# position-independent instructions in exactly the displaced twelve bytes.
+SH3_PRINT_PREFIX = bytes.fromhex("2fe62fd66e432fc66d632fb6")
+LEGACY_PRINT_PREFIX = bytes.fromhex("2fb62fc62fd64f227fec2668")
+
+
 def pixel_label_code(
     table_len: int,
     callers: tuple[int, ...],
@@ -1078,6 +1085,15 @@ def pixel_label_code(
     branch("bra", "row")
     emit(0x9)
     label("resume")
+    if layout.source_register in (11, 13):
+        # The temporary register saves above match modern Print exactly.
+        # For older Print, undo them and execute its own prologue, preserving
+        # the native stack layout, source register and initial null test.
+        for n in range(13, 7, -1):
+            emit(0x60F6 | (n << 8))
+        prefix = SH3_PRINT_PREFIX if layout.source_register == 13 else LEGACY_PRINT_PREFIX
+        for (word,) in struct.iter_unpack(">H", prefix):
+            emit(word)
     literal(0, layout.print_entry + 12)
     emit(0x402B)
     emit(0x9)

@@ -2279,6 +2279,7 @@ MATH_BUFFERS = (
     0xC8,
     0x140,
     0xA8,  # observed solver expression label buffer
+    0xFC,  # solver result equation and comparison rows
     0x1A8,  # observed solver equation and bound label buffer
     0x1EC,
     0x218,

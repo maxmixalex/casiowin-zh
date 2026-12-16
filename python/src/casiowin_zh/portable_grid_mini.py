@@ -179,6 +179,50 @@ def discover_grid_mini(rom: bytes, legacy: bool) -> int:
     return entry
 
 
+def separate_mini_sources(
+    table: bytes, pool: bytes, base: int, context_size: int, bound_labels: list[int]
+) -> tuple[bytes, bytes, list[int]]:
+    """Keep only display strings in the pixel painter's bounded pool.
+
+    SH4A compares the English byte strings directly. Put them after the
+    terminated lookup table. All display pointers still address the original
+    contiguous painter range. The sector and overlap checks cover both parts.
+    """
+    if (
+        not 0 <= context_size <= len(pool)
+        or len(table) % GRID_RECORD.size
+        or not table.endswith(bytes(GRID_RECORD.size))
+    ):
+        raise ValueError("Malformed Mini table or pool")
+    display = bytearray(pool[:context_size])
+    sources = bytearray()
+    rows = []
+
+    def intern(ptr: int, output: bytearray) -> int:
+        start = ptr - base
+        if not 0 <= start < len(pool):
+            raise ValueError("Mini string outside input pool")
+        end = pool.find(b"\0", start)
+        if end <= start:
+            raise ValueError("Empty or unterminated Mini string")
+        value = pool[start : end + 1]
+        offset = output.find(value)
+        if offset < 0:
+            offset = len(output)
+            output.extend(value)
+        return offset
+
+    for *fields, source, text in GRID_RECORD.iter_unpack(table[: -GRID_RECORD.size]):
+        rows.append((fields, intern(source, sources), intern(text, display)))
+    labels = [base + intern(ptr, display) for ptr in bound_labels]
+    source_base = aligned(base + len(display)) + len(table)
+    packed = b"".join(
+        GRID_RECORD.pack(*fields, source_base + source, base + text)
+        for fields, source, text in rows
+    )
+    return packed + bytes(GRID_RECORD.size) + sources, bytes(display), labels
+
+
 def build_grid_mini_experiment(
     rom: bytes, locale: Path = LOCALE, *, context: ContextExperiment | None = None
 ) -> GridMiniExperiment:
@@ -248,6 +292,10 @@ def build_grid_mini_experiment(
                 pos = len(pool)
                 pool += data
             labels.append(BASE + text_start + pos)
+    if not sh3 and len(pool) > CONTEXT_POOL_LIMIT:
+        table, pool, labels = separate_mini_sources(
+            table, pool, BASE + text_start, len(old_pool), labels
+        )
     if len(pool) > CONTEXT_POOL_LIMIT:
         raise ValueError("Expanded context text exceeds its limit")
     table_at = aligned(text_start + len(pool))

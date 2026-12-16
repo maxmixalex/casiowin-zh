@@ -142,6 +142,7 @@ def verify(
     return {
         "name": rom.name,
         "os_sha256": sha256(stock[OS_START:OS_END]),
+        "localized_os_sha256": sha256(localized[OS_START:OS_END]),
         "header": stock[OS_START + 32 : OS_START + 42].decode("ascii"),
         "sectors": len(profile["install_order"]),
         "archive_bytes": len(files["ZH_PAGE.BIN"]),

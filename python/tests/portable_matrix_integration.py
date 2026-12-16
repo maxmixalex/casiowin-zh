@@ -303,7 +303,8 @@ def check_frames(work: Path, architecture: str, *, options: bool = False) -> dic
     }
 
 
-def verify(emu: Path, paired: Path, work: Path, *, options: bool = False) -> dict[str, object]:
+def verified_pair(paired: Path) -> tuple[dict[str, object], bytes, bytes]:
+    """Check both input images and the cold-read resources before replay."""
     stock, localized = (paired / f"{name}.bin" for name in ("staged", "localized"))
     before, after = stock.read_bytes(), localized.read_bytes()
     receipt = object_dict(json.loads((paired / "stage.json").read_text(encoding="utf-8")))
@@ -337,6 +338,15 @@ def verify(emu: Path, paired: Path, work: Path, *, options: bool = False) -> dic
         and all(before[OS_END:].count(blob) == 1 for blob in resources),
         "Staged resources changed",
     )
+    return receipt, before, after
+
+
+def verify(emu: Path, paired: Path, work: Path, *, options: bool = False) -> dict[str, object]:
+    receipt, before, after = verified_pair(paired)
+    stock, localized = (paired / f"{name}.bin" for name in ("staged", "localized"))
+    architecture = str(receipt["arch"])
+    sh3 = architecture == "sh3"
+    model = str(receipt["model"])
     extra = ["--model", model, "--strict-mmio"] if sh3 else MODEL
     routes = LINK_MENU if options else survey()
     first = press("EXIT") if receipt["factory"] else []

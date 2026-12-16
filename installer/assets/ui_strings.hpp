@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+
+namespace csw::ui::labels_zh {
+inline constexpr char32_t middle[] = U"中";
+inline constexpr char32_t check[] = U"检查";
+inline constexpr char32_t write[] = U"写入";
+inline constexpr char32_t verify[] = U"校验";
+inline constexpr char32_t check_failed[] = U"检查失败";
+inline constexpr char32_t installing[] = U"正在安装";
+inline constexpr char32_t removing[] = U"正在卸载";
+inline constexpr char32_t family[] = U"fx-9860G 系列";
+inline constexpr char32_t title[] = U"简体中文汉化管理器";
+inline constexpr char32_t simulation[] = U"模拟";
+inline constexpr char32_t os[] = U"OS";
+inline constexpr char32_t unknown[] = U"未知";
+inline constexpr char32_t cpu[] = U"CPU";
+inline constexpr char32_t sh3[] = U"SH3";
+inline constexpr char32_t sh4a[] = U"SH4A";
+inline constexpr char32_t restart_needed[] = U"需要重启";
+inline constexpr char32_t stock[] = U"未安装";
+inline constexpr char32_t localized[] = U"已安装";
+inline constexpr char32_t status[] = U"状态";
+inline constexpr char32_t restart[] = U"按机背 RESTART";
+inline constexpr char32_t install[] = U"安装";
+inline constexpr char32_t uninstall[] = U"卸载";
+inline constexpr char32_t settings[] = U"设置";
+inline constexpr char32_t help[] = U"帮助";
+inline constexpr char32_t checking[] = U"预检中...";
+inline constexpr char32_t ready[] = U"预检通过";
+inline constexpr char32_t checked[] = U"检查通过";
+inline constexpr char32_t install_prompt[] = U"准备安装中文补丁";
+inline constexpr char32_t uninstall_prompt[] = U"准备卸载中文补丁";
+inline constexpr char32_t power_warning[] = U"请勿断电或重启";
+inline constexpr char32_t confirm[] = U"确认";
+inline constexpr char32_t cancel[] = U"取消";
+inline constexpr char32_t verify_system[] = U"校验系统";
+inline constexpr char32_t prepare_backup[] = U"准备备份";
+inline constexpr char32_t backup_running[] = U"备份中";
+inline constexpr char32_t verify_backup[] = U"校验备份";
+inline constexpr char32_t bytes[] = U" B";
+inline constexpr char32_t kib[] = U" KiB";
+inline constexpr char32_t writing[] = U"写入中";
+inline constexpr char32_t preparing[] = U"准备中";
+inline constexpr char32_t verifying[] = U"校验中";
+inline constexpr char32_t installed[] = U"安装完成";
+inline constexpr char32_t removed[] = U"卸载完成";
+inline constexpr char32_t verified[] = U"系统校验通过";
+inline constexpr char32_t choose_chinese[] = U"重启后选择中文";
+inline constexpr char32_t stopped[] = U"写入停止";
+inline constexpr char32_t incomplete[] = U"系统可能不完整";
+inline constexpr char32_t save_backup[] = U"请保存备份";
+inline constexpr char32_t english[] = U"English";
+inline constexpr char32_t chinese[] = U"简体中文";
+inline constexpr char32_t other[] = U"其他";
+inline constexpr char32_t message_summary[] =
+    U"G1L 是消息语言资源。它保存原厂应用中的提示、错误消息及部分对话框。";
+inline constexpr char32_t message_contents[] = U"本项目的中文字形和帮助文档也存放在该文件内。";
+inline constexpr char32_t message_file[] = U"文件名 ZH_CN.G1L";
+inline constexpr char32_t message_setup[] = U"安装补丁后，进入设置，选择消息语言为简体中文。";
+inline constexpr char32_t message_only[] = U"只修改消息语言不会改变底部功能键的菜单语言。";
+inline constexpr char32_t message_missing[] = U"缺少资源时请重新传入。";
+inline constexpr char32_t menu_summary[] =
+    U"G1N 是功能菜单资源。屏幕底部六个功能键的文字和图标由它提供。";
+inline constexpr char32_t menu_file[] = U"文件名 ZH_MENU.G1N";
+inline constexpr char32_t menu_setup[] = U"安装后在设置中选择菜单语言为简体中文。";
+inline constexpr char32_t menu_independent[] = U"该选项独立于消息语言。";
+inline constexpr char32_t menu_symbols[] = U"公式、变量及程序命令仍使用原厂规定的符号。";
+inline constexpr char32_t menu_restore[] = U"卸载前恢复英文菜单。";
+inline constexpr char32_t patch_summary[] =
+    U"系统补丁修改原厂系统，提供内置文字、主菜单及动态字段的中文绘制。";
+inline constexpr char32_t patch_protection[] =
+    U"不会修改引导代码或用户存储区。设备识别码和引导代码不作为安装限制。";
+inline constexpr char32_t patch_preflight[] = U"预检核对系统代码和资源，确认各区的数据来源。";
+inline constexpr char32_t patch_readback[] = U"写入后逐页回读，再校验完整系统，确认补丁正确。";
+inline constexpr char32_t patch_progress[] = U"点阵表示已写入并回读，纯黑表示最终校验进度。";
+inline constexpr char32_t patch_verification[] = U"校验通过才可重启。不同版本需要适用补丁。";
+inline constexpr char32_t guide_backup[] =
+    U"先保存电脑端完整备份。传入管理器、G1L、G1N 和 ZH_PAGE.BIN。";
+inline constexpr char32_t guide_confirm[] = U"选择安装并通过预检，确认后请勿断电或重启。";
+inline constexpr char32_t guide_restart[] = U"完成时按机背 RESTART。";
+inline constexpr char32_t guide_settings[] = U"再次进入管理器的设置，分别选择两项中文语言。";
+inline constexpr char32_t guide_uninstall[] = U"如需卸载，先切换两项语言为英文，再选卸载。";
+inline constexpr char32_t guide_cleanup[] = U"完成并重启后可删除 G1L 和 G1N 资源。";
+inline constexpr char32_t guide_recovery[] = U"请保留恢复文件和备份。";
+inline constexpr char32_t guide_failure[] = U"写入失败时不要断电，保留备份并检查原因。";
+inline constexpr char32_t portable_backup[] = U"模拟测试。先保存电脑端完整备份。";
+inline constexpr char32_t portable_files[] = U"传入管理器、G1L、G1N、ZH_PAGE.BIN 和 ZH_PLAN.BIN。";
+inline constexpr char32_t native_languages[] = U"重启后在原厂系统的语言设置中选择两项中文语言。";
+inline constexpr char32_t compressed_files[] = U"传入管理器、ZH_PATCH.BIN、G1L 和 G1N。";
+inline constexpr char32_t compressed_backup[] = U"确认后生成或校验本机 ZHBACKUP.BIN。";
+inline constexpr char32_t compressed_space[] = U"空间不足时停止。取消时不写入备份。";
+inline constexpr char32_t compressed_warning[] = U"确认后请勿断电或重启。完成时按机背 RESTART。";
+inline constexpr char32_t compressed_cleanup[] =
+    U"重启并确认汉化正常后，管理器、补丁、备份可保存到电脑或 SD 卡，再删除本机文件。";
+inline constexpr char32_t keep_backup[] = U"请保留完整备份。";
+inline constexpr char32_t keep_language[] = U"使用汉化时请保留 G1L 和 G1N 在原位置。";
+inline constexpr char32_t restore_files[] =
+    U"再次安装或卸载前，将管理器、补丁和备份传回存储根目录。";
+inline constexpr char32_t restore_english[] = U"先切换两项语言为英文，再选卸载。";
+inline constexpr char32_t uninstall_cleanup[] = U"卸载成功并重启后可删除汉化文件。";
+inline constexpr char32_t language_settings[] = U"语言设置";
+inline constexpr char32_t messages[] = U"消息语言";
+inline constexpr char32_t menus[] = U"菜单语言";
+inline constexpr char32_t switch_failed[] = U"切换失败";
+inline constexpr char32_t zh[] = U"中文";
+inline constexpr char32_t en[] = U"英文";
+inline constexpr char32_t back[] = U"返回";
+inline constexpr char32_t help_title[] = U"汉化帮助";
+inline constexpr char32_t firmware_patch[] = U"固件补丁";
+inline constexpr char32_t guide[] = U"使用指南";
+inline constexpr char32_t message_tab[] = U"消息";
+inline constexpr char32_t menu_tab[] = U"菜单";
+inline constexpr char32_t patch_tab[] = U"补丁";
+inline constexpr char32_t usage_tab[] = U"使用";
+inline constexpr char32_t system_mismatch[] = U"系统不匹配";
+inline constexpr char32_t missing_patch[] = U"无适用系统补丁";
+inline constexpr char32_t language_mismatch[] = U"语言文件不匹配";
+inline constexpr char32_t g1l[] = U"ZH_CN.G1L";
+inline constexpr char32_t g1n[] = U"ZH_MENU.G1N";
+inline constexpr char32_t io_error[] = U"文件读写错误";
+inline constexpr char32_t read_error[] = U"文件读取错误";
+inline constexpr char32_t check_storage[] = U"检查存储空间";
+inline constexpr char32_t backup_mismatch[] = U"备份不匹配";
+inline constexpr char32_t backup_name[] = U"ZHBACKUP.BIN";
+inline constexpr char32_t page_name[] = U"ZH_PAGE.BIN";
+inline constexpr char32_t backup_failed[] = U"备份校验失败";
+inline constexpr char32_t unsupported[] = U"不支持本机";
+inline constexpr char32_t model_mismatch[] = U"机型不匹配";
+inline constexpr char32_t disabled[] = U"写入未启用";
+inline constexpr char32_t virtual_only[] = U"仅供模拟测试";
+inline constexpr char32_t hardware_failed[] = U"本机检查失败";
+inline constexpr char32_t chip_error[] = U"芯片或看门狗";
+} // namespace csw::ui::labels_zh

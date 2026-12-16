@@ -2,7 +2,7 @@
 """Version-independent native Mini help port for disposable virtual ROMs.
 
 The stock viewer ABI, calls and source documents are independently checked.
-Unmatched resources retain the native renderer; no device writer is admitted.
+Unmatched resources retain the native renderer. This module only composes images.
 """
 
 import re
@@ -13,7 +13,7 @@ from pathlib import Path
 
 from casiowin_zh.architecture import startup_family
 from casiowin_zh.assembler import Assembler
-from casiowin_zh.build import CHECKSUM, OS_END, OS_START
+from casiowin_zh.build import CHECKSUM, OS_END, OS_START, TARGETS, firmware_digest
 from casiowin_zh.catalog import DATA, LOCALE, load_glyphs, load_object, object_dict, text_value
 from casiowin_zh.context_sites import bind_context, load_anchors
 from casiowin_zh.mini import (
@@ -41,7 +41,7 @@ from casiowin_zh.native import (
 )
 from casiowin_zh.portable_context import aligned, build_context_experiment
 from casiowin_zh.portable_grid_mini import build_grid_mini_experiment
-from casiowin_zh.portable_raw_menu import SPAN, build_raw_menu_experiment
+from casiowin_zh.portable_raw_menu import SPAN, add_raw_menu, build_raw_menu_experiment
 from casiowin_zh.portable_renderer import (
     RenderExperiment,
     discover_abi,
@@ -785,7 +785,18 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
         raise ValueError("Cannot identify context text allocation")
     text_start = pools[0]
     grid = build_grid_mini_experiment(rom, locale, context=context)
-    raw = build_raw_menu_experiment(rom, locale, context=grid.context)
+    # The two installer targets must stay inside the original payload sector.
+    # Pack both wrappers into the erased gap immediately before Grid.
+    tight = firmware_digest(rom[:OS_END]) in TARGETS
+    if tight:
+        gap = context.context_base - 0x7C0
+        if grid.context.render.image[gap : context.context_base] != b"\xff" * 0x7C0:
+            raise ValueError("Occupied installer wrapper reservation")
+        raw = add_raw_menu(rom, grid.context.render, gap, locale)
+        if raw.base != gap:
+            raise ValueError("Unexpected installer wrapper location")
+    else:
+        raw = build_raw_menu_experiment(rom, locale, context=grid.context)
     result = raw.render
     pool = next(after for offset, _, after in result.ranges if offset == text_start)
     length = len(result.language) - HEADER_SIZE
@@ -805,7 +816,13 @@ def build_mini_experiment(rom: bytes, locale: Path = LOCALE) -> MiniExperiment:
     # entry, glyph and translated help line; move immutable Mini indices to
     # the same bounded virtual ROM allocation as the native Mini wrapper.
     reserve = mini.code_limit + (0x1000 if compact else 0)
-    base = allocate_erased(result.image, reserve, raw.base + SPAN, 0x240000)
+    if tight:
+        payload = next(after for offset, _, after in result.ranges if offset == raw.base)
+        base = aligned(raw.base + len(payload))
+        if base + reserve > context.context_base:
+            raise ValueError("Installer wrappers exceed erased reservation")
+    else:
+        base = allocate_erased(result.image, reserve, raw.base + SPAN, 0x240000)
     if base + reserve > (base & ~0xFFFF) + 0x10000:
         base = allocate_erased(result.image, reserve, (base + 0xFFFF) & ~0xFFFF, 0x240000)
     if base + reserve > (base & ~0xFFFF) + 0x10000:

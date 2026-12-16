@@ -468,7 +468,10 @@ def build_context_experiment(
     )
     addresses = [BASE + layout.context_text + i for i in labels]
     code = context_code(
-        length, (addresses[4], addresses[5], addresses[6], addresses[7]), layout=layout
+        length,
+        (addresses[4], addresses[5], addresses[6], addresses[7]),
+        layout=layout,
+        field_offsets=True,
     )
     date = date_code((addresses[0], addresses[1], addresses[2], addresses[3]), layout=layout)
     painter = pixel_painter(length, len(pool), layout=layout, mixed_spacing=True)

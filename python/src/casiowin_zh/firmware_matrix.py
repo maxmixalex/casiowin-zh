@@ -17,6 +17,7 @@ from casiowin_zh.catalog import TARGET, load_int_list, load_menus, load_object
 from casiowin_zh.native import Entries, Kind, sha256
 from casiowin_zh.portable_context import build_context_experiment
 from casiowin_zh.portable_grid_mini import build_grid_mini_experiment
+from casiowin_zh.portable_menu import inspect_icon_loop
 from casiowin_zh.portable_messages import compile_messages
 from casiowin_zh.portable_mini import build_mini_experiment
 from casiowin_zh.portable_raw_menu import build_native_experiment, build_raw_menu_experiment
@@ -100,6 +101,12 @@ def inspect_firmware(
         "runtime_tested": False,
         "virtual_build_passed": False,
     }
+    # Report a reduced loop during offline intake without treating it as a
+    # supported rendering target or guessing missing application identities.
+    try:
+        _, report["native_sh4a_menu_slots"] = inspect_icon_loop(rom)
+    except ValueError:
+        report["native_sh4a_menu_slots"] = None
     tables = discover_tables(rom)
     report["tables"] = [t.report() for t in tables]
     if reference is not None:

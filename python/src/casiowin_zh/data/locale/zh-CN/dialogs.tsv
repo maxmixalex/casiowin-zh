@@ -1,0 +1,62 @@
+source	translation
+Break	中断
+Syntax ERROR	语法错误
+Ma ERROR	数学错误
+Memory ERROR	内存错误
+Go ERROR	跳转错误
+Nesting ERROR	嵌套错误
+Stack ERROR	堆栈错误
+Argument ERROR	参数错误
+Dimension ERROR	维数错误
+Com ERROR	通信错误
+Transmit ERROR	发送错误
+Receive ERROR	接收错误
+Memory Full	内存已满
+Undefined	未定义
+Overflow ERROR	溢出错误
+Domain ERROR	定义域错误
+Non-Real ERROR	非实数错误
+No Solution	无解
+Mismatch	不匹配
+No Variable	无变量
+Not Found	未找到
+Application ERROR	应用错误
+System ERROR	系统错误
+Already Exists	已存在
+Complex Number	复数
+In List	位于列表中
+In Matrix	位于矩阵中
+In Data	位于数据中
+In Vector	位于向量中
+In Matrix or	位于矩阵或
+Vector	向量中
+Range ERROR	范围错误
+Time Out	超时
+Condition ERROR	条件错误
+Circular ERROR	循环引用错误
+No Real Roots	无实根
+Version ERROR	版本错误
+Card ERROR	存储卡错误
+Invalid Card	无效存储卡
+No Card	无存储卡
+SD Card Full	SD卡已满
+Storage Memory	存储区
+Full	已满
+Data ERROR	数据错误
+Invalid file name	无效的文件名
+or folder name.	或文件夹名
+Data is protected	数据受保护
+Too Many Data	数据量过多
+Too Much Data	数据量过多
+Conversion ERROR	转换错误
+Can't Simplify	无法化简
+Invalid Data Size	数据大小无效
+Invalid	无效的
+Data Number	数据数量
+Card is protected	存储卡受保护
+Can't Solve!	无法求解!
+Adjust initial	更改初始值
+value or bounds.	或上下限.
+Then try again.	请重试.
+Press:[EXIT]	按[EXIT]键
+One Moment Please	请稍候

@@ -3,6 +3,8 @@
 #include "csw/ram_worker.hpp"
 #include "csw/portable.hpp"
 #include "ui_glyphs.hpp"
+#include "ui_strings.hpp"
+#include "ui_latin.hpp"
 
 #include <gint/display.h>
 
@@ -19,39 +21,6 @@ namespace {
 constexpr int screen_width = 128;
 constexpr int footer_y = 56;
 static_assert(ram::sector_size == 65536);
-
-// Small, fixed-width Latin glyphs for version labels, filenames and counters.
-// Chinese text uses the existing Fusion Pixel 7x7 subset.
-struct LatinGlyph {
-    char32_t character;
-    std::array<std::uint8_t, 7> rows;
-};
-constexpr LatinGlyph latin[] = {
-    {U'0', {14, 17, 19, 21, 25, 17, 14}}, {U'1', {4, 12, 4, 4, 4, 4, 14}},
-    {U'2', {14, 17, 1, 2, 4, 8, 31}},     {U'3', {30, 1, 1, 14, 1, 1, 30}},
-    {U'4', {2, 6, 10, 18, 31, 2, 2}},     {U'5', {31, 16, 16, 30, 1, 1, 30}},
-    {U'6', {14, 16, 16, 30, 17, 17, 14}}, {U'7', {31, 1, 2, 4, 8, 8, 8}},
-    {U'8', {14, 17, 17, 14, 17, 17, 14}}, {U'9', {14, 17, 17, 15, 1, 1, 14}},
-    {U'A', {14, 17, 17, 31, 17, 17, 17}}, {U'B', {30, 17, 17, 30, 17, 17, 30}},
-    {U'C', {14, 17, 16, 16, 16, 17, 14}}, {U'E', {31, 16, 16, 30, 16, 16, 31}},
-    {U'G', {14, 17, 16, 23, 17, 17, 14}}, {U'H', {17, 17, 17, 31, 17, 17, 17}},
-    {U'I', {14, 4, 4, 4, 4, 4, 14}},      {U'L', {16, 16, 16, 16, 16, 16, 31}},
-    {U'M', {17, 27, 21, 21, 17, 17, 17}}, {U'N', {17, 25, 21, 19, 17, 17, 17}},
-    {U'O', {14, 17, 17, 17, 17, 17, 14}}, {U'P', {30, 17, 17, 30, 16, 16, 16}},
-    {U'S', {15, 16, 16, 14, 1, 1, 30}},   {U'U', {17, 17, 17, 17, 17, 17, 14}},
-    {U'W', {17, 17, 17, 21, 21, 27, 17}}, {U'Z', {31, 1, 2, 4, 8, 16, 31}},
-    {U'-', {0, 0, 0, 14, 0, 0, 0}},       {U'.', {0, 0, 0, 0, 0, 4, 4}},
-    {U'/', {1, 1, 2, 4, 8, 16, 16}},      {U'_', {0, 0, 0, 0, 0, 0, 31}},
-    {U'R', {30, 17, 17, 30, 20, 18, 17}}, {U'K', {17, 18, 20, 24, 20, 18, 17}},
-    {U'T', {31, 4, 4, 4, 4, 4, 4}},       {U'X', {17, 17, 10, 4, 10, 17, 17}},
-    {U'[', {14, 8, 8, 8, 8, 8, 14}},      {U']', {14, 2, 2, 2, 2, 2, 14}},
-    {U'F', {31, 16, 16, 30, 16, 16, 16}}, {U'D', {28, 18, 17, 17, 17, 18, 28}},
-    {U'Y', {17, 17, 10, 4, 4, 4, 4}},     {U'f', {6, 8, 8, 30, 8, 8, 8}},
-    {U'x', {0, 0, 17, 10, 4, 10, 17}},    {U'i', {4, 0, 12, 4, 4, 4, 14}},
-    {U'h', {16, 16, 22, 25, 17, 17, 17}}, {U'n', {0, 0, 22, 25, 17, 17, 17}},
-    {U'e', {0, 0, 14, 17, 31, 16, 14}},   {U's', {0, 0, 15, 16, 14, 1, 30}},
-    {U'g', {0, 0, 15, 17, 15, 1, 14}},    {U'l', {12, 4, 4, 4, 4, 4, 14}},
-};
 
 int width(std::u32string_view value) {
     int result = 0;
@@ -159,7 +128,7 @@ void bold_check(int x, int y) {
 
 void brand() {
     drect(4, 4, 19, 19, C_BLACK);
-    text(9, 9, U"中", C_WHITE);
+    text(9, 9, labels_zh::middle, C_WHITE);
 }
 
 // Filled/checkmarked = finished, outlined with dot = active, empty = pending.
@@ -175,7 +144,8 @@ void step(int cx, int y, unsigned state) {
 
 void phase(unsigned active) {
     constexpr std::array<int, 3> centers{16, 64, 112};
-    constexpr std::array<std::u32string_view, 3> labels{U"检查", U"写入", U"校验"};
+    constexpr std::array<std::u32string_view, 3> labels{labels_zh::check, labels_zh::write,
+                                                        labels_zh::verify};
     for (unsigned i = 0; i < centers.size(); ++i) {
         const int x = centers[i];
         if (i + 1 < centers.size()) {
@@ -255,11 +225,11 @@ void magnifier() {
 }
 
 void failure_title() {
-    error_title(U"检查失败");
+    error_title(labels_zh::check_failed);
 }
 
 std::u32string_view action(Mode mode) {
-    return mode == Mode::stock ? U"正在安装" : U"正在卸载";
+    return mode == Mode::stock ? labels_zh::installing : labels_zh::removing;
 }
 
 // Retain the original 120-pixel bar, including the exact five-sector raster.
@@ -323,11 +293,11 @@ void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVer
           bool restart_required, bool settings_available) {
     dclear(C_WHITE);
     brand();
-    text(26, 4, U"fx-9860G 系列");
-    text(26, 14, U"简体中文汉化管理器");
+    text(26, 4, labels_zh::family);
+    text(26, 14, labels_zh::title);
     if (virtual_only) {
         // Preserve the simulation-only distinction without crowding the title.
-        right(4, U"模拟");
+        right(4, labels_zh::simulation);
     }
     divider(23);
     // Known endpoint hashes establish the exact version even if a read-only
@@ -352,15 +322,16 @@ void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVer
               digit((version.release >> 8u) & 15u),
               digit((version.release >> 4u) & 15u),
               digit(version.release & 15u)};
-    status_field(26, U"OS",
-                 version.valid ? std::u32string_view(number.data(), number.size()) : U"未知",
+    status_field(26, labels_zh::os,
+                 version.valid ? std::u32string_view(number.data(), number.size())
+                               : labels_zh::unknown,
                  mode != Mode::unknown);
-    status_field(35, U"CPU", sh3 ? U"SH3" : U"SH4A", hardware_supported);
-    const auto status = restart_required          ? U"需要重启"
-                        : mode == Mode::stock     ? U"未安装"
-                        : mode == Mode::localized ? U"已安装"
-                                                  : U"未知";
-    text(4, 44, U"状态");
+    status_field(35, labels_zh::cpu, sh3 ? labels_zh::sh3 : labels_zh::sh4a, hardware_supported);
+    const auto status = restart_required          ? labels_zh::restart_needed
+                        : mode == Mode::stock     ? labels_zh::stock
+                        : mode == Mode::localized ? labels_zh::localized
+                                                  : labels_zh::unknown;
+    text(4, 44, labels_zh::status);
     text(112 - width(status), 44, status);
     if (restart_required) {
         outline(117, 44, 7, 7);
@@ -372,15 +343,15 @@ void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVer
         status_icon(117, 44, mode == Mode::localized);
     }
     if (restart_required) {
-        instruction(U"按机背 RESTART");
+        instruction(labels_zh::restart);
     } else {
         if (hardware_supported && mode != Mode::unknown) {
-            key(0, mode == Mode::stock ? U"安装" : U"卸载");
+            key(0, mode == Mode::stock ? labels_zh::install : labels_zh::uninstall);
             if (settings_available) {
-                key(1, U"设置");
+                key(1, labels_zh::settings);
             }
         }
-        key(5, U"帮助");
+        key(5, labels_zh::help);
     }
     dupdate();
 }
@@ -388,7 +359,7 @@ void home(bool virtual_only, Mode mode, bool sh3, bool hardware_supported, OsVer
 void checking(unsigned frame) {
     dclear(C_WHITE);
     magnifier();
-    constexpr std::u32string_view label = U"预检中...";
+    constexpr std::u32string_view label = labels_zh::checking;
     // Keep the text anchor fixed while the ellipsis advances.
     text((screen_width - width(label) + 1) / 2, 44, label.substr(0, 3u + frame % 4u));
     dupdate();
@@ -397,12 +368,12 @@ void checking(unsigned frame) {
 void checked(Mode mode, bool quick) {
     dclear(C_WHITE);
     bold_check(5, 4);
-    text(25, 7, quick ? U"预检通过" : U"检查通过");
+    text(25, 7, quick ? labels_zh::ready : labels_zh::checked);
     divider(20);
-    centered(28, mode == Mode::stock ? U"准备安装中文补丁" : U"准备卸载中文补丁");
-    centered(40, U"请勿断电或重启");
-    key(0, U"确认");
-    key(5, U"取消");
+    centered(28, mode == Mode::stock ? labels_zh::install_prompt : labels_zh::uninstall_prompt);
+    centered(40, labels_zh::power_warning);
+    key(0, labels_zh::confirm);
+    key(5, labels_zh::cancel);
     dupdate();
 }
 
@@ -410,21 +381,21 @@ void backup_progress(Mode mode, BackupStage stage, std::uint32_t done, std::uint
     dclear(C_WHITE);
     text(4, 3, action(mode));
     phase(0);
-    const auto label = stage == BackupStage::system    ? U"校验系统"
-                       : stage == BackupStage::measure ? U"准备备份"
-                       : stage == BackupStage::write   ? U"备份中"
-                                                       : U"校验备份";
+    const auto label = stage == BackupStage::system    ? labels_zh::verify_system
+                       : stage == BackupStage::measure ? labels_zh::prepare_backup
+                       : stage == BackupStage::write   ? labels_zh::backup_running
+                                                       : labels_zh::verify_backup;
     text(4, 36, label);
     done = std::min(done, total);
     // Keep exact byte counts for small files; all scan totals are page-aligned.
     if (total < 1000000)
-        counter(done, total, U" B");
+        counter(done, total, labels_zh::bytes);
     else
-        counter(done / 1024u, total / 1024u, U" KiB");
+        counter(done / 1024u, total / 1024u, labels_zh::kib);
     const auto columns = total == 0 ? 0u : done * bar_columns(1) / total;
     progress_bar(1, columns,
                  stage == BackupStage::verify || stage == BackupStage::system ? columns : 0);
-    centered(56, U"请勿断电或重启");
+    centered(56, labels_zh::power_warning);
     dupdate();
 }
 
@@ -433,21 +404,21 @@ void progress(Mode mode, unsigned sector, unsigned completed_pages, bool prepari
     dclear(C_WHITE);
     text(4, 3, action(mode));
     phase(1);
-    text(4, 36, U"写入中");
+    text(4, 36, labels_zh::writing);
     const auto count = std::min<unsigned>(sectors, portable::max_sectors);
     const auto bytes = write_bytes(sector, completed_pages, count);
     const auto total = count * ram::sector_size;
     if (preparing) {
-        right(36, U"准备中");
+        right(36, labels_zh::preparing);
     } else if (total < 1000000) {
-        counter(bytes, total, U" B");
+        counter(bytes, total, labels_zh::bytes);
     } else {
         // Every reported write boundary is a 4 KiB page. The conversion is
         // exact and keeps the label clear even at the largest supported plan.
-        counter(bytes / 1024u, total / 1024u, U" KiB");
+        counter(bytes / 1024u, total / 1024u, labels_zh::kib);
     }
     progress_bar(count, total == 0 ? 0 : bytes * bar_columns(count) / total, 0);
-    centered(56, U"请勿断电或重启");
+    centered(56, labels_zh::power_warning);
     dupdate();
 }
 
@@ -455,13 +426,13 @@ void verifying(Mode mode, std::uint32_t hashed_bytes, unsigned sectors) {
     dclear(C_WHITE);
     text(4, 3, action(mode));
     phase(2);
-    text(4, 36, U"校验中");
+    text(4, 36, labels_zh::verifying);
     const auto bytes = std::min(hashed_bytes, profile::os_size);
     const auto count = std::min<unsigned>(sectors, portable::max_sectors);
     const auto columns = bar_columns(count);
-    counter(bytes / 1024u, profile::os_size / 1024u, U" KiB");
+    counter(bytes / 1024u, profile::os_size / 1024u, labels_zh::kib);
     progress_bar(count, columns, bytes * columns / profile::os_size);
-    centered(56, U"请勿断电或重启");
+    centered(56, labels_zh::power_warning);
     dupdate();
 }
 
@@ -469,17 +440,17 @@ void finished(Mode mode, bool success) {
     dclear(C_WHITE);
     if (success) {
         bold_check(56, 5);
-        centered(24, mode == Mode::stock ? U"安装完成" : U"卸载完成");
-        centered(34, U"系统校验通过");
+        centered(24, mode == Mode::stock ? labels_zh::installed : labels_zh::removed);
+        centered(34, labels_zh::verified);
         if (mode == Mode::stock) {
-            centered(45, U"重启后选择中文");
+            centered(45, labels_zh::choose_chinese);
         }
-        instruction(U"按机背 RESTART");
+        instruction(labels_zh::restart);
     } else {
-        error_title(U"写入停止");
-        centered(28, U"系统可能不完整");
-        centered(40, U"请保存备份");
-        instruction(U"请勿断电或重启");
+        error_title(labels_zh::stopped);
+        centered(28, labels_zh::incomplete);
+        centered(40, labels_zh::save_backup);
+        instruction(labels_zh::power_warning);
     }
     dupdate();
 }
@@ -488,13 +459,13 @@ namespace {
 std::u32string_view language_name(Language language) {
     switch (language) {
     case Language::english:
-        return U"English";
+        return labels_zh::english;
     case Language::chinese:
-        return U"简体中文";
+        return labels_zh::chinese;
     case Language::other:
-        return U"其他";
+        return labels_zh::other;
     default:
-        return U"未知";
+        return labels_zh::unknown;
     }
 }
 
@@ -556,64 +527,64 @@ consteval HelpDocument wrap_help(const std::array<std::u32string_view, N>& parag
 }
 
 constexpr auto message_help = wrap_help(std::array<std::u32string_view, 6>{
-    U"G1L 是消息语言资源。它保存原厂应用中的提示、错误消息及部分对话框。",
-    U"本项目的中文字形和帮助文档也存放在该文件内。",
-    U"文件名 ZH_CN.G1L",
-    U"安装补丁后，进入设置，选择消息语言为简体中文。",
-    U"只修改消息语言不会改变底部功能键的菜单语言。",
-    U"缺少资源时请重新传入。",
+    labels_zh::message_summary,
+    labels_zh::message_contents,
+    labels_zh::message_file,
+    labels_zh::message_setup,
+    labels_zh::message_only,
+    labels_zh::message_missing,
 });
 constexpr auto menu_help = wrap_help(std::array<std::u32string_view, 6>{
-    U"G1N 是功能菜单资源。屏幕底部六个功能键的文字和图标由它提供。",
-    U"文件名 ZH_MENU.G1N",
-    U"安装后在设置中选择菜单语言为简体中文。",
-    U"该选项独立于消息语言。",
-    U"公式、变量及程序命令仍使用原厂规定的符号。",
-    U"卸载前恢复英文菜单。",
+    labels_zh::menu_summary,
+    labels_zh::menu_file,
+    labels_zh::menu_setup,
+    labels_zh::menu_independent,
+    labels_zh::menu_symbols,
+    labels_zh::menu_restore,
 });
 constexpr auto patch_help = wrap_help(std::array<std::u32string_view, 6>{
-    U"系统补丁修改原厂系统，提供内置文字、主菜单及动态字段的中文绘制。",
-    U"不会修改引导代码或用户存储区。设备识别码和引导代码不作为安装限制。",
-    U"预检核对系统代码和资源，确认各区的数据来源。",
-    U"写入后逐页回读，再校验完整系统，确认补丁正确。",
-    U"点阵表示已写入并回读，纯黑表示最终校验进度。",
-    U"校验通过才可重启。不同版本需要适用补丁。",
+    labels_zh::patch_summary,
+    labels_zh::patch_protection,
+    labels_zh::patch_preflight,
+    labels_zh::patch_readback,
+    labels_zh::patch_progress,
+    labels_zh::patch_verification,
 });
 constexpr auto usage_help = wrap_help(std::array<std::u32string_view, 8>{
-    U"先保存电脑端完整备份。传入管理器、G1L、G1N 和 ZH_PAGE.BIN。",
-    U"选择安装并通过预检，确认后请勿断电或重启。",
-    U"完成时按机背 RESTART。",
-    U"再次进入管理器的设置，分别选择两项中文语言。",
-    U"如需卸载，先切换两项语言为英文，再选卸载。",
-    U"完成并重启后可删除 G1L 和 G1N 资源。",
-    U"请保留恢复文件和备份。",
-    U"写入失败时不要断电，保留备份并检查原因。",
+    labels_zh::guide_backup,
+    labels_zh::guide_confirm,
+    labels_zh::guide_restart,
+    labels_zh::guide_settings,
+    labels_zh::guide_uninstall,
+    labels_zh::guide_cleanup,
+    labels_zh::guide_recovery,
+    labels_zh::guide_failure,
 });
 
 constexpr auto portable_usage_help = wrap_help(std::array<std::u32string_view, 8>{
-    U"模拟测试。先保存电脑端完整备份。",
-    U"传入管理器、G1L、G1N、ZH_PAGE.BIN 和 ZH_PLAN.BIN。",
-    U"选择安装并通过预检，确认后请勿断电或重启。",
-    U"完成时按机背 RESTART。",
-    U"重启后在原厂系统的语言设置中选择两项中文语言。",
-    U"如需卸载，先切换两项语言为英文，再选卸载。",
-    U"请保留恢复文件和备份。",
-    U"写入失败时不要断电，保留备份并检查原因。",
+    labels_zh::portable_backup,
+    labels_zh::portable_files,
+    labels_zh::guide_confirm,
+    labels_zh::guide_restart,
+    labels_zh::native_languages,
+    labels_zh::guide_uninstall,
+    labels_zh::guide_recovery,
+    labels_zh::guide_failure,
 });
 
 constexpr auto compressed_usage_help = wrap_help(std::array<std::u32string_view, 12>{
-    U"模拟测试。先保存电脑端完整备份。",
-    U"传入管理器、ZH_PATCH.BIN、G1L 和 G1N。",
-    U"确认后生成或校验本机 ZHBACKUP.BIN。",
-    U"空间不足时停止。取消时不写入备份。",
-    U"确认后请勿断电或重启。完成时按机背 RESTART。",
-    U"重启并确认汉化正常后，管理器、补丁、备份可保存到电脑或 SD 卡，再删除本机文件。",
-    U"请保留完整备份。",
-    U"使用汉化时请保留 G1L 和 G1N 在原位置。",
-    U"再次安装或卸载前，将管理器、补丁和备份传回存储根目录。",
-    U"先切换两项语言为英文，再选卸载。",
-    U"卸载成功并重启后可删除汉化文件。",
-    U"写入失败时不要断电，保留备份并检查原因。",
+    labels_zh::portable_backup,
+    labels_zh::compressed_files,
+    labels_zh::compressed_backup,
+    labels_zh::compressed_space,
+    labels_zh::compressed_warning,
+    labels_zh::compressed_cleanup,
+    labels_zh::keep_backup,
+    labels_zh::keep_language,
+    labels_zh::restore_files,
+    labels_zh::restore_english,
+    labels_zh::uninstall_cleanup,
+    labels_zh::guide_failure,
 });
 std::span<const std::u32string_view> help_lines(unsigned topic, bool portable, bool compressed) {
     switch (topic) {
@@ -634,10 +605,10 @@ std::span<const std::u32string_view> help_lines(unsigned topic, bool portable, b
 
 void settings(Mode mode, const Languages& languages, unsigned selected, bool failed) {
     dclear(C_WHITE);
-    text(4, 4, U"语言设置");
+    text(4, 4, labels_zh::language_settings);
     divider(15);
     selected = std::min(selected, 1u);
-    constexpr std::array<std::u32string_view, 2> labels{U"消息语言", U"菜单语言"};
+    constexpr std::array<std::u32string_view, 2> labels{labels_zh::messages, labels_zh::menus};
     for (unsigned i = 0; i < labels.size(); ++i) {
         const int y = 21 + static_cast<int>(i) * 14;
         const bool focus = i == selected;
@@ -650,15 +621,15 @@ void settings(Mode mode, const Languages& languages, unsigned selected, bool fai
         text(120 - width(value), y, value, color);
     }
     if (failed) {
-        centered(46, U"切换失败");
+        centered(46, labels_zh::switch_failed);
     }
     if (mode == Mode::localized && languages.rows[selected].chinese_available) {
-        key(0, U"中文");
+        key(0, labels_zh::zh);
     }
     if (languages.rows[selected].english_available) {
-        key(1, U"英文");
+        key(1, labels_zh::en);
     }
-    key(5, U"返回");
+    key(5, labels_zh::back);
     dupdate();
 }
 
@@ -670,10 +641,11 @@ unsigned help_line_count(unsigned topic, bool portable, bool compressed) {
 void help(unsigned topic, unsigned offset, bool portable, bool compressed) {
     dclear(C_WHITE);
     topic = std::min(topic, help_topics - 1);
-    text(4, 4, U"汉化帮助");
-    constexpr std::array<std::u32string_view, help_topics> titles{U"消息语言", U"菜单语言",
-                                                                  U"固件补丁", U"使用指南"};
-    constexpr std::array<std::u32string_view, help_topics> tabs{U"消息", U"菜单", U"补丁", U"使用"};
+    text(4, 4, labels_zh::help_title);
+    constexpr std::array<std::u32string_view, help_topics> titles{
+        labels_zh::messages, labels_zh::menus, labels_zh::firmware_patch, labels_zh::guide};
+    constexpr std::array<std::u32string_view, help_topics> tabs{
+        labels_zh::message_tab, labels_zh::menu_tab, labels_zh::patch_tab, labels_zh::usage_tab};
     right(4, titles[topic]);
     divider(12);
     const auto lines = help_lines(topic, portable, compressed);
@@ -697,7 +669,7 @@ void help(unsigned topic, unsigned offset, bool portable, bool compressed) {
     for (unsigned i = 0; i < help_topics; ++i) {
         key(i, tabs[i]);
     }
-    key(5, U"返回");
+    key(5, labels_zh::back);
     dupdate();
 }
 
@@ -706,55 +678,55 @@ void rejected(Error error, bool compressed) {
     failure_title();
     switch (error) {
     case Error::firmware:
-        centered(28, U"系统不匹配");
-        centered(40, U"无适用系统补丁");
+        centered(28, labels_zh::system_mismatch);
+        centered(40, labels_zh::missing_patch);
         break;
     case Error::resource:
-        centered(24, U"语言文件不匹配");
-        centered(34, U"ZH_CN.G1L");
-        centered(44, U"ZH_MENU.G1N");
+        centered(24, labels_zh::language_mismatch);
+        centered(34, labels_zh::g1l);
+        centered(44, labels_zh::g1n);
         break;
     case Error::io:
-        centered(28, compressed ? U"文件读写错误" : U"文件读取错误");
-        centered(40, U"检查存储空间");
+        centered(28, compressed ? labels_zh::io_error : labels_zh::read_error);
+        centered(40, labels_zh::check_storage);
         break;
     case Error::source:
-        centered(28, U"备份不匹配");
-        centered(40, compressed ? U"ZHBACKUP.BIN" : U"ZH_PAGE.BIN");
+        centered(28, labels_zh::backup_mismatch);
+        centered(40, compressed ? labels_zh::backup_name : labels_zh::page_name);
         break;
     default:
-        centered(28, U"备份校验失败");
-        centered(40, compressed ? U"ZHBACKUP.BIN" : U"ZH_PAGE.BIN");
+        centered(28, labels_zh::backup_failed);
+        centered(40, compressed ? labels_zh::backup_name : labels_zh::page_name);
         break;
     }
-    key(5, U"返回");
+    key(5, labels_zh::back);
     dupdate();
 }
 
 void unsupported() {
     dclear(C_WHITE);
     failure_title();
-    centered(28, U"不支持本机");
-    centered(40, U"机型不匹配");
-    key(5, U"返回");
+    centered(28, labels_zh::unsupported);
+    centered(40, labels_zh::model_mismatch);
+    key(5, labels_zh::back);
     dupdate();
 }
 
 void unarmed() {
     dclear(C_WHITE);
     failure_title();
-    centered(28, U"写入未启用");
-    centered(40, U"仅供模拟测试");
-    key(5, U"返回");
+    centered(28, labels_zh::disabled);
+    centered(40, labels_zh::virtual_only);
+    key(5, labels_zh::back);
     dupdate();
 }
 
 void hardware_rejected() {
     dclear(C_WHITE);
     failure_title();
-    centered(28, U"本机检查失败");
-    centered(40, U"芯片或看门狗");
-    key(5, U"返回");
+    centered(28, labels_zh::hardware_failed);
+    centered(40, labels_zh::chip_error);
+    key(5, labels_zh::back);
     dupdate();
 }
 } // namespace csw::ui

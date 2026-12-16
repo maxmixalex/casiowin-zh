@@ -642,6 +642,7 @@ def context_code(
     duration_labels: tuple[int, int, int, int],
     *,
     layout: NativeLayout = DEFAULT_LAYOUT,
+    field_offsets: bool = False,
 ) -> bytes:
     a = Assembler(BASE + layout.context_code)
     emit = a.op
@@ -869,6 +870,13 @@ def context_code(
         emit(0x4400)
         emit(0x4008)
         emit(0x340C)
+        if first and field_offsets:
+            emit(0x85C4)  # second string offset, zero for a single field
+            emit(0x2008)
+            branch("bf", "first_positioned")
+            emit(0x84CB)  # single field's pixel inset, 0..126
+            emit(0x340C)
+            label("first_positioned")
         if not first:
             emit(st)
             emit(0xC880)

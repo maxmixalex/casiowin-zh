@@ -24,7 +24,6 @@ from emu98_integration import replay, require
 from portable_layout_audit import Field, field_raster
 from portable_matrix_integration import (
     APPS,
-    ENTRY_GOLDENS,
     STATES,
     check_entry,
     select,
@@ -126,7 +125,7 @@ RESULTS = {
 FIELDS = (
     ("lang-0", 0, 0, "消息语言"),
     ("lang-1", 0, 0, "菜单语言"),
-    ("setup-2", 12, 16, "选择位数"),
+    ("setup-2", 48, 16, "选择位数"),
     ("setup-2", 36, 32, "小数位"),
     ("stat-3", 0, 0, "单变量统计"),
     ("eact-1", 0, 0, "活动名称"),
@@ -138,7 +137,7 @@ FIELDS = (
     ("recur-3", 0, 0, "数表设置"),
     ("conics-5", 112, 50, "焦点"),
     ("equa-1", 0, 0, "多项式"),
-    ("prgm-4", 12, 8, "删除程序"),
+    ("prgm-4", 44, 8, "删除程序"),
     ("tvm-3", 0, 0, "复利"),
     ("tvm-4", 0, 0, "复利"),
     ("econ-3", 48, 8, "传感器"),
@@ -148,40 +147,35 @@ FIELDS = (
     ("memory-3", 0, 0, "查找"),
     ("memory-5", 0, 0, "备份"),
     ("system-6", 0, 8, "操作系统"),
-    ("solver-1", 12, 8, "无法求解"),
-    ("solver-1", 12, 16, "更改初始值"),
-    ("solver-1", 12, 24, "或上下限"),
-    ("solver-1", 12, 32, "请重试"),
-    ("motion-0", 12, 16, "请稍候"),
+    ("solver-1", 44, 8, "无法求解"),
+    ("solver-1", 44, 16, "更改初始值"),
+    ("solver-1", 44, 24, "或上下限"),
+    ("solver-1", 48, 32, "请重试"),
+    ("motion-0", 52, 16, "请稍候"),
 )
 
 
 def check_fields(chinese: dict[str, bytes], arch: str) -> int:
     glyphs = load_portable_glyphs(LOCALE, arch)
     value_x = 84 if arch == "sh3" else 80
-    # First generation linear input has a single MAT softkey. GII uses
-    # the natural-display Print path by default and Grid in Linear mode.
-    natural = sha256(chinese["run-0"][-128:]) == ENTRY_GOLDENS["run"][0]
+    # Natural and linear input now use identical pixel origins.
     solver_fields: list[tuple[str, int, int, str]] = []
-    for bounds, result, pixel in (
-        ("solver-2", "solved-0", natural),
-        ("linear-0", "compare-0", False),
-    ):
+    for bounds, result in (("solver-2", "solved-0"), ("linear-0", "compare-0")):
         solver_fields.extend(
             (
-                (bounds, 4 if pixel else 0, 0, "式"),
-                (bounds, 20 if pixel else 6, 16, "下限"),
-                (bounds, 20 if pixel else 6, 24, "上限"),
-                (result, 4 if pixel else 0, 0, "式"),
-                (result, 2 if pixel else 0, 16, "左式"),
-                (result, 2 if pixel else 0, 24, "右式"),
+                (bounds, 4, 0, "式"),
+                (bounds, 20, 16, "下限"),
+                (bounds, 20, 24, "上限"),
+                (result, 4, 0, "式"),
+                (result, 2, 16, "左式"),
+                (result, 2, 24, "右式"),
             )
         )
     count = 0
     for name, x, y, label in (
         *solver_fields,
         *FIELDS,
-        ("run-2", 12 if arch == "sh3" else 18, 16, "数学错误"),
+        ("run-2", 48, 16, "数学错误"),
         ("link-2", value_x, 16, "三针"),
         ("link-3", value_x, 24, "关"),
         ("link-4", value_x, 32, "屏幕"),

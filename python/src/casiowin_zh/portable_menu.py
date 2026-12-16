@@ -60,9 +60,24 @@ class MainMenuABI:
     sh3: bool = False
 
 
+def inspect_icon_loop(rom: bytes) -> tuple[int, int]:
+    """Read the original MOV #count,R12 immediately before its bounds check."""
+    matches: list[tuple[int, int]] = []
+    for count in range(8, 17):
+        prefix = ICON_PREFIX[:9] + bytes((count,)) + ICON_PREFIX[10:]
+        if prefix in rom[OS_START:OS_END]:
+            matches.append((locate(rom, prefix) + len(prefix), count))
+    if len(matches) != 1:
+        raise ValueError("Missing or ambiguous bounded native main menu loop")
+    return matches[0]
+
+
 def locate_icon_hook(rom: bytes) -> int:
-    """Locate the native 16-application GII menu, not reduced stock OSes."""
-    return locate(rom, ICON_PREFIX) + len(ICON_PREFIX)
+    """Keep the full-menu renderer restricted to the validated 16 slots."""
+    hook, count = inspect_icon_loop(rom)
+    if count != len(ICON_DIGESTS):
+        raise ValueError("Missing full native menu")
+    return hook
 
 
 SH3_HEADER_PREFIX = bytes.fromhex("6e03961fe500d212420b6403")

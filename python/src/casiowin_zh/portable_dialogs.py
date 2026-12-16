@@ -11,11 +11,10 @@ from dataclasses import replace
 from pathlib import Path
 
 from casiowin_zh.build import OS_END, OS_START
-from casiowin_zh.catalog import LOCALE, ContextRule, load_context
+from casiowin_zh.catalog import ERROR_TEXT, LOCALE, ContextRule, load_context
 from casiowin_zh.portable_renderer import NativeABI, read_literal
 from casiowin_zh.porting import discover_tables, english_table
 from casiowin_zh.renderer import BASE
-from casiowin_zh.sh3_context import ERROR_TEXT
 
 # Exact local frames, including the literal-pool displacements. No firmware
 # address or whole-ROM identity is used to select a translation.
@@ -109,7 +108,9 @@ def bind_dialogs(rom: bytes, abi: NativeABI) -> list[ContextRule]:
         for offset, source, line in zip((0, 24, 50, 72), sources, SOLVER_LINES, strict=True)
     ]
     caller = BASE + d + (38 if early else 34)
-    result.append(ContextRule(caller, 0, 0, 2, 19, WAIT, "请稍候", 0, 0, ""))
+    result.append(
+        ContextRule(caller, 0, 0, 2, 19, WAIT, ERROR_TEXT[WAIT[len(PREFIX) : -1]], 0, 0, "")
+    )
     return result
 
 

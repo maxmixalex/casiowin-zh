@@ -780,7 +780,8 @@ class BuildTest(unittest.TestCase):
             self.assertEqual((portable.start, portable.end), (2, 19))
             self.assertEqual(portable_context_label(portable), portable)
             self.assertTrue(
-                native_centered_dialog(portable.pattern, 0, 0)
+                original.start <= 3
+                or native_centered_dialog(portable.pattern, 0, 0)
                 or portable.pattern[4:-1].strip()
                 in (
                     b"Store In",

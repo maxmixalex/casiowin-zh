@@ -424,33 +424,45 @@ def native_right_dialog(pattern: bytes, x: int, bound: int) -> int | None:
     return margins[1]
 
 
+ERROR_TEXT = {
+    row["source"].encode("ascii"): row["translation"]
+    for row in read_tsv(LOCALE / "dialogs.tsv", ["source", "translation"])
+}
+FIELD_ORIGINS = {
+    (bytes.fromhex(row["pattern_hex"]), int(row["bound"]), int(row["start"]), int(row["end"])): int(
+        row["origin"]
+    )
+    for row in read_tsv(
+        DATA / "targets" / "field-origins.tsv", ["pattern_hex", "bound", "start", "end", "origin"]
+    )
+}
+
+
 def portable_context_label(rule: ContextRule) -> ContextRule:
     """Normalize reviewed portable labels without changing the fixed catalogue."""
     if rule.pattern == b"\xf9\xc9\xf9\xc9Dimension m\xa9n    \0" and rule.translation == "矩阵维数":
         return replace(rule, translation="维数")
-    # A two-line storage heading is one visual group in Chinese. Center
-    # both rows instead of reproducing the English diagonal indentation.
+    # Whole dialog rows own the 17-cell interior. Keep function-key lists,
+    # dynamic suffixes and secondary fields anchored to their native columns.
+    margins = native_dialog_margins(rule.pattern, rule.x, rule.bound)
     if (
-        native_dialog_margins(rule.pattern, rule.x, rule.bound) is not None
-        and rule.pattern[4:-1].strip()
-        in (b"Store In", b"Recall From", b"Graph Memory", b"V-Win Memory", b"Picture Memory")
-        and 2 <= rule.start < rule.end == 19
-        and not rule.secondary_translation
-    ):
-        return replace(
-            rule, start=2, translation=rule.translation.strip(), centered=True, right_aligned=False
+        margins is not None
+        and 2 <= rule.start <= 2 + margins[0]
+        and (
+            rule.start <= 3
+            or native_centered_dialog(rule.pattern, rule.x, rule.bound)
+            or rule.pattern[4:-1].strip()
+            in (b"Store In", b"Recall From", b"Graph Memory", b"V-Win Memory", b"Picture Memory")
         )
-    # Preserve source alignment, not a hand-tuned English-cell offset.
-    # A full single field is necessary: split labels/values and selectors
-    # with retained native suffixes must keep their original allocation.
-    if (
-        native_centered_dialog(rule.pattern, rule.x, rule.bound)
-        and 2 <= rule.start < rule.end == 19
+        and b":[F" not in rule.pattern
+        and rule.end == 19
         and not rule.secondary_translation
         and bool(rule.translation.strip())
         and context_text_width(rule.translation.strip(), True) <= 102
     ):
-        return replace(rule, start=2, translation=rule.translation.strip(), centered=True)
+        return replace(
+            rule, start=2, translation=rule.translation.strip(), centered=True, right_aligned=False
+        )
     # A strongly indented continuation line is right-aligned in stock.
     # Never move the left edge of a partial field (e.g. a Bytes suffix).
     right = native_right_dialog(rule.pattern, rule.x, rule.bound)
@@ -594,6 +606,15 @@ def context_text_width(text: str, mixed_spacing: bool = False) -> int:
 
 def context_leading_padding(rule: ContextRule, *, mixed_spacing: bool = False) -> int:
     """Preserve the reviewed native alignment within a cleared field."""
+    if mixed_spacing and rule.x == 0 and not rule.secondary_translation:
+        origin = FIELD_ORIGINS.get((rule.pattern, rule.bound, rule.start, rule.end))
+        if origin is not None:
+            if (
+                origin < rule.start * 6
+                or origin + context_text_width(rule.translation, True) > rule.end * 6
+            ):
+                raise ValueError("Field origin overlaps native value")
+            return origin - rule.start * 6
     if not (rule.centered or rule.right_aligned):
         return 0
     if not mixed_spacing:
@@ -734,10 +755,18 @@ def compile_context(
     Identical ordered groups (including aligned contiguous subgroups) share
     immutable record storage. Offset zero means no secondary field.
     """
+
+    # In portable single-field records byte 11 is free. Carry the pixel
+    # inset there so identical translations share one string at any origin.
+    def primary(rule: ContextRule) -> bytes:
+        if mixed_spacing and not rule.secondary_translation:
+            if context_text_width(rule.translation, True) > (rule.end - rule.start) * 6:
+                raise ValueError("Translation exceeds its native field")
+            return encode_text(rule.translation, glyphs, context=True, mixed_spacing=True)
+        return encode_context_field(rule, glyphs, mixed_spacing=mixed_spacing)
+
     patterns = {pack_context_pattern(rule.pattern) for rule in rules}
-    translations = {
-        encode_context_field(rule, glyphs, mixed_spacing=mixed_spacing) for rule in rules
-    }
+    translations = {primary(rule) for rule in rules}
     translations.update(
         encode_context_field(rule, glyphs, secondary=True, mixed_spacing=mixed_spacing)
         for rule in rules
@@ -754,7 +783,7 @@ def compile_context(
     for caller, group in groups.items():
         buffer = bytearray()
         for rule in group:
-            dst = encode_context_field(rule, glyphs, mixed_spacing=mixed_spacing)
+            dst = primary(rule)
             second = 0
             if rule.secondary_translation:
                 second = text_offsets[
@@ -771,7 +800,9 @@ def compile_context(
                     rule.end,
                     second,
                     rule.secondary_start | (0x80 if rule.numeric_unit_gap else 0),
-                    rule.secondary_end,
+                    rule.secondary_end
+                    if second or not mixed_spacing
+                    else context_leading_padding(rule, mixed_spacing=True),
                 )
             )
         chunks[caller] = bytes(buffer)

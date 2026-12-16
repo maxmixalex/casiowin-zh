@@ -1,0 +1,55 @@
+{
+  "version": "0.36.0-rc1",
+  "emulator": "7839388751d8e90d6120147a3151fcce3e5db874",
+  "physical_device_tested": false,
+  "targets": [
+    {
+      "stock_os_sha256": "918360b026a1a05f71bbecd7ad782d1125bd68a6552cd5e78c9643ea6c8feb7b",
+      "localized_os_sha256": "ed5e4abe763a40231e6b8e540335e256ea1925bf678ad0b33c6ff4b2af1e4286",
+      "files": {
+        "ZHINST.G1A": "2bf32d49c7d988ad7b912d145e5ac4b32ac5c782efa7bab5e932e613548c30ed",
+        "ZH_CN.G1L": "1bce31b236f068bdb7b148da7e5a93a27d37785d50fde56399a301bad317c9a8",
+        "ZH_MENU.G1N": "86768ba33a4344260355e98fddbd7dd61812e977dc2b88f3320b7961e197a24b",
+        "ZH_PAGE.BIN": "fd87fb57bdebd5c4b2b56d997949e2ebf456a547535f9dcad50a52e77bdd5e6e"
+      },
+      "usb_transfer": true,
+      "installer": "ZHINST.G1A",
+      "page_readbacks_per_direction": 80,
+      "manager_language_roundtrip": true,
+      "uninstall_matches_staged_bytes": 4194304,
+      "lcd_sha256": {
+        "install008-home": "45ab9203c82ed8819cd984e0994967e22210acfcbcd6372a02c9b01e93c7ba05",
+        "install010-confirm": "cfc66708f5bb09a27ee33d5e32257497dd798152fb82cdc434ce946bfa423ba9",
+        "install164-finish": "17e5eefee50d16ed2d5d1712f8b385975c9e99cd7f256fa1b1cffe0f1f0ce742",
+        "native18-MENU": "cf984016a24f0205ce17e26eb7b8b2f85a0dff47f8d42654e20cf6fa153692f6",
+        "native25-F6": "653121dae3790b5cc9dc5e887a391655c9b33cca084198ec5d241b0b93b7815e",
+        "native31-EXE": "6b854352a620c2626ada3f74bab0043eae1ee80c5e7b9e638523dbbcb06b8fa5",
+        "remove164-finish": "51dcbd1e2ae302f044dc978788b5a0abe78c23a5b93aa241dd21afb47199c527"
+      }
+    },
+    {
+      "stock_os_sha256": "21e8993c44dab771fe8eafe57792461f83f70471607e4485806bcb8b63cf91da",
+      "localized_os_sha256": "59739816d789f93f494407e3c05345c3bf8a194d8ae8d5ab92402477bdd3bb51",
+      "files": {
+        "ZHINST.G1A": "243f4915acddfaae7515b1694db8fa68bc481ae9b9aa88b9de5fe360a8d77fec",
+        "ZH_CN.G1L": "1bce31b236f068bdb7b148da7e5a93a27d37785d50fde56399a301bad317c9a8",
+        "ZH_MENU.G1N": "86768ba33a4344260355e98fddbd7dd61812e977dc2b88f3320b7961e197a24b",
+        "ZH_PAGE.BIN": "8366329133ec03951c3300d50bc80ca108cbade2fd608900205043c294734807"
+      },
+      "usb_transfer": true,
+      "installer": "ZHINST.G1A",
+      "page_readbacks_per_direction": 80,
+      "manager_language_roundtrip": true,
+      "uninstall_matches_staged_bytes": 4194304,
+      "lcd_sha256": {
+        "install008-home": "a9601817ad1763159faccbc39ea956f74ad6ab023e943d7f2be38a2416649769",
+        "install010-confirm": "cfc66708f5bb09a27ee33d5e32257497dd798152fb82cdc434ce946bfa423ba9",
+        "install164-finish": "17e5eefee50d16ed2d5d1712f8b385975c9e99cd7f256fa1b1cffe0f1f0ce742",
+        "native18-MENU": "cf984016a24f0205ce17e26eb7b8b2f85a0dff47f8d42654e20cf6fa153692f6",
+        "native25-F6": "653121dae3790b5cc9dc5e887a391655c9b33cca084198ec5d241b0b93b7815e",
+        "native31-EXE": "6b854352a620c2626ada3f74bab0043eae1ee80c5e7b9e638523dbbcb06b8fa5",
+        "remove164-finish": "51dcbd1e2ae302f044dc978788b5a0abe78c23a5b93aa241dd21afb47199c527"
+      }
+    }
+  ]
+}

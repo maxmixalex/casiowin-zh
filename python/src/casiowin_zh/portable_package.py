@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Compose a private host-only transaction from a local full GII image.
 
-No device writer or Add-in is produced. Virtual cave selection does not
+This module does not generate an Add-in. Virtual cave selection does not
 prove physical Flash safety. Never distribute the generated stock data.
 """
 

@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iomanip>
 #include <stdexcept>
 #include <sstream>
 #include <vector>
@@ -150,7 +151,47 @@ Bytes stage(const Bytes& rom, const Resources& r, const Bytes& addin, const char
     return {flash.begin(), flash.end()};
 }
 
-void launch(emu98::Machine& machine, const Symbols& syms, csw::Mode expected = csw::Mode::unknown) {
+// Optional recording from a newly initialized 16-application menu with a
+// single Manager icon. Never change guest state to reach the next frame.
+struct Capture {
+    std::filesystem::path directory;
+    std::string phase;
+    unsigned serial = 0;
+    void save(const emu98::Machine& machine, std::string_view event) {
+        std::ostringstream name;
+        name << phase << std::setw(3) << std::setfill('0') << serial++ << "-" << event << ".raw";
+        std::ofstream out(directory / name.str(), std::ios::binary);
+        out.write(reinterpret_cast<const char*>(machine.lcd.data()), machine.lcd.size());
+        out.close();
+        require(out.good(), "Cannot save LCD");
+    }
+    void press(emu98::Machine& machine, const char* key) {
+        machine.key(key);
+        machine.run(15'000'000);
+        save(machine, std::string_view(key) == "/" ? "DIV" : key);
+    }
+};
+
+void launch(emu98::Machine& machine, const Symbols& syms, csw::Mode expected = csw::Mode::unknown,
+            Capture* capture = nullptr) {
+    if (capture) {
+        machine.enable_usb();
+        machine.run(25'000'000);
+        for (auto key : {"EXIT", "MENU", "DOWN", "DOWN", "DOWN", "DOWN"})
+            capture->press(machine, key);
+        machine.set_breakpoint(syms.home);
+        machine.key("EXE");
+        machine.run(25'000'000);
+        capture->save(machine, "launch");
+        machine.run(preparation_budget);
+        capture->save(machine, "beforehome");
+        require(machine.at_breakpoint() && machine.cpu.r[5] == static_cast<unsigned>(expected),
+                "Manager mode mismatch");
+        machine.clear_breakpoint();
+        machine.run(25'000'000);
+        capture->save(machine, "home");
+        return;
+    }
     machine.run(25'000'000);
     for (auto key : {"DOWN", "DOWN", "DOWN", "DOWN", "RIGHT", "RIGHT"}) {
         machine.key(key);
@@ -396,7 +437,8 @@ void verify_native_settings(const Bytes& image, const Symbols& syms,
 }
 
 void product_transition(emu98::Machine& machine, const Symbols& syms, const Bytes& before,
-                        const Bytes& desired, const Resources& r, bool cancel_test) {
+                        const Bytes& desired, const Resources& r, bool cancel_test,
+                        Capture* capture = nullptr) {
     require(syms.confirmation != 0, "Missing confirmation symbol");
     const auto plan = plan_for(before, r);
     std::array<std::uint8_t, csw::page_size> workspace{};
@@ -414,7 +456,7 @@ void product_transition(emu98::Machine& machine, const Symbols& syms, const Byte
                     compact_plan.sectors[i].erase == plan.sectors[i].erase,
                 "compact-only plan differs from audited patch");
     }
-    launch(machine, syms, plan.source);
+    launch(machine, syms, plan.source, capture);
     const auto initial = *machine.nor_status();
     auto no_write = [&] {
         const auto status = *machine.nor_status();
@@ -428,6 +470,10 @@ void product_transition(emu98::Machine& machine, const Symbols& syms, const Byte
         }
         machine.key("F1");
         machine.set_breakpoint(syms.confirmation);
+        if (capture) {
+            machine.run(25'000'000);
+            capture->save(machine, "preflight");
+        }
         machine.run(preparation_budget);
         require(machine.at_breakpoint() && machine.cpu.pc == syms.confirmation &&
                     machine.cpu.illegal == 0,
@@ -466,6 +512,8 @@ void product_transition(emu98::Machine& machine, const Symbols& syms, const Byte
         std::cout << "PASS: F1 preflight and cancel leave Flash unchanged\n" << std::flush;
     }
     confirmation();
+    if (capture)
+        capture->save(machine, "confirm");
     // The OS-world switch may replace the SDK XYRAM contents. Re-arm only
     // this virtual instance after the read-only preparation has completed.
     if (syms.arm != 0) {
@@ -490,6 +538,8 @@ void product_transition(emu98::Machine& machine, const Symbols& syms, const Byte
             const auto& sector = plan.sectors[index];
             require(machine.lcd != last_lcd, "product LCD did not refresh between page handoffs");
             last_lcd = machine.lcd;
+            if (capture)
+                capture->save(machine, "write");
             execute_bridge(machine, syms, sector, true, page);
             if (page == 0 && sector.erase) {
                 std::fill_n(projected.begin() + sector.offset, csw::profile::sector_size, 0xff);
@@ -527,6 +577,8 @@ void product_transition(emu98::Machine& machine, const Symbols& syms, const Byte
     // The actual guest SHA reader, not a timer, drives the black overlay.
     for (Address bytes = 0; bytes <= csw::profile::os_size; bytes += interval) {
         machine.set_breakpoint(syms.verifying);
+        if (capture)
+            capture->save(machine, "verify");
         machine.run(preparation_budget);
         require(machine.at_breakpoint() && machine.cpu.r[4] == static_cast<Address>(plan.source) &&
                     machine.cpu.r[5] == bytes,
@@ -544,6 +596,8 @@ void product_transition(emu98::Machine& machine, const Symbols& syms, const Byte
     require(equal(machine.flash_image(), desired) && machine.cpu.illegal == 0 &&
                 !machine.nor_status()->busy && machine.nor_status()->rejected == 0,
             "product full image mismatch");
+    if (capture)
+        capture->save(machine, "finish");
     std::cout << "PASS: product transaction, completion LCD " << emu98::sha256(machine.lcd) << "\n"
               << std::flush;
 }
@@ -803,8 +857,10 @@ int main(int argc, char** argv) {
             return portable_sdk(argv[1], argv[2], argv[3], argv[4],
                                 std::string_view(argv[5]) == "--portable-uninstall-staged");
         }
-        require(argc == 5 || (argc == 4 && std::string_view(argv[3]) == "--plan-only"),
-                "Usage: emu98-sdk-tests ROM RESOURCES ZHVM.G1A SYMBOLS (or --plan-only); "
+        const bool record = argc == 7 && std::string_view(argv[5]) == "--record-staged";
+        require(record || argc == 5 || (argc == 4 && std::string_view(argv[3]) == "--plan-only"),
+                "Usage: emu98-sdk-tests ROM RESOURCES ZHVM.G1A SYMBOLS (or --plan-only); ROM "
+                "RESOURCES G1A SYMBOLS --record-staged NEW_DIR; "
                 "STAGED_ROM RESOURCES ZHPORT.G1A SYMBOLS --portable-staged or "
                 "--portable-uninstall-staged");
         const auto original = load(argv[1], csw::profile::rom_size);
@@ -828,12 +884,42 @@ int main(int argc, char** argv) {
         const bool product = syms.confirmation != 0;
         const auto profile = syms.guard ? candidate_profile() : emu98::NorProfile{};
         const auto name = syms.guard ? "ZHINST.G1A" : product ? "ZHUI.G1A" : "ZHVM.G1A";
-        const auto staged = stage(original, r, load(argv[3], 128 * 1024), name, product, profile);
+        const auto addin = load(argv[3], 128 * 1024);
+        const auto staged = record ? original : stage(original, r, addin, name, product, profile);
         Bytes localized(staged.size());
         require(csw::rehearse_image(view(staged), view(r.language), view(r.menu), view(r.patch),
                                     csw::Mode::stock, localized)
                         .error == csw::Error::ok,
                 "host expected image failed");
+        if (record) {
+            require(syms.guard && !syms.arm && product && syms.home && syms.finished,
+                    "Use guarded ZHINST");
+            require(std::filesystem::create_directory(argv[6]), "Expected new recording directory");
+            Capture capture{argv[6], "install"};
+            emu98::Machine manager(staged, false, profile);
+            product_transition(manager, syms, staged, localized, r, false, &capture);
+            {
+                auto display = manager.cold_restart();
+                capture = {argv[6], "native"};
+                display->enable_usb();
+                display->run(25'000'000);
+                for (auto key :
+                     {"EXIT", "MENU", "G",    "MENU", "G",    "F3", "DOWN", "DOWN", "DOWN", "DOWN",
+                      "DOWN", "F1",   "EXIT", "F6",   "DOWN", "F1", "EXIT", "EXIT", "MENU", "A",
+                      "F3",   "XTT",  "-",    "2",    "EXE",  "F6", "MENU", "1",    "1",    "/",
+                      "0",    "EXE",  "EXIT", "MENU", "D",    "F6", "DOWN", "EXIT", "MENU"}) {
+                    capture.press(*display, key);
+                }
+                require(display->peek(0x88006bfcu, 4) == 5 && display->peek(0x88006c10u, 4) == 1,
+                        "Both native languages should be Chinese");
+                require(display->cpu.illegal == 0, "Manager display fault");
+            }
+            auto revert = manager.cold_restart();
+            capture = {argv[6], "remove"};
+            product_transition(*revert, syms, localized, staged, r, false, &capture);
+            require(equal(revert->flash_image(), original), "Stock or storage changed");
+            return 0;
+        }
         if (product) {
             verify_product_check(staged, syms, profile);
             verify_native_settings(staged, syms, profile, csw::Mode::stock);

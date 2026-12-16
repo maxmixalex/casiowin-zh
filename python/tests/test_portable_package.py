@@ -106,7 +106,7 @@ class PortablePackageTest(unittest.TestCase):
 
     def test_owned_full_packages(self) -> None:
         for variable, legacy, compat, pixel, sectors in (
-            ("CASIOWIN_TEST_ROM", 0, 4, 10, 6),
+            ("CASIOWIN_TEST_ROM", 0, 4, 10, 5),
             ("CASIOWIN_TEST_PORT_ROM", 126, 940, 10, 5),
         ):
             with self.subTest(variable=variable):

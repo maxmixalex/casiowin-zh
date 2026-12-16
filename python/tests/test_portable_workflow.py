@@ -153,3 +153,77 @@ class WorkflowTests(unittest.TestCase):
             path.write_text(json.dumps({**ref, "pages": PAGES[::-1]}))
             with self.assertRaisesRegex(RuntimeError, "sequence changed"):
                 check_reference(result, path)
+
+    def test_published_workflows(self) -> None:
+        """Every full cell has the same measured, four-state build as the recovery test."""
+        docs = Path(__file__).resolve().parents[2] / "docs"
+        matrix = json.loads(
+            (docs / "index.html")
+            .read_text(encoding="utf-8")
+            .split('<script id="coverage-data" type="application/json">', 1)[1]
+            .split("</script>", 1)[0]
+        )
+        report = json.loads((docs / "portable-workflows-20261216.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["routes_sha256"], digest_json(ROUTES))
+        self.assertEqual(report["states"], list(STATES))
+        self.assertEqual(report["pages"], list(PAGES))
+        self.assertEqual(report["apps"], list(APPS))
+        self.assertEqual(report["foundations"], ["menu", "messages", "softkeys", "setup", "help"])
+        self.assertEqual(report["fields_per_sample"], 45)
+        self.assertEqual(report["reconstructed"], ["8f42899d8752"])
+        self.assertRegex(report["emulator"], r"^[0-9a-f]{40}$")
+        rows = {row["id"]: row for row in matrix["builds"]}
+        samples = report["samples"]
+        self.assertEqual(len(rows), 51)
+        self.assertEqual(len(samples), len(rows))
+        self.assertEqual(set(rows), {r["os_sha256"][:12] for r in samples})
+        self.assertLessEqual(set(report["reconstructed"]), set(rows))
+        self.assertEqual(set(matrix["offline"]), set(rows))
+        self.assertEqual(set(matrix["nor"]), set(rows))
+        self.assertIn({"arch": "SH3", "version": "02.06"}, matrix["missing"])
+        features = set(report["foundations"]) | set(APPS)
+        self.assertEqual(set(matrix["workflowNotes"]), features)
+        digests = (
+            "os_sha256",
+            "localized_os_sha256",
+            "boot_sha256",
+            "stock",
+            "zh",
+            "resources_sha256",
+            "workflows_sha256",
+            "tx_sha256",
+        )
+        for sample in samples:
+            h = sample["os_sha256"][:12]
+            with self.subTest(os=h):
+                b = rows[h]
+                self.assertEqual(set(b["full"]), features)
+                self.assertFalse(b["partial"])
+                self.assertEqual(sample["arch"], b["arch"].lower())
+                self.assertEqual(sample["frames"], len(STATES) * len(PAGES))
+                self.assertEqual(sample["glyph_pixels"], 7056)
+                self.assertEqual(sample["footer_rows"], len(PAGES))
+                self.assertEqual(sample["overlay_rows"], 12)
+                self.assertEqual(sample["raw_slots"], 16)
+                self.assertGreaterEqual(sample["g1n_slots"], 400)
+                self.assertLessEqual(
+                    sample["g1n_slots"] + sample["raw_slots"], 6 * (len(PAGES) - 12)
+                )
+                self.assertTrue(sample["exact_inverse"] and sample["native_cold_readback"])
+                self.assertEqual(sample["rejected"], 9)
+                self.assertEqual(sample["cuts"], 6)
+                self.assertEqual(sample["recoveries"], 12)
+                self.assertIn(sample["sectors"], (5, 6))
+                self.assertNotEqual(sample["stock"], sample["zh"])
+                self.assertNotEqual(sample["os_sha256"], sample["localized_os_sha256"])
+                for k in digests:
+                    self.assertRegex(sample[k], r"^[0-9a-f]{64}$")
+        observed = {s["os_sha256"]: s["localized_os_sha256"] for s in samples}
+        extended = report["extended_nor"]
+        self.assertEqual(len(extended), 5)
+        self.assertEqual(len({r["os_sha256"] for r in extended}), len(extended))
+        for sample in extended:
+            self.assertEqual(observed[sample["os_sha256"]], sample["localized_os_sha256"])
+            self.assertRegex(sample["tx_sha256"], r"^[0-9a-f]{64}$")
+            self.assertGreater(sample["cuts"], 6)
+            self.assertEqual(sample["recoveries"], 2 * sample["cuts"])

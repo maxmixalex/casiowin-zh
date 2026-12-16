@@ -24,14 +24,17 @@ Native reduced fx-9750G/Graph 35+ OSes without Add-in support, fx-7400G
 variants without PC transfer, 01.xx and 03.xx/GIII are excluded. A machine
 already running a full compatible OS is judged by that OS, not its case label.
 
-The [2026-12-16 coverage report](docs/portable-coverage-20261216.md) records
+The [four-state workflow report](docs/portable-workflows-20261216.md) covers
 21 SH3 and 30 SH4A samples, including one reconstructed 02.02 reference.
-All 816 application cells have evidence. Dedicated workflows account for
-75 cells, and 741 have partial checks. The current portable build restores
-the three missing LINK option labels and translates additional 02.02 reset,
-regression, spreadsheet, program search and E-CON preview screens.
-SH3 02.06 still lacks an authenticated
-sample. Full string coverage and physical installation remain unverified.
+All **816/816 application workflows** and **255/255 foundation checks** passed
+in Emu98. Each OS has 130 checkpoints in four language states. Both English
+paths matched the original LCD byte for byte. The portable build now translates
+the solver bounds and results, the failure dialog, DYNA's wait prompt and
+the early 02.02 decimal-place dialog. The [earlier survey](docs/portable-coverage-20261216.md)
+records the LINK and E-CON repairs.
+
+The counts describe the listed workflows only. SH3 02.06 still lacks an
+authenticated sample. Other screens and physical installation remain unverified.
 
 Slim retains the full BASIC token inventory in a compact G1L below 64 KiB.
 See the [SH3 evidence](docs/sh3-port-02xx.md) and [native language checks](docs/sh3-native-language-qualification.md).

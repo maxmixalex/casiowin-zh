@@ -1,8 +1,6 @@
 # Portable UI audit
 
-The [2026-12-16 coverage report](portable-coverage-20261216.md) supersedes
-the historical sample counts and SH3 updater blockers below. It distinguishes
-application entries, dedicated workflows and physical installation.
+The [51-sample workflow replay](portable-workflows-20261216.md) supersedes the historical application counts below. See the [archive survey](portable-coverage-20261216.md) for sample identities, SH3 updater extraction and earlier tests. Physical installation remains unqualified.
 
 The previous fixed-profile scanner did not exercise the portable renderer.
 The opt-in `tools/emu98-portable-ui-audit.patch` adds a host-only Grid/Mini observer

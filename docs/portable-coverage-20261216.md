@@ -1,5 +1,7 @@
 # Portable coverage · 2026-12-16
 
+For the latest application counts and build digests, see the [51-sample workflow replay](portable-workflows-20261216.md). The results below describe earlier runs.
+
 [Matrix](index.html) · [Machine-readable results](portable-coverage-20261216.json) · [Archive history](firmware-intake-02xx.md) · [UI audit](portable-ui-audit.md)
 
 ## What the numbers mean

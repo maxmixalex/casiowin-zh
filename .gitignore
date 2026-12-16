@@ -27,3 +27,5 @@ preview-overlay.json
 /build-*/
 
 /_deps/
+
+!download/ZHINST.G1A

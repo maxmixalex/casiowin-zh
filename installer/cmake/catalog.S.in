@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+.section .catalog,"a"
+.balign 4
+.global _csw_catalog
+.global _csw_catalog_end
+_csw_catalog:
+.incbin "@CATALOG@"
+_csw_catalog_end:
+.balign 4

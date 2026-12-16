@@ -1,7 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* SH ABI bridge. SDK caller masks interrupts before entry. No mapped RAM,
    ROM, or OS calls are needed between BL assertion and restoration. */
+#ifdef CSW_UNIVERSAL
+    .section .data.bridge,"awx"
+#else
     .section .ilram,"ax"
+#endif
     .balign 4
     .global _csw_ram_call
     .type _csw_ram_call,@function

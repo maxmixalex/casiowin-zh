@@ -1,11 +1,10 @@
 # CASIOWIN-ZH
 
-**English** · [简体中文](README.zh-CN.md) · [Compatibility matrix](https://maxmixalex.github.io/casiowin-zh/)
+**English** · [简体中文](README.zh-CN.md)
 
-[![CI](https://github.com/maxmixalex/casiowin-zh/actions/workflows/ci.yml/badge.svg)](https://github.com/maxmixalex/casiowin-zh/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+Simplified Chinese for the fx-9860G series. Read menus, function keys, messages and built-in help in Chinese while keeping familiar formulas, variable names and program commands.
 
-Simplified Chinese menus, soft keys, messages and help for the fx-9860G family. Formulas, variables and program commands keep their original syntax. Switch back to English or remove the patch at any time.
+**[Download ZHINST.G1A](https://github.com/maxmixalex/casiowin-zh/raw/refs/heads/main/download/ZHINST.G1A)** · 0.37.0 · 479 KiB
 
 <table>
 <tr><th>Main menu</th><th>Equation solver</th><th>Graph analysis</th></tr>
@@ -14,38 +13,23 @@ Simplified Chinese menus, soft keys, messages and help for the fx-9860G family. 
 <tr><td><img src="assets/setup.png" width="100%" alt="Calculation settings"></td><td><img src="assets/error.png" width="100%" alt="Division by zero"></td><td><img src="assets/help.png" width="100%" alt="E-CON3 instructions"></td></tr>
 </table>
 
-## Compatibility
+## Installation
 
-**0.36.0 RC1 is a test build.** The installer accepts two specific SH4A 02.05 systems. The preparation tool checks your backup against their exact OS fingerprints. Model and version labels alone cannot establish compatibility. The matrix above covers additional 02.xx systems tested in emulation.
+One installer covers 51 OS builds in the 02.xx series for the fx-9860G, Slim and GII families. It identifies your OS and creates the language files and backup on the calculator.
 
-> [!WARNING]
-> Installation and removal write system flash. Both have been tested only in Emu98. A power loss on hardware can leave your calculator unable to boot. Try an emulator first, keep a complete backup and avoid hardware installation unless you can recover the OS.
+1. Allow **1 MiB** of free storage before transferring **ZHINST.G1A** to the root of storage memory.
+2. Open **ZH Install** from the main menu. Press **F1** to check the system, then **F1** to install. Press **F6** to cancel before confirmation.
+3. Keep the calculator powered during the flash update. When you see **安装完成** and **系统校验通过**, press **RESTART** on the back.
+4. Open **SYSTEM → F3**, select **Chinese**, press **F1** and then **EXIT**. Press **F6** for the menu language, select **Chinese** and press **F1** again.
 
-## Prepare the files
+<p align="center"><img src="assets/install.gif" width="512" alt="Transferring the installer, installing, restarting and choosing Chinese, followed by the equation solver and built-in help"></p>
 
-1. Extract **CASIOWIN-ZH-0.36.0-rc1.zip**. You need Python 3.12 or newer and your own **4 MiB original ROM backup**. If you downloaded the GitHub source archive, follow the [build instructions](docs/build.md).
-2. On Windows, drop your backup onto `prepare.cmd`. Otherwise run `python3 prepare.py "/path/to/backup.bin"` from the extracted directory. This runs offline and may take a few minutes.
-3. Transfer all four files inside the generated `CASIOWIN-ZH` folder to the calculator's storage root. Keep the filenames unchanged and use files generated together.
+## Switch back or uninstall
 
-| File | Purpose |
-| --- | --- |
-| `ZHINST.G1A` | Installation, language settings and removal |
-| `ZH_CN.G1L` | Messages, glyphs and help |
-| `ZH_MENU.G1N` | Soft-key menus |
-| `ZH_PAGE.BIN` | Local installation and recovery data |
+To switch back, select **English** for both languages in **SYSTEM → F3**. You can switch to Chinese again at any time.
 
-## Install and select Chinese
+To uninstall, switch back to English first. Open **ZH Install**, press **F1** to check and **F1** again to confirm removal. Keep **ZH_CN.G1L**, **ZH_MENU.G1N** and **ZHBACKUP.BIN** until verification succeeds and you restart the calculator. You can then delete all three files and the installer.
 
-<p align="center"><img src="assets/install.gif" width="512" alt="USB transfer, Manager launch, installation, verification, restart, language selection, solver and help"></p>
+## License
 
-*Recorded in Emu98 with waiting periods shortened. Key presses appear below the LCD.*
-
-1. Open **ZH Install** from the main menu. Press **F1** to check compatibility, then **F1** to confirm or **F6** to cancel. Stop if the check fails or installation is unavailable.
-2. Do not power off or restart during writing or verification. Press the rear **RESTART** button only after **安装完成** and **系统校验通过** appear.
-3. Open **SYSTEM → F3**, select **Chinese** for messages, then press **F6** and select **Chinese** for menus. Alternatively, open the Manager, press **F2** and choose **F1** on each row. Keep both language files in place while using Chinese.
-
-## Restore English or uninstall
-
-Open the Manager, press **F2** and select **F2** on each language row to restore English. To remove the patch, keep all four files in place, return to the Manager home screen and press **F1** to check and confirm removal. Delete the files only after successful verification and restart.
-
-Code is licensed under [GPL-3.0](LICENSE). Chinese glyphs come from [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font) under [SIL OFL 1.1](licenses/Fusion-Pixel-OFL.txt). The distribution contains no stock firmware. Keep your backup and locally generated files private.
+[GPL-3.0](LICENSE). Chinese glyphs from [Fusion Pixel](https://github.com/TakWolf/fusion-pixel-font) are licensed under the [SIL OFL 1.1](licenses/Fusion-Pixel-OFL.txt).

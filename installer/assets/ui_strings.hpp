@@ -59,7 +59,7 @@ inline constexpr char32_t message_contents[] = U"本项目的中文字形和帮�
 inline constexpr char32_t message_file[] = U"文件名 ZH_CN.G1L";
 inline constexpr char32_t message_setup[] = U"安装补丁后，进入设置，选择消息语言为简体中文。";
 inline constexpr char32_t message_only[] = U"只修改消息语言不会改变底部功能键的菜单语言。";
-inline constexpr char32_t message_missing[] = U"缺少资源时请重新传入。";
+inline constexpr char32_t message_missing[] = U"请保留该文件。";
 inline constexpr char32_t menu_summary[] =
     U"G1N 是功能菜单资源。屏幕底部六个功能键的文字和图标由它提供。";
 inline constexpr char32_t menu_file[] = U"文件名 ZH_MENU.G1N";
@@ -69,20 +69,18 @@ inline constexpr char32_t menu_symbols[] = U"公式、变量及程序命令仍�
 inline constexpr char32_t menu_restore[] = U"卸载前恢复英文菜单。";
 inline constexpr char32_t patch_summary[] =
     U"系统补丁修改原厂系统，提供内置文字、主菜单及动态字段的中文绘制。";
-inline constexpr char32_t patch_protection[] =
-    U"不会修改引导代码或用户存储区。设备识别码和引导代码不作为安装限制。";
+inline constexpr char32_t patch_protection[] = U"保留引导代码。语言资源和备份保存在存储区。";
 inline constexpr char32_t patch_preflight[] = U"预检核对系统代码和资源，确认各区的数据来源。";
 inline constexpr char32_t patch_readback[] = U"写入后逐页回读，再校验完整系统，确认补丁正确。";
 inline constexpr char32_t patch_progress[] = U"点阵表示已写入并回读，纯黑表示最终校验进度。";
 inline constexpr char32_t patch_verification[] = U"校验通过才可重启。不同版本需要适用补丁。";
-inline constexpr char32_t guide_backup[] =
-    U"先保存电脑端完整备份。传入管理器、G1L、G1N 和 ZH_PAGE.BIN。";
+inline constexpr char32_t guide_backup[] = U"只需传入 ZHINST.G1A。确认后本机生成语言资源和备份。";
 inline constexpr char32_t guide_confirm[] = U"选择安装并通过预检，确认后请勿断电或重启。";
 inline constexpr char32_t guide_restart[] = U"完成时按机背 RESTART。";
-inline constexpr char32_t guide_settings[] = U"再次进入管理器的设置，分别选择两项中文语言。";
+inline constexpr char32_t guide_settings[] = U"进入 SYSTEM，按 F3，分别选择两项中文语言。";
 inline constexpr char32_t guide_uninstall[] = U"如需卸载，先切换两项语言为英文，再选卸载。";
 inline constexpr char32_t guide_cleanup[] = U"完成并重启后可删除 G1L 和 G1N 资源。";
-inline constexpr char32_t guide_recovery[] = U"请保留恢复文件和备份。";
+inline constexpr char32_t guide_recovery[] = U"卸载时需要 ZHBACKUP.BIN。";
 inline constexpr char32_t guide_failure[] = U"写入失败时不要断电，保留备份并检查原因。";
 inline constexpr char32_t portable_backup[] = U"模拟测试。先保存电脑端完整备份。";
 inline constexpr char32_t portable_files[] = U"传入管理器、G1L、G1N、ZH_PAGE.BIN 和 ZH_PLAN.BIN。";

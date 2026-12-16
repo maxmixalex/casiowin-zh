@@ -1,11 +1,10 @@
 # CASIOWIN-ZH
 
-[English](README.md) · **简体中文** · [兼容性矩阵](https://maxmixalex.github.io/casiowin-zh/)
+[English](README.md) · **简体中文**
 
-[![CI](https://github.com/maxmixalex/casiowin-zh/actions/workflows/ci.yml/badge.svg)](https://github.com/maxmixalex/casiowin-zh/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+为 fx-9860G 系列加入简体中文。主菜单、功能键、系统消息和内置帮助都能用中文显示，公式、变量和程序命令保留原来的写法。
 
-让 fx-9860G 系列用简体中文显示主菜单、功能键、系统消息和帮助。公式、变量和程序命令保留原有写法。可随时切回英文，也可以卸载。
+**[下载 ZHINST.G1A](https://github.com/maxmixalex/casiowin-zh/raw/refs/heads/main/download/ZHINST.G1A)** · 0.37.0 · 479 KiB
 
 <table>
 <tr><th>主菜单</th><th>方程求解</th><th>图形分析</th></tr>
@@ -14,38 +13,23 @@
 <tr><td><img src="assets/setup.png" width="100%" alt="计算设置选项"></td><td><img src="assets/error.png" width="100%" alt="除以零的数学错误提示"></td><td><img src="assets/help.png" width="100%" alt="E-CON3 使用方法"></td></tr>
 </table>
 
-## 我的计算器能用吗？
+## 安装
 
-**0.36.0 RC1 是测试版。** 安装器支持两份特定的 SH4A 02.05 系统。准备工具会读取你的完整备份，自动匹配系统指纹。仅凭型号或版本号无法确定兼容性。其他 02.xx 系统的模拟器测试结果见上方矩阵。
+一个安装器覆盖 fx-9860G、Slim 和 GII 系列的 51 种 02.xx 系统。安装器自动识别系统，在计算器上生成中文资源和卸载备份。
 
-> [!WARNING]
-> 安装和卸载会改写系统闪存。目前仅在 Emu98 验证，实机断电可能导致无法启动。建议先在模拟器中试用。保留完整原始备份，无法恢复系统时请勿在实机上安装。
+1. 将 **ZHINST.G1A** 传到计算器存储区根目录。传入前建议留出 **1 MiB** 空间。
+2. 在主菜单打开 **ZH Install**，按 **F1** 检查，再按 **F1** 确认安装。确认前可按 **F6** 取消。
+3. 安装会写入系统闪存，请保持供电。看到 **安装完成** 和 **系统校验通过** 后，按机背的 **RESTART**。
+4. 打开 **SYSTEM → F3**，选中 **Chinese**，按 **F1**，再按 **EXIT**。按 **F6** 切到菜单语言，同样选中 **Chinese** 并按 **F1**。
 
-## 准备文件
+<p align="center"><img src="assets/install.gif" width="512" alt="传入安装器、安装、重启、选择中文，随后使用方程求解器并查看帮助"></p>
 
-1. 解压 **CASIOWIN-ZH-0.36.0-rc1.zip**，准备 Python 3.12 或更新版本，以及自己计算器的 **4 MiB 原始 ROM 备份**。GitHub 的源码压缩包需要[自行编译](docs/build.md)。
-2. Windows 下把备份拖到 `prepare.cmd` 上。其他系统在解压目录运行 `python3 prepare.py "/路径/备份.bin"`。处理过程完全离线，可能需要几分钟。
-3. 将生成的 `CASIOWIN-ZH` 文件夹内的 **四个文件** 一起传到计算器存储区根目录。请保留原文件名，勿混用不同备份生成的文件。
+## 切回英文与卸载
 
-| 文件 | 作用 |
-| --- | --- |
-| `ZHINST.G1A` | 安装、切换语言和卸载 |
-| `ZH_CN.G1L` | 消息、字形和帮助 |
-| `ZH_MENU.G1N` | 屏幕下方的功能键菜单 |
-| `ZH_PAGE.BIN` | 安装和恢复系统所需的本机数据 |
+在 **SYSTEM → F3** 将消息和菜单语言都改回 **English**。随时可以再切回中文。
 
-## 安装与切换
+如需卸载，先切回英文，再打开 **ZH Install**，按 **F1** 检查，再按 **F1** 确认卸载。校验通过并重启后，即可删除安装器和它生成的三个文件。请在此之前保留 **ZH_CN.G1L**、**ZH_MENU.G1N** 和 **ZHBACKUP.BIN**。
 
-<p align="center"><img src="assets/install.gif" width="512" alt="从 USB 传入文件，启动安装器，等待校验，重启后选择两项中文语言并展示求解器和帮助"></p>
+## 许可
 
-*Emu98 录屏，等待时间已缩短。屏幕下方标出按键。*
-
-1. 在主菜单打开 **ZH Install**。按 **F1** 预检，再按 **F1** 确认。确认前可按 **F6** 取消。若预检失败或没有安装选项，请停止。
-2. 写入和校验期间不要断电或重启。仅在出现 **安装完成** 和 **系统校验通过** 后按机背 **RESTART**。
-3. 打开 **SYSTEM → F3**，选择消息语言 **Chinese**，再按 **F6** 选择菜单语言 **Chinese**。也可重新进入管理器，按 **F2**，分别在两行按 **F1**。使用中文时请保留两个语言文件。
-
-## 切回英文或卸载
-
-进入管理器按 **F2**，在消息语言和菜单语言两行分别按 **F2** 即可恢复英文。若要移除补丁，保留四个文件，返回管理器首页按 **F1** 预检并确认卸载。校验通过并重启后再删除文件。
-
-代码采用 [GPL-3.0](LICENSE)。中文字形来自 [缝合像素字体](https://github.com/TakWolf/fusion-pixel-font)，采用 [SIL OFL 1.1](licenses/Fusion-Pixel-OFL.txt)。分发包不含原厂固件，请勿分享备份或本地生成的文件。
+代码采用 [GPL-3.0](LICENSE)。中文字形来自[缝合像素字体](https://github.com/TakWolf/fusion-pixel-font)，采用 [SIL OFL 1.1](licenses/Fusion-Pixel-OFL.txt)。

@@ -66,7 +66,7 @@ if(FXSDK_PLATFORM STREQUAL "fx")
     target_compile_options(zhchk PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-O2;-Wall;-Wextra;-Werror;-fno-exceptions;-fno-rtti>)
     target_compile_options(csw-installer PRIVATE -O2 -fno-exceptions -fno-rtti)
     generate_g1a(TARGET zhchk OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ZHCHK.G1A"
-                 NAME "ZH Check" INTERNAL "@ZHCHK" VERSION "00.36.0000"
+                 NAME "ZH Check" INTERNAL "@ZHCHK" VERSION "00.37.0000"
                  ICON "${CMAKE_CURRENT_SOURCE_DIR}/installer/assets/icon.png")
     option(CSW_BUILD_VIRTUAL_ADDIN "Build a harness-armed Emu98 Add-in test only" OFF)
     if(CSW_BUILD_VIRTUAL_ADDIN)
@@ -76,10 +76,10 @@ if(FXSDK_PLATFORM STREQUAL "fx")
         target_link_libraries(zhvm PRIVATE csw-installer Gint::Gint)
         target_compile_options(zhvm PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-O2;-Wall;-Wextra;-Werror;-fno-exceptions;-fno-rtti;-fno-jump-tables;-fno-stack-protector>)
         generate_g1a(TARGET zhvm OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ZHVM.G1A"
-            NAME "ZH VM Test" INTERNAL "@ZHVM" VERSION "00.36.0000"
+            NAME "ZH VM Test" INTERNAL "@ZHVM" VERSION "00.37.0000"
             ICON "${CMAKE_CURRENT_SOURCE_DIR}/installer/assets/icon.png")
     endif()
-    option(CSW_BUILD_INSTALLER_CANDIDATE "Build opt-in guarded Manager candidate" OFF)
+    option(CSW_BUILD_INSTALLER "Build the standalone CASIOWIN-ZH installer" ON)
     function(csw_product target output name definition)
         add_executable(${target} installer/src/calculator.cpp installer/src/device_ui.cpp
             installer/src/os_version.S
@@ -89,7 +89,7 @@ if(FXSDK_PLATFORM STREQUAL "fx")
         target_link_libraries(${target} PRIVATE csw-installer Gint::Gint)
         target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-O2;-Wall;-Wextra;-Werror;-fno-exceptions;-fno-rtti;-fno-jump-tables;-fno-stack-protector;-fno-builtin>)
         generate_g1a(TARGET ${target} OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${output}.G1A"
-            NAME "${name}" INTERNAL "@${output}" VERSION "00.36.0000"
+            NAME "${name}" INTERNAL "@${output}" VERSION "00.37.0000"
             ICON "${CMAKE_CURRENT_SOURCE_DIR}/installer/assets/icon.png")
     endfunction()
     if(CSW_BUILD_VIRTUAL_ADDIN)
@@ -108,11 +108,27 @@ if(FXSDK_PLATFORM STREQUAL "fx")
         target_compile_options(zhcmp PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-O2;-Wall;-Wextra;-Werror;-fno-exceptions;-fno-rtti;-fno-jump-tables;-fno-stack-protector;-fno-builtin>)
         target_compile_options(csw-compression PRIVATE -O2 -fno-exceptions -fno-rtti)
         generate_g1a(TARGET zhcmp OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ZHCMP.G1A"
-            NAME "ZH Compress Test" INTERNAL "@ZHCMP" VERSION "00.36.0000"
+            NAME "ZH Compress Test" INTERNAL "@ZHCMP" VERSION "00.37.0000"
             ICON "${CMAKE_CURRENT_SOURCE_DIR}/installer/assets/icon.png")
     endif()
-    if(CSW_BUILD_INSTALLER_CANDIDATE)
-        csw_product(zhinst ZHINST "ZH Install" CSW_DEVICE_INSTALLER installer/ram/nor_guard.cpp)
+    if(CSW_BUILD_INSTALLER)
+        set(CATALOG "${CMAKE_CURRENT_SOURCE_DIR}/installer/assets/catalog.dat")
+        configure_file(installer/cmake/catalog.S.in catalog.S @ONLY)
+        set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/catalog.S" PROPERTIES OBJECT_DEPENDS "${CATALOG}")
+        add_executable(zhinst installer/src/standalone.cpp installer/src/catalog.cpp
+            installer/src/device_ui.cpp installer/src/os_version.S installer/ram/page_job.cpp
+            installer/ram/probe_call.S "${CMAKE_CURRENT_BINARY_DIR}/catalog.S")
+        target_link_libraries(zhinst PRIVATE csw-installer Gint::Gint)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CATALOG}")
+        file(SHA256 "${CATALOG}" CATALOG_SHA256)
+        target_compile_definitions(zhinst PRIVATE CSW_UNIVERSAL=1 CSW_CATALOG_SHA256="${CATALOG_SHA256}")
+        # Keep the dictionary outside the SH3 startup code and its TLB warm-up.
+        target_link_options(zhinst PRIVATE -Wl,--section-start=.catalog=0x00310000)
+        target_include_directories(zhinst PRIVATE installer/assets)
+        target_compile_options(zhinst PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-O2;-Wall;-Wextra;-Werror;-fno-exceptions;-fno-rtti;-fno-jump-tables;-fno-stack-protector;-fno-builtin;-fstack-usage>)
+        generate_g1a(TARGET zhinst OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ZHINST.G1A"
+            NAME "ZH Install" INTERNAL "@ZHINST" VERSION "00.37.0000"
+            ICON "${CMAKE_CURRENT_SOURCE_DIR}/installer/assets/icon.png")
     endif()
     option(CSW_BUILD_BACKUP_TEST "Build harness-armed storage-only compressed backup test" OFF)
     if(CSW_BUILD_BACKUP_TEST)
@@ -121,7 +137,7 @@ if(FXSDK_PLATFORM STREQUAL "fx")
         target_link_libraries(zhbk PRIVATE csw-compression Gint::Gint)
         target_compile_options(zhbk PRIVATE -O2 -Wall -Wextra -Werror -fno-exceptions -fno-rtti)
         generate_g1a(TARGET zhbk OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ZHBK.G1A"
-            NAME "ZH Backup Test" INTERNAL "@ZHBK" VERSION "00.36.0000"
+            NAME "ZH Backup Test" INTERNAL "@ZHBK" VERSION "00.37.0000"
             ICON "${CMAKE_CURRENT_SOURCE_DIR}/installer/assets/icon.png")
     endif()
     option(CSW_BUILD_VIRTUAL_WORKER "Build freestanding worker for Emu98 tests only" OFF)
@@ -193,6 +209,9 @@ else()
         add_test(NAME split-session-tests COMMAND split-session-tests)
         add_executable(installer-tests installer/tests/test_installer.cpp)
         target_link_libraries(installer-tests PRIVATE csw-installer)
+        add_executable(catalog-tests installer/tests/catalog.cpp installer/src/catalog.cpp)
+        target_link_libraries(catalog-tests PRIVATE csw-installer)
+        add_test(NAME catalog-tests COMMAND catalog-tests "${CMAKE_CURRENT_SOURCE_DIR}/installer/assets/catalog.dat")
         add_test(NAME installer-tests COMMAND installer-tests)
         add_executable(installer-portable-tests installer/tests/test_portable.cpp)
         target_link_libraries(installer-portable-tests PRIVATE csw-installer)

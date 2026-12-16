@@ -18,7 +18,7 @@ from portable_matrix_integration import (
 )
 from portable_ui_audit import corpus
 
-DOCS = Path(__file__).resolve().parents[2] / "docs"
+FIXTURES = Path(__file__).resolve().parent / "data"
 
 
 class CoverageTests(unittest.TestCase):
@@ -62,12 +62,8 @@ class CoverageTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, title):
                     check_link({"link": bytes(missing)}, arch, False)
 
-    def test_published_matrix(self) -> None:
-        page = (DOCS / "index.html").read_text(encoding="utf-8")
-        raw = page.split('<script id="coverage-data" type="application/json">', 1)[1].split(
-            "</script>", 1
-        )[0]
-        data = json.loads(raw)
+    def test_recorded_matrix(self) -> None:
+        data = json.loads((FIXTURES / "coverage.json").read_text(encoding="utf-8"))
         ids = [b["id"] for b in data["builds"]]
         self.assertEqual(len(ids), len(set(ids)))
         self.assertTrue(set(ids).isdisjoint(b["id"] for b in data["pending"]))
@@ -79,7 +75,9 @@ class CoverageTests(unittest.TestCase):
             keys = build["partial"] + build["full"]
             self.assertEqual(len(keys), len(set(keys)), build["id"])
             self.assertEqual(set(keys), features, build["id"])
-        report = json.loads((DOCS / "portable-coverage-20261216.json").read_text(encoding="utf-8"))
+        report = json.loads(
+            (FIXTURES / "portable-coverage-20261216.json").read_text(encoding="utf-8")
+        )
         rows = {b["id"]: b for b in data["builds"]}
         self.assertEqual(set(report["apps"]), set(APPS))
         self.assertEqual(len(report["samples"]), 17)
@@ -98,7 +96,7 @@ class CoverageTests(unittest.TestCase):
             self.assertEqual(row["header"], sample["header"])
             self.assertEqual(sample["frames"], len(STATES) * len(survey()))
             self.assertTrue(sample["exact_inverse"] and sample["native_cold_readback"])
-        deep = json.loads((DOCS / "portable-deep-20261216.json").read_text(encoding="utf-8"))
+        deep = json.loads((FIXTURES / "portable-deep-20261216.json").read_text(encoding="utf-8"))
         self.assertEqual(deep["emulator"], report["emulator"])
         selected = deep["route_groups"]
         available = corpus()

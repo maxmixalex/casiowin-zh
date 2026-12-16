@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Offline distribution and placement invariants, independent of private ROMs."""
 
+import hashlib
 import json
-import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
 
-from casiowin_zh.build import TARGETS
 from casiowin_zh.catalog import (
     CONTEXT_RECORD,
     ContextRule,
@@ -17,51 +15,48 @@ from casiowin_zh.catalog import (
     load_glyphs,
     portable_context_label,
 )
-from casiowin_zh.manager import prepare
-from casiowin_zh.native import sha256
 
 
 class ManagerTests(unittest.TestCase):
-    def test_profiles_preserve_the_approved_sector_policy(self) -> None:
-        for digest, target in TARGETS.items():
-            old = json.loads(target.profile.read_bytes())
-            new = json.loads(target.profile.with_name(target.name + "-manager.json").read_bytes())
-            self.assertEqual(new["stock_firmware_sha256"], digest)
-            for field in (
-                "protected_start",
-                "checksum_offset",
-                "device_id_offset",
-                "device_id_size",
-                "install_order",
-                "uninstall_order",
-                "rom_size",
-                "sector_size",
-                "firmware_size",
-            ):
-                self.assertEqual(old[field], new[field])
-            self.assertEqual(len(set(new["install_order"])), 5)
-            self.assertEqual(set(new["install_order"]), set(new["uninstall_order"]))
-            digest = new.pop("manifest_sha256")
-            self.assertEqual(digest, sha256(json.dumps(new, sort_keys=True).encode()))
+    def test_single_file_distribution(self) -> None:
+        root = Path(__file__).parents[2]
+        catalog = (root / "installer/assets/catalog.dat").read_bytes()
+        app = (root / "download/ZHINST.G1A").read_bytes()
+        self.assertEqual(bytes(b ^ 255 for b in app[:8]), b"USBPower")
+        self.assertLessEqual(len(app), 500 * 1024)
+        self.assertEqual(app[0x10000 : 0x10000 + len(catalog)], catalog)
+        self.assertIn(hashlib.sha256(catalog).hexdigest().encode(), app[:0x10000])
+        for readme in ["README.md", "README.zh-CN.md"]:
+            self.assertIn("download/ZHINST.G1A", (root / readme).read_text(encoding="utf-8"))
 
-    def test_wrong_addin_and_unsupported_system_leave_no_output(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp)
-            out = path / "result"
-            with self.assertRaisesRegex(ValueError, "Unsupported"):
-                prepare(bytes(4194304), path, out)
-            target = next(iter(TARGETS.values()))
-            folder = path / target.name
-            folder.mkdir()
-            (folder / "ZHINST.G1A").write_bytes(b"wrong")
-            (folder / "SHA256").write_text(sha256(b"wrong"))
-            with patch("casiowin_zh.manager.select_target", return_value=target):
-                with self.assertRaisesRegex(ValueError, "do not match"):
-                    prepare(b"", path, out)
-                self.assertFalse(out.exists())
-                out.mkdir()
-                with self.assertRaises(FileExistsError):
-                    prepare(b"", path, out)
+    def test_installer_catalog_covers_every_workflow(self) -> None:
+        fixtures = Path(__file__).parent / "data"
+        report = json.loads((fixtures / "portable-workflows-20261216.json").read_bytes())
+        data = (Path(__file__).parents[2] / "installer/assets/catalog.dat").read_bytes()
+        self.assertEqual(data[:4], b"CZ37")
+        count = int.from_bytes(data[4:8], "big")
+        self.assertEqual(count, len(report["samples"]))
+        entries = {
+            data[p : p + 32].hex(): data[p : p + 153] for p in range(8, 8 + 153 * count, 153)
+        }
+        for row in report["samples"]:
+            entry = entries[row["os_sha256"]]
+            self.assertEqual(entry[32:64].hex(), row["localized_os_sha256"])
+            self.assertIn(entry[128], (5, 6))
+            self.assertEqual(sorted(entry[129:135]), sorted(entry[135:141]))
+            self.assertEqual(entry[128 + entry[128]], 36)
+            self.assertEqual(entry[134 + entry[128]], 36)
+            offset = int.from_bytes(entry[147:150], "big")
+            spans = data[offset - 12 : offset]
+            blocks = 1 + sum(
+                end - start for start, end in zip(spans[::2], spans[1::2], strict=True)
+            )
+            sizes = [
+                int.from_bytes(data[p : p + 2], "big")
+                for p in (int.from_bytes(entry[i : i + 3], "big") for i in (141, 144))
+            ]
+            self.assertGreater(min(sizes), 0)
+            self.assertLess(blocks * 1024 + sum(sizes) + 500 * 1024, 1024 * 1024)
 
     def test_field_offset_is_scoped_to_the_portable_renderer(self) -> None:
         glyphs = load_glyphs()

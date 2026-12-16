@@ -154,16 +154,13 @@ class WorkflowTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "sequence changed"):
                 check_reference(result, path)
 
-    def test_published_workflows(self) -> None:
+    def test_recorded_workflows(self) -> None:
         """Every full cell has the same measured, four-state build as the recovery test."""
-        docs = Path(__file__).resolve().parents[2] / "docs"
-        matrix = json.loads(
-            (docs / "index.html")
-            .read_text(encoding="utf-8")
-            .split('<script id="coverage-data" type="application/json">', 1)[1]
-            .split("</script>", 1)[0]
+        fixtures = Path(__file__).resolve().parent / "data"
+        matrix = json.loads((fixtures / "coverage.json").read_text(encoding="utf-8"))
+        report = json.loads(
+            (fixtures / "portable-workflows-20261216.json").read_text(encoding="utf-8")
         )
-        report = json.loads((docs / "portable-workflows-20261216.json").read_text(encoding="utf-8"))
         self.assertEqual(report["routes_sha256"], digest_json(ROUTES))
         self.assertEqual(report["states"], list(STATES))
         self.assertEqual(report["pages"], list(PAGES))

@@ -72,7 +72,7 @@ jobs:
           SDK_IMAGE: ghcr.io/therainbowphoenix/gint-docker@sha256:8dc8e1167adca8d82b3ad5bc27113ce2bc50f8283bda7559e4ac455175ff7165
         run: |
           docker pull "$SDK_IMAGE"
-          docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/workspace" --workdir /workspace "$SDK_IMAGE" bash -c 'fxsdk build-fx -c -DCSW_BUILD_VIRTUAL_WORKER=ON -DCSW_BUILD_VIRTUAL_ADDIN=ON -DCSW_BUILD_INSTALLER_CANDIDATE=ON -DCSW_BUILD_BACKUP_TEST=ON -DCSW_BUILD_COMPRESSED_ADDIN=ON && fxsdk build-fx && fxgxa -d build-fx/ZHCHK.G1A && fxgxa -d build-fx/ZHVM.G1A && fxgxa -d build-fx/ZHUI.G1A && fxgxa -d build-fx/ZHPORT.G1A && fxgxa -d build-fx/ZHINST.G1A && fxgxa -d build-fx/ZHBK.G1A && fxgxa -d build-fx/ZHCMP.G1A && sh-elf-nm -n build-fx/zhbk > build-fx/zhbk-symbols.txt && sh-elf-nm -n build-fx/zhcmp > build-fx/zhcmp-symbols.txt && sh-elf-nm -n build-fx/zhui > build-fx/zhui-symbols.txt && sh-elf-nm -n build-fx/zhport > build-fx/zhport-symbols.txt && sh-elf-nm -n build-fx/zhinst > build-fx/zhinst-symbols.txt && sh-elf-objdump -d -j .ilram build-fx/zhinst > build-fx/zhinst-ilram.txt && sh-elf-nm -n build-fx/zhvm > build-fx/zhvm-symbols.txt && sh-elf-nm -n build-fx/zhchk > build-fx/zhchk-symbols.txt && sh-elf-objdump -d -j .ilram build-fx/zhvm > build-fx/zhvm-ilram.txt'
+          docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/workspace" --workdir /workspace "$SDK_IMAGE" bash -c 'fxsdk build-fx -c -DCSW_BUILD_VIRTUAL_WORKER=ON -DCSW_BUILD_VIRTUAL_ADDIN=ON -DCSW_BUILD_INSTALLER=ON -DCSW_BUILD_BACKUP_TEST=ON -DCSW_BUILD_COMPRESSED_ADDIN=ON && fxsdk build-fx && fxgxa -d build-fx/ZHCHK.G1A && fxgxa -d build-fx/ZHVM.G1A && fxgxa -d build-fx/ZHUI.G1A && fxgxa -d build-fx/ZHPORT.G1A && fxgxa -d build-fx/ZHINST.G1A && fxgxa -d build-fx/ZHBK.G1A && fxgxa -d build-fx/ZHCMP.G1A && sh-elf-nm -n build-fx/zhbk > build-fx/zhbk-symbols.txt && sh-elf-nm -n build-fx/zhcmp > build-fx/zhcmp-symbols.txt && sh-elf-nm -n build-fx/zhui > build-fx/zhui-symbols.txt && sh-elf-nm -n build-fx/zhport > build-fx/zhport-symbols.txt && sh-elf-nm -n build-fx/zhinst > build-fx/zhinst-symbols.txt && sh-elf-objdump -D -j .data build-fx/zhinst > build-fx/zhinst-ram.txt && sh-elf-nm -n build-fx/zhvm > build-fx/zhvm-symbols.txt && sh-elf-nm -n build-fx/zhchk > build-fx/zhchk-symbols.txt && sh-elf-objdump -d -j .ilram build-fx/zhvm > build-fx/zhvm-ilram.txt'
           test -s build-fx/csw-ram-worker.bin
           test -s build-fx/ZHCHK.G1A
           test -s build-fx/ZHVM.G1A
@@ -141,17 +141,11 @@ jobs:
             build-fx/zhcmp-symbols.txt
             build-fx/zhport-symbols.txt
             build-fx/zhinst-symbols.txt
-            build-fx/zhinst-ilram.txt
+            build-fx/zhinst-ram.txt
           if-no-files-found: error
           retention-days: 1
-      # Explicit QA-only build artifact, never a release or an approved device package.
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/sdk-cpp' || github.event_name == 'workflow_dispatch'
         with:
-          name: zhinst-unreleased-qa-candidate
-          path: |
-            build-fx/ZHINST.G1A
-            build-fx/zhinst-symbols.txt
-            build-fx/zhinst-ilram.txt
+          name: CASIOWIN-ZH
+          path: build-fx/ZHINST.G1A
           if-no-files-found: error
-          retention-days: 1
